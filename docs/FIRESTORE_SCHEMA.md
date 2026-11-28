@@ -1,6 +1,6 @@
 # Firestore Schema — Week 3
 
-**Status:** Profiles, bases/members/invites/leave, chat messages, and calendar (events + per-base `settings/calendar`) → Firestore. Last-accessed is device-local SharedPreferences (keyed by uid).
+**Status:** Profiles, bases/members/invites/leave, chat messages, and calendar (events + per-base `settings/calendar`) → Firestore. Voice-call docs (`calls`, `locks/call`) are server-written; see Voice calls below. Last-accessed is device-local SharedPreferences (keyed by uid).
 
 **Source of truth for document shape:** this file + checked-in [`firestore.rules`](../firestore.rules).  
 **Current schema version:** `1` on every product document.
@@ -312,6 +312,55 @@ Doc id is **deterministic**: `{targetKind}:{targetId}:{uid}` — one reaction pe
 
 ---
 
+### `bases/{baseId}/calls/{callId}` — voice call
+
+One live call per base. The doc id is a Firestore auto-id. Clients may read a call. Only Cloud Functions write one.
+
+| Field | Type | Written by |
+|-------|------|------------|
+| `schemaVersion` | number | `1`. `joinCall` |
+| `status` | string | `'live'` or `'ended'`. `joinCall` sets `live`. The LiveKit webhook or reconcile sets `ended` |
+| `roomName` | string | `joinCall`. Format below |
+| `createdBy` | string | Auth uid of the member whose join created the doc |
+| `createdAt` | timestamp | `serverTimestamp()` on create |
+| `endedAt` | timestamp \| null | `null` while live. `serverTimestamp()` when the call ends |
+| `endedReason` | string \| null | `null` while live. `'room_finished'` from the webhook, or `'reconciled'` when join finds a stale room |
+
+**Room name:** `base:{baseId}:{callId}`. The webhook splits that string to find this doc, so it needs no extra lookup. A later scope uses its own prefix (for example `conversation:{id}:{callId}`); this slice only parses `base`. Base ids and call ids are Firestore auto-ids (`A–Z`, `a–z`, `0–9`, 20 characters), which cannot contain `:`, so three segments are unambiguous. LiveKit treats a room name as any unique string and only limits length (default 256). This name is about 46 characters.
+
+**Live query:** `calls` where `status == 'live'` limit 1. Single-field equality. No composite index.
+
+**Reserved:** `bases/{baseId}/calls/{callId}/private/{doc}` — read and write denied for everyone, including members. Nothing is stored there yet.
+
+**Example**
+
+```json
+{
+  "schemaVersion": 1,
+  "status": "live",
+  "roomName": "base:base_abc:call_auto_id",
+  "createdBy": "uid_alice",
+  "createdAt": "<timestamp>",
+  "endedAt": null,
+  "endedReason": null
+}
+```
+
+---
+
+### `bases/{baseId}/locks/call` — get-or-create lock
+
+One document, id `call`. Server-only. It holds no call state: no `callId`, no room name, no participants, no token.
+
+| Field | Type | Notes |
+|-------|------|--------|
+| `schemaVersion` | number | `1` |
+| `touchedAt` | timestamp | `serverTimestamp()` on every get-or-create |
+
+The first join creates it. `joinCall` reads it with `txn.get` and writes it with `txn.set` in the same transaction as the live-call query, so two creates of this one doc serialize. Joining a specific `callId` does not touch it.
+
+---
+
 ### Stories — deferred (do not implement)
 
 ```
@@ -334,6 +383,9 @@ bases/{baseId}/messages/{messageId}
 bases/{baseId}/events/{eventId}
 bases/{baseId}/settings/calendar
 bases/{baseId}/reactions/{targetKind}:{targetId}:{uid}
+bases/{baseId}/calls/{callId}
+bases/{baseId}/locks/call
+// bases/{baseId}/calls/{callId}/private/{doc} — reserved
 // bases/{baseId}/settings/notifications — reserved (deferred)
 // users/{uid}/devices/{deviceId}        — reserved (deferred)
 // bases/{baseId}/stories/{storyId}      — deferred
@@ -372,6 +424,9 @@ Full rules: [`firestore.rules`](../firestore.rules) (draft for review).
 | `events/{eventId}` | base member | create: `mayCreateEvent()` (member, and `settings/calendar.eventCreation == 'members'` or owner) as self, title 1–80, notes ≤ 500, `endAt >= startAt`; update: author or owner (`createdBy`/`createdAt` immutable); delete: author or owner |
 | `settings/{settingId}` | base member | create/update: owner, `settingId == 'calendar'` only, 0–365 window, `eventCreation in ['members','owner']`; delete: owner (`deleteBase` sweep) |
 | `reactions/{targetKind}:{targetId}:{uid}` | base member | create/update as self only, id must equal `targetKind:targetId:uid`, `kind` in the six, `targetKind` shipped, target `exists()`; delete: self or owner |
+| `calls/{callId}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
+| `calls/{callId}/private/{doc}` | denied | denied. Reserved |
+| `locks/{lockId}` | denied | denied. `locks/call` is the get-or-create anchor; Admin SDK only |
 | stories | — | not ruled / not shipped |
 | `_smoke_tests/**` | signed-in | signed-in (debug probe only) |
 
@@ -511,6 +566,17 @@ Client-side compress/resize before upload is required in MediaRepository (Week 5
 
 **Not decided here:** owner moderation UI (rules allow owner delete; UI may ship later), reactions on stories/comments/events (each needs its `exists()` branch + tests), aggregated counters (would be R1 and a new ADR).
 
+### Voice calls — server-owned docs, no participant list
+
+A call belongs to one scope. This slice implements `{ type: 'base', id }` only. One live call per base. `joinCall` is idempotent: two members who start at the same moment land in the same call.
+
+- **Server-only writes.** Clients read `bases/{baseId}/calls/{callId}` and cannot write it. `locks/call` and `calls/{callId}/private/*` are unreadable and unwritable by clients. `private` is reserved and empty.
+- **No participant list in Firestore.** LiveKit decides who is in the room. The call doc does not store participants, tokens, or audio.
+- **Reconcile on join.** When `joinCall` finds a live doc older than 2 minutes whose LiveKit room is gone, it sets `ended` / `endedReason: 'reconciled'` and starts a new call. A younger live doc is trusted as-is, so a second person joining in the gap between the doc write and room creation does not end the new call. `room_finished` from the webhook sets `endedReason: 'room_finished'` and does not rewrite a call that has already ended.
+- **`locks/call` holds no call state.** It exists only to serialize get-or-create: every get-or-create transaction reads and writes that one doc. The `callId` path does not take the lock.
+
+Room name `base:{baseId}:{callId}` is the lookup key for the webhook. See the calls section above.
+
 ---
 
 ## Storage media path
@@ -542,6 +608,7 @@ Firestorestore message docs store those paths in `mediaPaths` (never bytes, neve
 | Messages by time | `messages` orderBy `createdAt` under a base — **single-field auto index**; no composite entry required for Tuesday stream/list |
 | Calendar window | `events` range (`>=`, `<`) + orderBy on `startAt` under a base — **single-field auto index**; no composite entry |
 | Reactions for a chat screen | Composite: `reactions` `targetKind` **ASC** + `createdAt` **DESC** — checked in [`firestore.indexes.json`](../firestore.indexes.json); **manual deploy by Philip**, wait for **Enabled** before the reactions device gate |
+| Live call for a base | `calls` where `status == 'live'` limit 1 — **single-field auto index**; no composite entry |
 
 Deploy indexes with: `firebase deploy --only firestore:indexes --project moonbase-aaff7`
 
