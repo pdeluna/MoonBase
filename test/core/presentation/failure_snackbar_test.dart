@@ -90,6 +90,27 @@ void main() {
     expect(retries, 1);
   });
 
+  testWidgets('actionLabel replaces Retry', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(_host(
+      onPressed: (context) => showFailureSnackBar(
+        context,
+        const NetworkFailure(),
+        onRetry: () => taps++,
+        actionLabel: 'Open settings',
+        showDebugDetails: false,
+      ),
+    ));
+    await tester.tap(find.text('boom'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+
+    expect(find.text('Retry'), findsNothing);
+    await tester.tap(find.text('Open settings'));
+    await tester.pump();
+    expect(taps, 1);
+  });
+
   testWidgets('showDebugDetails: true → Details action opens raw dialog',
       (tester) async {
     await tester.pumpWidget(_host(

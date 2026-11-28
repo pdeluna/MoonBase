@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/platform_settings.dart';
 import 'package:moonbase_skeleton/core/presentation/debug_error_details.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
@@ -15,6 +16,12 @@ import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_com
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/auth/domain/entities/user.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
+import 'package:moonbase_skeleton/features/calls/domain/failures/call_failures.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_controller.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_banner.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_start_button.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/member_presentation_provider.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
@@ -145,6 +152,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  /// Call failures are listened to here, not on the call screen, so a
+  /// pushed call route does not show the same failure twice.
+  void _showCallFailure(CallFailureEvent event) {
+    if (!mounted) return;
+    final openSettings = event.failure is MicrophonePermissionFailure;
+    showFailureSnackBar(
+      context,
+      event.failure,
+      onRetry: openSettings
+          ? () {
+              unawaited(openAppPermissionSettings());
+            }
+          : null,
+      actionLabel: openSettings ? 'Open settings' : 'Retry',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = ref.watch(chatScreenVmProvider);
@@ -239,14 +263,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     final chatState = ref.watch(chatControllerProvider);
     final baseId = vm.selectedBase!.id.value;
+    final callScope = CallScope.base(vm.selectedBase!.id);
+    ref.listen<CallFailureEvent?>(
+      callControllerProvider(callScope).select((state) => state.lastFailure),
+      (previous, next) {
+        if (next != null && next != previous) _showCallFailure(next);
+      },
+    );
 
     return Scaffold(
       appBar: AppBar(
         title: Text('Chat - ${vm.selectedBase!.name}'),
         backgroundColor: Theme.of(context).colorScheme.surface,
+        actions: [
+          CallStartButton(scope: callScope),
+        ],
       ),
       body: Column(
         children: [
+          CallBanner(scope: callScope),
           CachedMessagesBanner(
             freshness: vm.freshness,
             hasMessages: vm.hasMessages,

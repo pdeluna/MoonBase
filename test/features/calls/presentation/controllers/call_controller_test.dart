@@ -83,9 +83,18 @@ class _Repo implements CallRepository {
 }
 
 class _Media implements CallMediaSession {
-  @override
-  CallSessionSnapshot current =
+  CallSessionSnapshot _current =
       const CallSessionSnapshot(state: CallSessionState.idle);
+  void Function()? onReadCurrent;
+
+  @override
+  CallSessionSnapshot get current {
+    onReadCurrent?.call();
+    return _current;
+  }
+
+  set current(CallSessionSnapshot value) => _current = value;
+
   @override
   List<CallParticipant> currentParticipants = const [];
   final snapshotEvents =
@@ -511,5 +520,49 @@ void main() {
     await c.join();
     expect(c.state.lastFailure?.failure, isA<CallBusyFailure>());
     verify(() => join(any())).called(1);
+  });
+
+  test(
+      'isJoining is true while join runs and false before the success '
+      'snapshot is read', () async {
+    const ticket =
+        CallTicket(callId: 'call-1', url: 'wss://example', token: 't');
+    final gate = Completer<Either<Failure, CallTicket>>();
+    when(() => join(any())).thenAnswer((_) => gate.future);
+    final c = build();
+
+    final pending = c.join();
+    expect(c.state.isJoining, isTrue);
+
+    final joiningAtRead = <bool>[];
+    media.onReadCurrent = () => joiningAtRead.add(c.state.isJoining);
+    gate.complete(const Right(ticket));
+    await pending;
+
+    expect(joiningAtRead, isNotEmpty);
+    expect(joiningAtRead, everyElement(isFalse));
+    expect(c.state.isJoining, isFalse);
+  });
+
+  test(
+      'isJoining is true while join runs and false before the failure '
+      'snapshot is read', () async {
+    final gate = Completer<Either<Failure, CallTicket>>();
+    when(() => join(any())).thenAnswer((_) => gate.future);
+    final c = build();
+
+    final pending = c.join();
+    expect(c.state.isJoining, isTrue);
+
+    final joiningAtRead = <bool>[];
+    media.onReadCurrent = () => joiningAtRead.add(c.state.isJoining);
+    gate.complete(const Left(CallConnectFailure()));
+    await pending;
+
+    expect(joiningAtRead, isNotEmpty);
+    expect(joiningAtRead, everyElement(isFalse));
+    expect(c.state.isJoining, isFalse);
+    expect(c.state.session, CallSessionState.idle);
+    expect(c.state.lastFailure?.failure, isA<CallConnectFailure>());
   });
 }

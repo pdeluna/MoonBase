@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../calls/presentation/idle_call_overrides.dart';
+
 import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
@@ -116,6 +118,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...idleCallProviderOverrides(),
           reactionRepositoryProvider.overrideWithValue(
             ReactionRepositoryImpl(source: InMemoryReactionDataSource()),
           ),
@@ -204,6 +207,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...idleCallProviderOverrides(),
           reactionRepositoryProvider.overrideWithValue(
             ReactionRepositoryImpl(source: InMemoryReactionDataSource()),
           ),

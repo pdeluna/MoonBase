@@ -15,7 +15,7 @@ const Duration kFailureSnackBarDuration = Duration(seconds: 6);
 ///   wording); the debug details still show the raw [error].
 /// - [prefix] names the operation, e.g. `'Could not create base'` →
 ///   `Could not create base: <copy>`.
-/// - [onRetry] adds a **Retry** action.
+/// - [onRetry] adds an action labeled [actionLabel] (default **Retry**).
 /// - When [kMoonbaseDebugUi] and [showDebugDetails] (default
 ///   [kMoonbaseDebugUi]) the body is long-pressable for the raw details
 ///   dialog and, if there is no retry action, a **Details** action is added.
@@ -30,6 +30,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showFailureSnackBar(
   String? message,
   String? prefix,
   VoidCallback? onRetry,
+  String actionLabel = 'Retry',
   bool showDebugDetails = kMoonbaseDebugUi,
 }) {
   final scheme = Theme.of(context).colorScheme;
@@ -39,7 +40,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showFailureSnackBar(
   final SnackBarAction? action;
   if (onRetry != null) {
     action = SnackBarAction(
-      label: 'Retry',
+      label: actionLabel,
       textColor: scheme.onError,
       onPressed: onRetry,
     );

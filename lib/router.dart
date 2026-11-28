@@ -8,6 +8,8 @@ import 'package:moonbase_skeleton/legacy/screens/splash_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/login_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/signup_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/home_screen.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/screens/call_screen.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/screens/chat_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/profile_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/base_picker_screen.dart';
@@ -51,6 +53,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/signup', builder: (_, __) => const SignUpScreen()),
       GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
       GoRoute(path: '/chat', builder: (_, __) => const ChatScreen()),
+      GoRoute(
+        path: callRoutePath,
+        builder: (_, state) => CallScreen(
+          baseId: state.pathParameters['baseId']!,
+        ),
+      ),
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       GoRoute(
           path: '/base-picker', builder: (_, __) => const BasePickerScreen()),

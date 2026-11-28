@@ -41,6 +41,7 @@ class CallState {
     this.participants = const [],
     this.isMuted = false,
     this.isSpeakerOn = false,
+    this.isJoining = false,
     this.lastFailure,
   });
 
@@ -49,6 +50,10 @@ class CallState {
   final List<CallParticipant> participants;
   final bool isMuted;
   final bool isSpeakerOn;
+
+  /// True from the start of [CallController.join] until the use case
+  /// returns, on both success and failure.
+  final bool isJoining;
   final CallFailureEvent? lastFailure;
 
   CallState copyWith({
@@ -57,6 +62,7 @@ class CallState {
     List<CallParticipant>? participants,
     bool? isMuted,
     bool? isSpeakerOn,
+    bool? isJoining,
     CallFailureEvent? lastFailure,
   }) {
     return CallState(
@@ -65,6 +71,7 @@ class CallState {
       participants: participants ?? this.participants,
       isMuted: isMuted ?? this.isMuted,
       isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+      isJoining: isJoining ?? this.isJoining,
       lastFailure: lastFailure ?? this.lastFailure,
     );
   }
@@ -80,8 +87,10 @@ class CallState {
 /// call id from the feed. Otherwise the state shows idle and no
 /// participants. The remembered ticket is cleared when the session goes
 /// idle or ended, and [CallState.isMuted] and [CallState.isSpeakerOn]
-/// return to false. [CallBusyFailure] is raised only when [join] finds a
-/// busy session that matches none of those.
+/// return to false. [CallState.isJoining] is true from the start of [join]
+/// until the use case returns, and it is cleared before that result's
+/// snapshot is read again. [CallBusyFailure] is raised only when [join]
+/// finds a busy session that matches none of those.
 ///
 /// [dispose] cancels the feed and session subscriptions. It does not leave
 /// the call.
@@ -127,6 +136,7 @@ class CallController extends StateNotifier<CallState> {
 
   @override
   void dispose() {
+    if (!mounted) return;
     _feedSub?.cancel();
     _snapshotSub?.cancel();
     _participantSub?.cancel();
@@ -145,16 +155,27 @@ class CallController extends StateNotifier<CallState> {
     }
     if (_isBusy(snapshot)) return;
     _joinInFlight = true;
+    state = state.copyWith(isJoining: true);
     final result = await _joinCall(JoinCallParams(scope: _scope));
     if (!mounted) return;
     switch (result) {
       case Left(:final value):
         _joinInFlight = false;
+        // Cleared before the snapshot is read. A failed join still shows
+        // idle when that snapshot is busy, so the call screen can pop.
+        state = state.copyWith(isJoining: false);
+        final snapshot = _media.current;
+        final participants = _media.currentParticipants;
         _showIdle(resetControls: state.session != CallSessionState.idle);
+        if (snapshot.state == CallSessionState.idle ||
+            snapshot.state == CallSessionState.ended) {
+          _applySnapshot(snapshot, participants);
+        }
         _fail(value);
       case Right(:final value):
         _joinedCallId = CallId(value.callId);
         _joinInFlight = false;
+        state = state.copyWith(isJoining: false);
         _applySnapshot(_media.current, _media.currentParticipants);
     }
   }
