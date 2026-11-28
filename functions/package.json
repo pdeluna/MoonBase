@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc",
     "test": "jest --testPathPattern=unit --runInBand",
-    "test:emulator": "npx --prefix ../firestore/tests firebase emulators:exec --only firestore --project demo-moonbase --config ../firebase.json \"npx jest --testPathPattern=emulator --runInBand --forceExit --testTimeout=60000\""
+    "test:emulator": "npx --prefix ../firestore/tests firebase emulators:exec --only firestore --project demo-moonbase --config ../firebase.json \"npx jest --setupFiles ./test/emulator/setProjectEnv.js --testPathPattern=emulator --runInBand --forceExit --testTimeout=60000\""
   },
   "dependencies": {
     "firebase-admin": "^14.5.1",
