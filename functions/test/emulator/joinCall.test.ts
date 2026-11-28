@@ -340,6 +340,45 @@ describe("joinCall", () => {
     await expectToken(result, ALICE, `base:${BASE}:${result.callId}`, "");
   });
 
+  test("a call already ended with room_finished keeps that reason after a reconcile attempt", async () => {
+    await seedBase([ALICE]);
+    const now = new Date();
+    const endedAt = Timestamp.fromMillis(now.getTime() - 500);
+    const roomName = await seedLiveCall(
+      now.getTime() - RECONCILE_GRACE_MS - 1_000,
+      "call-finished",
+    );
+    const rooms: RoomGateway = {
+      async roomExists(name) {
+        expect(name).toBe(roomName);
+        await db.doc(`bases/${BASE}/calls/call-finished`).update({
+          status: "ended",
+          endedAt,
+          endedReason: "room_finished",
+        });
+        return false;
+      },
+      async createRoom() {},
+    };
+    const result = await joinCall(deps({
+      rooms,
+      uid: ALICE,
+      input: { scope: { type: "base", id: BASE } },
+      now,
+    }));
+
+    expect(result.callId).not.toBe("call-finished");
+    const finished = await db.doc(`bases/${BASE}/calls/call-finished`).get();
+    expect(finished.data()).toMatchObject({
+      status: "ended",
+      endedReason: "room_finished",
+    });
+    expect(finished.get("endedAt").toMillis()).toBe(endedAt.toMillis());
+    const live = await db.collection(`bases/${BASE}/calls`).where("status", "==", "live").get();
+    expect(live.size).toBe(1);
+    expect(live.docs[0].id).toBe(result.callId);
+  });
+
   test("a stale live call whose room still exists is reused", async () => {
     await seedBase([ALICE]);
     const now = new Date();

@@ -180,10 +180,16 @@ async function reconcileIfStale(
     roomName.length > 0 &&
     (await rooms.roomExists(roomName));
   if (exists) return;
-  await doc.ref.update({
-    status: "ended",
-    endedAt: FieldValue.serverTimestamp(),
-    endedReason: "reconciled",
+  // Re-read inside the transaction. A room_finished that landed after the
+  // live query must keep its endedReason.
+  await doc.ref.firestore.runTransaction(async (tx) => {
+    const snap = await tx.get(doc.ref);
+    if (!snap.exists || snap.get("status") !== "live") return;
+    tx.update(doc.ref, {
+      status: "ended",
+      endedAt: FieldValue.serverTimestamp(),
+      endedReason: "reconciled",
+    });
   });
 }
 

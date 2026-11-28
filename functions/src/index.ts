@@ -51,14 +51,18 @@ export const joinCall = onCall(
 export const livekitWebhook = onRequest(
   {
     region,
-    secrets: [livekitApiKey, livekitApiSecret],
+    secrets: [livekitUrl, livekitApiKey, livekitApiSecret],
   },
   async (req, res) => {
+    const url = livekitUrl.value();
+    const apiKey = livekitApiKey.value();
+    const apiSecret = livekitApiSecret.value();
     const rawBody = req.rawBody ? req.rawBody.toString("utf8") : "";
     const result = await handleLivekitWebhook({
       db: getFirestore(),
-      apiKey: livekitApiKey.value(),
-      apiSecret: livekitApiSecret.value(),
+      rooms: new LivekitRoomGateway(new RoomServiceClient(url, apiKey, apiSecret)),
+      apiKey,
+      apiSecret,
       method: req.method,
       rawBody,
       authorization: req.get("Authorization") ?? undefined,

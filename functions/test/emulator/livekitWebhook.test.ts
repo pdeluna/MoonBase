@@ -1,7 +1,15 @@
 import { Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
 import { handleLivekitWebhook } from "../../src/calls/livekitWebhook";
+import type { RoomGateway } from "../../src/calls/roomGateway";
 import { buildRoomName } from "../../src/calls/roomName";
-import { API_KEY, API_SECRET, clearFirestore, emulatorDb, signBody } from "./helpers";
+import {
+  API_KEY,
+  API_SECRET,
+  FakeRooms,
+  clearFirestore,
+  emulatorDb,
+  signBody,
+} from "./helpers";
 
 const ALICE = "alice";
 const BASE = "base1";
@@ -38,9 +46,15 @@ function eventBody(event: string, roomName: string): string {
   });
 }
 
-async function post(body: string, authorization?: string, method = "POST") {
+async function post(
+  body: string,
+  rooms: RoomGateway,
+  authorization?: string,
+  method = "POST",
+) {
   return handleLivekitWebhook({
     db,
+    rooms,
     apiKey: API_KEY,
     apiSecret: API_SECRET,
     method,
@@ -64,12 +78,14 @@ beforeEach(async () => {
 });
 
 describe("livekitWebhook", () => {
-  test("a signed room_finished ends the live call", async () => {
+  test("room_finished while the room is gone ends the live call", async () => {
     const roomName = await seedLiveCall();
+    const rooms = new FakeRooms();
     const body = eventBody("room_finished", roomName);
-    const result = await post(body, await signBody(body));
+    const result = await post(body, rooms, await signBody(body));
 
     expect(result.status).toBe(200);
+    expect(rooms.existsChecks).toEqual([roomName]);
     const call = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
     expect(call.data()).toMatchObject({
       status: "ended",
@@ -78,14 +94,29 @@ describe("livekitWebhook", () => {
     expect(call.get("endedAt")).toBeInstanceOf(Timestamp);
   });
 
+  test("room_finished while the room exists again does not write", async () => {
+    const roomName = await seedLiveCall();
+    const before = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    const rooms = new FakeRooms([roomName]);
+    const body = eventBody("room_finished", roomName);
+    const result = await post(body, rooms, await signBody(body));
+    const after = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+
+    expect(result.status).toBe(200);
+    expect(rooms.existsChecks).toEqual([roomName]);
+    expect(after.get("status")).toBe("live");
+    expectSameWrite(before, after);
+  });
+
   test("a repeated room_finished changes nothing", async () => {
     const roomName = await seedLiveCall();
+    const rooms = new FakeRooms();
     const body = eventBody("room_finished", roomName);
     const authorization = await signBody(body);
-    await post(body, authorization);
+    await post(body, rooms, authorization);
     const ended = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
 
-    const again = await post(body, authorization);
+    const again = await post(body, rooms, authorization);
     const after = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
 
     expect(again.status).toBe(200);
@@ -104,8 +135,9 @@ describe("livekitWebhook", () => {
       endedReason: "reconciled",
     });
     const before = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    const rooms = new FakeRooms();
     const body = eventBody("room_finished", roomName);
-    const result = await post(body, await signBody(body));
+    const result = await post(body, rooms, await signBody(body));
     const after = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
 
     expect(result.status).toBe(200);
@@ -116,11 +148,13 @@ describe("livekitWebhook", () => {
   test("an unknown room name returns 200 and does not write", async () => {
     await seedLiveCall();
     const before = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    const rooms = new FakeRooms();
     const body = eventBody("room_finished", "conversation:conv1:call9");
-    const result = await post(body, await signBody(body));
+    const result = await post(body, rooms, await signBody(body));
     const after = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
 
     expect(result.status).toBe(200);
+    expect(rooms.existsChecks).toEqual([]);
     expectSameWrite(before, after);
     const calls = await db.collection(`bases/${BASE}/calls`).get();
     expect(calls.size).toBe(1);
@@ -129,11 +163,13 @@ describe("livekitWebhook", () => {
   test("other events are ignored", async () => {
     const roomName = await seedLiveCall();
     const before = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    const rooms = new FakeRooms();
     const body = eventBody("participant_joined", roomName);
-    const result = await post(body, await signBody(body));
+    const result = await post(body, rooms, await signBody(body));
     const after = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
 
     expect(result.status).toBe(200);
+    expect(rooms.existsChecks).toEqual([]);
     expect(after.get("status")).toBe("live");
     expectSameWrite(before, after);
   });
@@ -141,28 +177,33 @@ describe("livekitWebhook", () => {
   test("a bad signature returns 401 and does not write", async () => {
     await seedLiveCall();
     const before = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    const rooms = new FakeRooms();
     const body = eventBody("room_finished", buildRoomName("base", BASE, CALL));
-    const result = await post(body, "not-a-signature");
+    const result = await post(body, rooms, "not-a-signature");
     const after = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
 
     expect(result.status).toBe(401);
+    expect(rooms.existsChecks).toEqual([]);
     expectSameWrite(before, after);
   });
 
   test("a non-POST returns 405 and does not write", async () => {
     await seedLiveCall();
     const before = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    const rooms = new FakeRooms();
     const body = eventBody("room_finished", buildRoomName("base", BASE, CALL));
-    const result = await post(body, await signBody(body), "GET");
+    const result = await post(body, rooms, await signBody(body), "GET");
     const after = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
 
     expect(result.status).toBe(405);
+    expect(rooms.existsChecks).toEqual([]);
     expect(after.data()).toEqual(before.data());
   });
 
   test("room_finished for a missing doc returns 200", async () => {
+    const rooms = new FakeRooms();
     const body = eventBody("room_finished", buildRoomName("base", "missing-base", "missing-call"));
-    const result = await post(body, await signBody(body));
+    const result = await post(body, rooms, await signBody(body));
     expect(result.status).toBe(200);
     const call = await db.doc("bases/missing-base/calls/missing-call").get();
     expect(call.exists).toBe(false);

@@ -1,9 +1,11 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { WebhookReceiver } from "livekit-server-sdk";
+import type { RoomGateway } from "./roomGateway";
 import { parseRoomName } from "./roomName";
 
 export interface LivekitWebhookDeps {
   db: Firestore;
+  rooms: RoomGateway;
   apiKey: string;
   apiSecret: string;
   method: string;
@@ -31,6 +33,8 @@ export async function handleLivekitWebhook(
   if (!roomName) return { status: 200 };
   const parsed = parseRoomName(roomName);
   if (!parsed || parsed.scopeType !== "base") return { status: 200 };
+  // room_finished can arrive after the same room name was created again.
+  if (await deps.rooms.roomExists(roomName)) return { status: 200 };
 
   const ref = deps.db.doc(`bases/${parsed.scopeId}/calls/${parsed.callId}`);
   await deps.db.runTransaction(async (tx) => {
