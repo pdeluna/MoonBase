@@ -30,12 +30,20 @@ void main() {
         token: token,
       ),
     );
+  });
+
+  test('a platform-channel Map<Object?, Object?> parses', () {
+    // Android's method codec delivers Map<Object?, Object?>, which is not
+    // a Map<String, dynamic>.
+    final data = <Object?, Object?>{
+      'callId': 'c1',
+      'url': 'wss://livekit.example',
+      'token': token,
+    };
+
+    expect(data, isNot(isA<Map<String, dynamic>>()));
     expect(
-      parseJoinCallResponse(<Object?, Object?>{
-        'callId': 'c1',
-        'url': 'wss://livekit.example',
-        'token': token,
-      }),
+      parseJoinCallResponse(data),
       const CallTicket(
         callId: 'c1',
         url: 'wss://livekit.example',
