@@ -141,6 +141,27 @@ describe('calls — client writes denied', () => {
   });
 });
 
+describe('locks/call — locked', () => {
+  test('member read and write of locks/call are denied', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'bases', BASE, 'locks', 'call'), {
+        schemaVersion: 1,
+        touchedAt: Timestamp.fromMillis(1_700_000_000_000),
+      });
+    });
+    const db = dbFor(BOB);
+    const lockRef = doc(db, 'bases', BASE, 'locks', 'call');
+
+    await assertFails(getDoc(lockRef));
+    await assertFails(setDoc(lockRef, {
+      schemaVersion: 1,
+      touchedAt: Timestamp.fromMillis(1_700_000_000_000),
+    }));
+    await assertFails(updateDoc(lockRef, { schemaVersion: 1 }));
+    await assertFails(deleteDoc(lockRef));
+  });
+});
+
 describe('calls/private — locked', () => {
   test('member read and write of private/* are denied', async () => {
     await seedPrivate();

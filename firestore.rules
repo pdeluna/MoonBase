@@ -511,6 +511,15 @@ service cloud.firestore {
         }
       }
 
+      // -----------------------------------------------------------------------
+      // bases/{baseId}/locks/{lockId}
+      // Server-only. locks/call is a contention anchor for get-or-create.
+      // It holds no call state. Clients cannot read or write it.
+      // -----------------------------------------------------------------------
+      match /locks/{lockId} {
+        allow read, write: if false;
+      }
+
       // DEFERRED — do not enable until stories ship.
       // match /stories/{storyId} {
       //   allow read: if isMember(baseId);
