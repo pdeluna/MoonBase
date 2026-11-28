@@ -39,6 +39,9 @@ final setMutedUseCaseProvider =
 final setSpeakerOnUseCaseProvider =
     Provider((ref) => SetSpeakerOn(ref.read(callMediaSessionProvider)));
 
+/// Plain family, not `autoDispose`. A recreated controller does not own the
+/// running call until the feed delivers its id, and it would reset the mute
+/// and speaker toggles while the real mic may be off.
 final callControllerProvider =
     StateNotifierProvider.family<CallController, CallState, CallScope>(
   (ref, scope) => CallController(

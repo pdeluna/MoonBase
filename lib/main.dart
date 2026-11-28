@@ -30,6 +30,13 @@ import 'package:moonbase_skeleton/features/calendar/data/datasources/calendar_fi
 import 'package:moonbase_skeleton/features/calendar/data/repositories/calendar_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/providers/calendar_providers.dart';
 
+import 'package:moonbase_skeleton/features/calls/data/datasources/call_firestore_data_source.dart';
+import 'package:moonbase_skeleton/features/calls/data/datasources/call_functions_data_source.dart';
+import 'package:moonbase_skeleton/features/calls/data/media/livekit_call_media_session.dart';
+import 'package:moonbase_skeleton/features/calls/data/media/livekit_room_call_media_driver.dart';
+import 'package:moonbase_skeleton/features/calls/data/repositories/call_repository_impl.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+
 import 'package:moonbase_skeleton/features/bases/data/datasources/base_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/bases/data/repositories/base_repository_impl.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
@@ -106,6 +113,14 @@ void main() async {
   final mediaPicker = ImagePickerMediaPicker(storage: localMediaStorage);
 
   final profileFirestore = ProfileFirestoreDataSource();
+  final callRepository = CallRepositoryImpl(
+    watch: CallFirestoreDataSource(),
+    join: CallFunctionsDataSource(),
+  );
+  // One LiveKit session for the app. The driver opens a room only on connect.
+  final callMediaSession = LiveKitCallMediaSession(
+    driver: LiveKitRoomCallMediaDriver(),
+  );
 
   final overrides = <Override>[
     sharedPrefsProvider.overrideWithValue(prefs),
@@ -157,6 +172,9 @@ void main() async {
     mediaStorageProvider.overrideWithValue(mediaStorage),
     cloudMediaStorageProvider.overrideWithValue(cloudMediaStorage),
     mediaPickerProvider.overrideWithValue(mediaPicker),
+
+    callRepositoryProvider.overrideWithValue(callRepository),
+    callMediaSessionProvider.overrideWithValue(callMediaSession),
   ];
 
   runApp(ProviderScope(overrides: overrides, child: const App()));
