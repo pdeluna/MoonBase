@@ -46,7 +46,12 @@ class LiveKitRoomCallMediaDriver implements CallMediaDriver {
     _listener = listener;
     _bind(listener, room, generation);
     await room.connect(url, token);
-    if (!identical(_room, room)) return;
+    if (!identical(_room, room)) {
+      // This room was dropped while connect was in flight. connect can still
+      // return, and a later disconnect() no-ops because _room is already null.
+      await _releaseRoom(room);
+      return;
+    }
     _replaceParticipants(room);
   }
 
@@ -63,6 +68,10 @@ class LiveKitRoomCallMediaDriver implements CallMediaDriver {
       await listener.dispose();
     }
     if (room == null) return;
+    await _releaseRoom(room);
+  }
+
+  Future<void> _releaseRoom(Room room) async {
     try {
       await room.disconnect();
     } catch (error, stack) {
