@@ -7,8 +7,9 @@ import 'package:moonbase_skeleton/features/calls/domain/entities/call_ticket.dar
 ///
 /// [connect] emits a connecting [CallSessionSnapshot] whose [CallSessionSnapshot.callId]
 /// is the ticket's call id before any I/O, and completes only after a
-/// connected snapshot has been emitted. Otherwise it throws. Slice 3's
-/// adapter is tested against this.
+/// connected snapshot has been emitted. On failure it emits an idle snapshot
+/// before throwing. A connect superseded by [leave] completes without
+/// emitting connected.
 ///
 /// [current] and [currentParticipants] are the latest values. [snapshots]
 /// and [participants] emit those same values as they change, including the
@@ -24,8 +25,12 @@ abstract class CallMediaSession {
 
   Future<void> connect(CallTicket ticket);
 
+  /// Throws `CallEndedFailure` when the session is not in a call (anything
+  /// other than connected or reconnecting).
   Future<void> setMicEnabled(bool enabled);
 
+  /// Throws `CallEndedFailure` when the session is not in a call (anything
+  /// other than connected or reconnecting).
   Future<void> setSpeakerOn(bool on);
 
   Future<void> leave();
