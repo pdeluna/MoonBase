@@ -1,0 +1,265 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/either.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/core/usecase.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_participant.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_snapshot.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/live_call_feed.dart';
+import 'package:moonbase_skeleton/features/calls/domain/failures/call_failures.dart';
+import 'package:moonbase_skeleton/features/calls/domain/repositories/call_media_session.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/join_call.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/leave_call.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/set_muted.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/set_speaker_on.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/watch_live_call.dart';
+
+/// One-shot signal that a call action failed. [seq] makes consecutive
+/// failures distinguishable so a `ref.listen` fires for each.
+class CallFailureEvent {
+  const CallFailureEvent({required this.seq, required this.failure});
+
+  final int seq;
+  final Failure failure;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CallFailureEvent && other.seq == seq;
+
+  @override
+  int get hashCode => seq.hashCode;
+}
+
+class CallState {
+  const CallState({
+    this.liveCall = const AsyncValue<LiveCallFeed>.loading(),
+    this.session = CallSessionState.idle,
+    this.participants = const [],
+    this.isMuted = false,
+    this.isSpeakerOn = false,
+    this.lastFailure,
+  });
+
+  final AsyncValue<LiveCallFeed> liveCall;
+  final CallSessionState session;
+  final List<CallParticipant> participants;
+  final bool isMuted;
+  final bool isSpeakerOn;
+  final CallFailureEvent? lastFailure;
+
+  CallState copyWith({
+    AsyncValue<LiveCallFeed>? liveCall,
+    CallSessionState? session,
+    List<CallParticipant>? participants,
+    bool? isMuted,
+    bool? isSpeakerOn,
+    CallFailureEvent? lastFailure,
+  }) {
+    return CallState(
+      liveCall: liveCall ?? this.liveCall,
+      session: session ?? this.session,
+      participants: participants ?? this.participants,
+      isMuted: isMuted ?? this.isMuted,
+      isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+      lastFailure: lastFailure ?? this.lastFailure,
+    );
+  }
+}
+
+/// One scope's live call and this device's media session.
+///
+/// Reads [CallMediaSession.current] at construction, then follows
+/// [CallMediaSession.snapshots]. The session counts as this scope's when
+/// any of these hold: this controller's [join] is in flight (it started
+/// from idle, so the call it connects is this one); the snapshot's call id
+/// is the ticket from the last successful [join]; or that id is the live
+/// call id from the feed. Otherwise the state shows idle and no
+/// participants. The remembered ticket is cleared when the session goes
+/// idle or ended, and [CallState.isMuted] and [CallState.isSpeakerOn]
+/// return to false. [CallBusyFailure] is raised only when [join] finds a
+/// busy session that matches none of those.
+///
+/// [dispose] cancels the feed and session subscriptions. It does not leave
+/// the call.
+class CallController extends StateNotifier<CallState> {
+  CallController({
+    required CallScope scope,
+    required WatchLiveCall watchLiveCall,
+    required JoinCall joinCall,
+    required LeaveCall leaveCall,
+    required SetMuted setMuted,
+    required SetSpeakerOn setSpeakerOn,
+    required CallMediaSession media,
+  })  : _scope = scope,
+        _watchLiveCall = watchLiveCall,
+        _joinCall = joinCall,
+        _leaveCall = leaveCall,
+        _setMuted = setMuted,
+        _setSpeakerOn = setSpeakerOn,
+        _media = media,
+        super(const CallState()) {
+    _feedSub = _watchLiveCall(_scope).listen(_onFeed, onError: _onFeedError);
+    _applySnapshot(_media.current, _media.currentParticipants);
+    _snapshotSub = _media.snapshots.listen(_onSnapshot);
+    _participantSub = _media.participants.listen(_onParticipants);
+  }
+
+  final CallScope _scope;
+  final WatchLiveCall _watchLiveCall;
+  final JoinCall _joinCall;
+  final LeaveCall _leaveCall;
+  final SetMuted _setMuted;
+  final SetSpeakerOn _setSpeakerOn;
+  final CallMediaSession _media;
+
+  StreamSubscription<LiveCallFeed>? _feedSub;
+  StreamSubscription<CallSessionSnapshot>? _snapshotSub;
+  StreamSubscription<List<CallParticipant>>? _participantSub;
+
+  CallId? _liveCallId;
+  CallId? _joinedCallId;
+  var _joinInFlight = false;
+  var _failureSeq = 0;
+
+  @override
+  void dispose() {
+    _feedSub?.cancel();
+    _snapshotSub?.cancel();
+    _participantSub?.cancel();
+    super.dispose();
+  }
+
+  /// Ignored when a join is already in flight, or when this scope is already
+  /// in a call. A busy session for some other call emits [CallBusyFailure]
+  /// and does not call the use case.
+  Future<void> join() async {
+    if (_joinInFlight) return;
+    final snapshot = _media.current;
+    if (_isBusy(snapshot) && !_owns(snapshot)) {
+      _fail(const CallBusyFailure());
+      return;
+    }
+    if (_isBusy(snapshot)) return;
+    _joinInFlight = true;
+    final result = await _joinCall(JoinCallParams(scope: _scope));
+    if (!mounted) return;
+    switch (result) {
+      case Left(:final value):
+        _joinInFlight = false;
+        _showIdle(resetControls: state.session != CallSessionState.idle);
+        _fail(value);
+      case Right(:final value):
+        _joinedCallId = CallId(value.callId);
+        _joinInFlight = false;
+        _applySnapshot(_media.current, _media.currentParticipants);
+    }
+  }
+
+  Future<void> leave() async {
+    final result = await _leaveCall(const NoParams());
+    if (!mounted) return;
+    result.match((failure) => _fail(failure), (_) {});
+  }
+
+  Future<void> toggleMute() async {
+    final muted = !state.isMuted;
+    final result = await _setMuted(SetMutedParams(muted: muted));
+    if (!mounted) return;
+    result.match(
+      _fail,
+      (_) => state = state.copyWith(isMuted: muted),
+    );
+  }
+
+  Future<void> toggleSpeaker() async {
+    final on = !state.isSpeakerOn;
+    final result = await _setSpeakerOn(SetSpeakerOnParams(on: on));
+    if (!mounted) return;
+    result.match(
+      _fail,
+      (_) => state = state.copyWith(isSpeakerOn: on),
+    );
+  }
+
+  void _onFeed(LiveCallFeed feed) {
+    if (!mounted) return;
+    _liveCallId = feed.call?.id;
+    state = state.copyWith(liveCall: AsyncValue.data(feed));
+    _applySnapshot(_media.current, _media.currentParticipants);
+  }
+
+  void _onFeedError(Object error, StackTrace stackTrace) {
+    if (!mounted) return;
+    state = state.copyWith(liveCall: AsyncValue.error(error, stackTrace));
+  }
+
+  void _onSnapshot(CallSessionSnapshot snapshot) {
+    if (!mounted) return;
+    _applySnapshot(snapshot, _media.currentParticipants);
+  }
+
+  void _onParticipants(List<CallParticipant> participants) {
+    if (!mounted) return;
+    _applySnapshot(_media.current, participants);
+  }
+
+  /// True when [snapshot] is this controller's call. See the class comment.
+  bool _owns(CallSessionSnapshot snapshot) {
+    if (_joinInFlight) return true;
+    final callId = snapshot.callId;
+    if (callId == null) return false;
+    return callId == _joinedCallId || callId == _liveCallId;
+  }
+
+  bool _isBusy(CallSessionSnapshot snapshot) {
+    return snapshot.state == CallSessionState.connecting ||
+        snapshot.state == CallSessionState.connected ||
+        snapshot.state == CallSessionState.reconnecting;
+  }
+
+  void _applySnapshot(
+    CallSessionSnapshot snapshot,
+    List<CallParticipant> participants,
+  ) {
+    final ending = snapshot.state == CallSessionState.idle ||
+        snapshot.state == CallSessionState.ended;
+    if (ending) _joinedCallId = null;
+    if (!mounted) return;
+    if (ending || !_owns(snapshot)) {
+      if (state.session == CallSessionState.idle &&
+          state.participants.isEmpty &&
+          !state.isMuted &&
+          !state.isSpeakerOn) {
+        return;
+      }
+      // Only a session this controller was showing resets the toggles.
+      // An idle controller stays as the user left it.
+      _showIdle(resetControls: state.session != CallSessionState.idle);
+      return;
+    }
+    state = state.copyWith(
+      session: snapshot.state,
+      participants: List<CallParticipant>.unmodifiable(participants),
+    );
+  }
+
+  void _showIdle({required bool resetControls}) {
+    state = state.copyWith(
+      session: CallSessionState.idle,
+      participants: const [],
+      isMuted: resetControls ? false : state.isMuted,
+      isSpeakerOn: resetControls ? false : state.isSpeakerOn,
+    );
+  }
+
+  void _fail(Failure failure) {
+    if (!mounted) return;
+    state = state.copyWith(
+      lastFailure: CallFailureEvent(seq: ++_failureSeq, failure: failure),
+    );
+  }
+}
