@@ -20,6 +20,7 @@ const region = "us-central1";
 export const joinCall = onCall(
   {
     region,
+    invoker: "public",
     secrets: [livekitUrl, livekitApiKey, livekitApiSecret],
   },
   async (request) => {
@@ -51,6 +52,7 @@ export const joinCall = onCall(
 export const livekitWebhook = onRequest(
   {
     region,
+    invoker: "public",
     secrets: [livekitUrl, livekitApiKey, livekitApiSecret],
   },
   async (req, res) => {
