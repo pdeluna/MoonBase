@@ -1,60 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_snapshot.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
 import 'package:moonbase_skeleton/features/calls/domain/repositories/call_media_session.dart';
-
-const int _callServiceId = 256;
-const String _callNotification = 'MoonBase call in progress';
-
-/// Opens the port and notification channel for the microphone service.
-///
-/// Call once, after the binding is up and before `runApp`. The task does
-/// not repeat and does not restart on boot. Swiping the app away stops it.
-void prepareCallForegroundService() {
-  FlutterForegroundTask.initCommunicationPort();
-  FlutterForegroundTask.init(
-    androidNotificationOptions: AndroidNotificationOptions(
-      channelId: 'moonbase_call',
-      channelName: 'Calls',
-      channelDescription: 'Shown while a call is connected.',
-      channelImportance: NotificationChannelImportance.LOW,
-      priority: NotificationPriority.LOW,
-    ),
-    iosNotificationOptions: const IOSNotificationOptions(
-      showNotification: false,
-    ),
-    foregroundTaskOptions: ForegroundTaskOptions(
-      eventAction: ForegroundTaskEventAction.nothing(),
-      autoRunOnBoot: false,
-      autoRunOnMyPackageReplaced: false,
-      allowWakeLock: true,
-      allowWifiLock: false,
-      allowAutoRestart: false,
-      stopWithTask: true,
-    ),
-  );
-}
-
-/// The entry point the foreground service runs in its own isolate.
-@pragma('vm:entry-point')
-void callKeepAliveCallback() {
-  FlutterForegroundTask.setTaskHandler(CallKeepAliveTaskHandler());
-}
-
-/// No-op handler. The notification is the whole job; nothing repeats.
-class CallKeepAliveTaskHandler extends TaskHandler {
-  @override
-  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {}
-
-  @override
-  void onRepeatEvent(DateTime timestamp) {}
-
-  @override
-  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {}
-}
 
 /// Android microphone foreground service used while a call is connected.
 abstract class CallForegroundService {
@@ -66,37 +13,6 @@ abstract class CallForegroundService {
   Future<void> start();
 
   Future<void> stop();
-}
-
-/// [CallForegroundService] over `flutter_foreground_task`.
-class FlutterCallForegroundService implements CallForegroundService {
-  const FlutterCallForegroundService();
-
-  @override
-  Future<bool> requestNotificationPermission() async {
-    final current = await FlutterForegroundTask.checkNotificationPermission();
-    if (current == NotificationPermission.granted) return true;
-    final result = await FlutterForegroundTask.requestNotificationPermission();
-    return result == NotificationPermission.granted;
-  }
-
-  @override
-  Future<void> start() async {
-    final result = await FlutterForegroundTask.startService(
-      serviceId: _callServiceId,
-      serviceTypes: const [ForegroundServiceTypes.microphone],
-      notificationTitle: _callNotification,
-      notificationText: _callNotification,
-      callback: callKeepAliveCallback,
-    );
-    if (result is ServiceRequestFailure) throw result.error;
-  }
-
-  @override
-  Future<void> stop() async {
-    final result = await FlutterForegroundTask.stopService();
-    if (result is ServiceRequestFailure) throw result.error;
-  }
 }
 
 /// Starts the microphone service when the session connects and stops it

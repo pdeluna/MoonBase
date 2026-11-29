@@ -55,10 +55,10 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Class name is the plugin's. stopWithTask ends the call when the
-             app is swiped away. No boot-restart permissions. -->
+        <!-- stopWithTask ends the call when the app is swiped away.
+             No boot receiver and no wake lock. -->
         <service
-            android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
+            android:name=".CallKeepAliveService"
             android:foregroundServiceType="microphone"
             android:exported="false"
             android:stopWithTask="true" />
