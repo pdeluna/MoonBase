@@ -198,10 +198,19 @@ class IosReadinessValidator {
       'Photo-library usage text is image-only.',
       'NSPhotoLibraryUsageDescription must explain photo selection only.',
     );
+    final microphoneDescription =
+        _plistValue(infoPlist, 'NSMicrophoneUsageDescription');
     _expect(
-      _plistValue(infoPlist, 'NSMicrophoneUsageDescription') == null,
-      'No microphone permission is declared.',
-      'Images-only chat must not declare NSMicrophoneUsageDescription.',
+      microphoneDescription != null &&
+          microphoneDescription.isNotEmpty &&
+          microphoneDescription.toLowerCase().contains('calls'),
+      'Microphone usage text explains calls.',
+      'NSMicrophoneUsageDescription must be non-empty and mention calls.',
+    );
+    _expect(
+      _plistStringArray(infoPlist, 'UIBackgroundModes').contains('audio'),
+      'Background audio mode is declared.',
+      'UIBackgroundModes must include audio.',
     );
     _expect(
       _plistValue(infoPlist, 'NSPhotoLibraryAddUsageDescription') == null,
@@ -560,6 +569,20 @@ String? _plistValue(String source, String key) {
     '<string>([^<]*)</string>',
   ).firstMatch(source);
   return match?.group(1)?.trim();
+}
+
+List<String> _plistStringArray(String source, String key) {
+  final match = RegExp(
+    '<key>\\s*${RegExp.escape(key)}\\s*</key>\\s*'
+    '<array>(.*?)</array>',
+    dotAll: true,
+  ).firstMatch(source);
+  if (match == null) return const <String>[];
+  return RegExp(r'<string>([^<]*)</string>')
+      .allMatches(match.group(1)!)
+      .map((item) => item.group(1)!.trim())
+      .where((item) => item.isNotEmpty)
+      .toList();
 }
 
 Map<String, String> _firebaseOptions(String source, String platform) {

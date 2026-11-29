@@ -29,8 +29,9 @@ the full acceptance list below) is not closed by that sync.
 - Automatic signing is checked in without a developer team. Selecting a
   Personal Team is a reversible, Mac-local step.
 - Camera and photo-library purpose strings describe photos only.
-  `NSMicrophoneUsageDescription` and the unused photo-library write
-  permission are absent.
+  `NSMicrophoneUsageDescription` explains calls, `UIBackgroundModes`
+  includes `audio`, and the unused photo-library write permission is
+  absent.
 - The cloud chat contract remains JPEG images only: at most four attachments,
   caption optional, empty message denied, and video choices hidden/rejected.
 - `.github/workflows/ios.yml` is now an unsigned macOS preflight. It does not
