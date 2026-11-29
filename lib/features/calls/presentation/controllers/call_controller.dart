@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
@@ -213,6 +214,7 @@ class CallController extends StateNotifier<CallState> {
   }
 
   void _onFeedError(Object error, StackTrace stackTrace) {
+    debugPrint('Call feed error for $_scope: $error');
     if (!mounted) return;
     state = state.copyWith(liveCall: AsyncValue.error(error, stackTrace));
   }

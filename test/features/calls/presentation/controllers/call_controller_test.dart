@@ -67,6 +67,10 @@ class _Repo implements CallRepository {
 
   void add(LiveCallFeed feed) => _events.add(feed);
 
+  void addError(Object error, [StackTrace? stackTrace]) {
+    _events.addError(error, stackTrace ?? StackTrace.empty);
+  }
+
   Future<void> close() => _events.close();
 
   @override
@@ -542,6 +546,16 @@ void main() {
     expect(joiningAtRead, isNotEmpty);
     expect(joiningAtRead, everyElement(isFalse));
     expect(c.state.isJoining, isFalse);
+  });
+
+  test('a feed error is stored as AsyncValue.error', () {
+    final c = build();
+    final error = Exception('permission-denied');
+
+    repo.addError(error);
+
+    expect(c.state.liveCall, isA<AsyncError<LiveCallFeed>>());
+    expect(c.state.liveCall.error, same(error));
   });
 
   test(
