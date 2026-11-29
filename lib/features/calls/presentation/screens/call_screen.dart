@@ -18,8 +18,9 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/call_pro
 ///
 /// The route is pushed before the callable returns. "Connecting…" covers
 /// both [CallState.isJoining] and [CallSessionState.connecting]. The route
-/// pops once this screen has seen a join or an in-call state and then sees
-/// the join finished with the session idle.
+/// pops when [CallState.isJoining] is false and the session is idle: a
+/// join that never started, a failed join, a leave, or a remote end. A
+/// join that does start sets [CallState.isJoining] before the push.
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({super.key, required this.baseId});
 
@@ -30,7 +31,6 @@ class CallScreen extends ConsumerStatefulWidget {
 }
 
 class _CallScreenState extends ConsumerState<CallScreen> {
-  var _seenLive = false;
   var _popScheduled = false;
 
   CallScope get _scope => CallScope.base(BaseId(widget.baseId));
@@ -38,10 +38,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(callControllerProvider(_scope));
-    _note(state);
-    ref.listen<CallState>(callControllerProvider(_scope), (previous, next) {
-      if (previous != null) _note(previous);
-      _note(next);
+    ref.listen<CallState>(callControllerProvider(_scope), (_, next) {
       _popIfFinished(next);
     });
     _popIfFinished(state);
@@ -109,12 +106,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     );
   }
 
-  void _note(CallState state) {
-    if (state.isJoining || _inCall(state.session)) _seenLive = true;
-  }
-
   void _popIfFinished(CallState state) {
-    if (_popScheduled || !_seenLive) return;
+    if (_popScheduled) return;
     if (state.isJoining || state.session != CallSessionState.idle) return;
     _popScheduled = true;
     // Back uses the navigator. Pop the same way, after this frame, so a
@@ -125,12 +118,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       if (navigator.canPop()) navigator.pop();
     });
   }
-}
-
-bool _inCall(CallSessionState session) {
-  return session == CallSessionState.connecting ||
-      session == CallSessionState.connected ||
-      session == CallSessionState.reconnecting;
 }
 
 String _status(CallState state) {
@@ -179,21 +166,10 @@ class _ParticipantRow extends ConsumerWidget {
   }
 }
 
-/// Profile nickname and colour come from `memberPresentationProvider`.
-/// An empty nickname, or that provider's generated `User <id>…` fallback,
-/// uses the participant's [CallParticipant.displayName] instead.
+/// [CallParticipant.displayName] is the server's read of the nickname.
+/// An empty one uses the profile nickname. Colour always comes from
+/// `memberPresentationProvider`.
 String _participantName(String nickname, CallParticipant participant) {
-  final trimmed = nickname.trim();
-  final generated = _generatedMemberNickname(participant.userId.value);
-  final fallback = generated != null && trimmed == generated;
-  if ((trimmed.isEmpty || fallback) && participant.displayName.isNotEmpty) {
-    return participant.displayName;
-  }
-  if (trimmed.isEmpty) return participant.displayName;
-  return trimmed;
-}
-
-String? _generatedMemberNickname(String userId) {
-  if (userId.length < 8) return null;
-  return 'User ${userId.substring(0, 8)}...';
+  if (participant.displayName.isNotEmpty) return participant.displayName;
+  return nickname;
 }

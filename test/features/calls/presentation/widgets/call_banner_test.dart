@@ -116,7 +116,8 @@ void main() {
       participants: const [local],
     );
     await tester.pump();
-    expect(find.text('In call · 1 people'), findsOneWidget);
+    expect(find.text('Connecting…'), findsOneWidget);
+    expect(find.text('In call · 1 people'), findsNothing);
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Join'), findsNothing);
 
@@ -128,6 +129,7 @@ void main() {
       participants: const [local],
     );
     await tester.pump();
+    expect(find.text('Connecting…'), findsNothing);
     expect(find.text('In call · 1 people'), findsOneWidget);
 
     harness.media.emit(

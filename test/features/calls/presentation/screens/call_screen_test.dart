@@ -19,6 +19,7 @@ import 'package:moonbase_skeleton/features/calls/domain/entities/live_call_feed.
 import 'package:moonbase_skeleton/features/calls/domain/failures/call_failures.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/screens/call_screen.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_start_button.dart';
 
 import '../call_widget_harness.dart';
 
@@ -38,6 +39,14 @@ const _remote = CallParticipant(
   isMuted: false,
 );
 
+const _unnamed = CallParticipant(
+  userId: UserId('cara'),
+  displayName: '',
+  isLocal: false,
+  isSpeaking: false,
+  isMuted: false,
+);
+
 void main() {
   setUpAll(registerCallWidgetFallbacks);
 
@@ -50,6 +59,12 @@ void main() {
         return const MemberPresentation(
           nickname: 'User bob-bob-...',
           nameColor: Color(0xFF2E7D32),
+        );
+      }
+      if (userId == 'cara') {
+        return const MemberPresentation(
+          nickname: 'Cara Lovelace',
+          nameColor: Color(0xFF6A1B9A),
         );
       }
       return const MemberPresentation(
@@ -143,6 +158,54 @@ void main() {
     expect(find.text('Speaker'), findsOneWidget);
   });
 
+  testWidgets('CallBusyFailure pops the screen', (tester) async {
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: CallId('other-base-call'),
+    );
+    harness.start();
+    final router = GoRouter(
+      initialLocation: '/chat',
+      routes: [
+        GoRoute(
+          path: '/chat',
+          builder: (_, __) => Scaffold(
+            appBar: AppBar(
+              actions: [CallStartButton(scope: harness.scope)],
+            ),
+            body: const Text('chat-home'),
+          ),
+        ),
+        GoRoute(
+          path: callRoutePath,
+          builder: (_, state) => CallScreen(
+            baseId: state.pathParameters['baseId']!,
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: harness.overrides,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Call'));
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, '/chat');
+    expect(find.text('chat-home'), findsOneWidget);
+    expect(find.text('Connecting…'), findsNothing);
+    expect(
+      harness.controller!.state.lastFailure?.failure,
+      isA<CallBusyFailure>(),
+    );
+    expect(harness.controller!.state.isJoining, isFalse);
+    verifyNever(() => harness.join(any()));
+  });
+
   testWidgets('a failed callable pops the screen', (tester) async {
     final gate = Completer<Either<Failure, CallTicket>>();
     when(() => harness.join(any())).thenAnswer((_) => gate.future);
@@ -234,14 +297,14 @@ void main() {
     expect(find.text('Connected'), findsNothing);
   });
 
-  testWidgets('participants use the profile name, colour, and indicators',
+  testWidgets('participants use the call name, then the profile name',
       (tester) async {
     const callId = CallId('call-1');
     harness.media.current = const CallSessionSnapshot(
       state: CallSessionState.connected,
       callId: callId,
     );
-    harness.media.currentParticipants = const [_local, _remote];
+    harness.media.currentParticipants = const [_local, _remote, _unnamed];
     harness.repo.seed = LiveCallFeed(
       call: Call(
         id: callId,
@@ -256,15 +319,19 @@ void main() {
     final router = await pumpShell(tester);
     await openCall(tester, router);
 
-    expect(find.text('Ada Lovelace'), findsOneWidget);
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('Ada Lovelace'), findsNothing);
     expect(find.text('(you)'), findsOneWidget);
     expect(find.text('Grace'), findsOneWidget);
     expect(find.text('User bob-bob-...'), findsNothing);
+    expect(find.text('Cara Lovelace'), findsOneWidget);
     expect(find.byIcon(Icons.mic_off), findsOneWidget);
     expect(find.byIcon(Icons.graphic_eq), findsOneWidget);
 
-    final name = tester.widget<Text>(find.text('Ada Lovelace'));
+    final name = tester.widget<Text>(find.text('Ada'));
     expect(name.style?.color, const Color(0xFF1565C0));
+    final fallback = tester.widget<Text>(find.text('Cara Lovelace'));
+    expect(fallback.style?.color, const Color(0xFF6A1B9A));
   });
 
   testWidgets('the call screen does not snackbar a failure', (tester) async {

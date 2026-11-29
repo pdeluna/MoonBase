@@ -176,6 +176,8 @@ class CallWidgetHarness {
 
   Future<void> close() async {
     final current = controller;
+    // Riverpod disposes this same instance when the test tree unmounts.
+    // StateNotifier.dispose asserts mounted, so a second call throws.
     if (current != null && current.mounted) current.dispose();
     await repo.close();
     await media.close();

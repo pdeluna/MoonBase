@@ -136,7 +136,6 @@ class CallController extends StateNotifier<CallState> {
 
   @override
   void dispose() {
-    if (!mounted) return;
     _feedSub?.cancel();
     _snapshotSub?.cancel();
     _participantSub?.cancel();
