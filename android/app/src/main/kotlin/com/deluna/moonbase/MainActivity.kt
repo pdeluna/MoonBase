@@ -48,6 +48,15 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             // The engine may already be gone. The Dart future must not hang.
         }
+        // Android 11 and older finish the root activity on back, which kills
+        // the engine before Dart can send stop. The notification must not
+        // outlive the call.
+        if (isFinishing) {
+            try {
+                stopService(Intent(this, CallKeepAliveService::class.java))
+            } catch (_: Exception) {
+            }
+        }
         super.onDestroy()
     }
 
