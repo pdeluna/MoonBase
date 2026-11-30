@@ -43,10 +43,12 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/call_pro
 import 'package:moonbase_skeleton/features/notifications/data/datasources/member_call_settings_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firebase_notification_permission.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firestore_device_registration_store.dart';
+import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_push_message_opens.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_push_messaging.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/push_platform.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/device_registration_repository_impl.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/member_call_settings_repository_impl.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/member_call_settings_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/unregister_current_device.dart';
@@ -212,6 +214,7 @@ void main() async {
         source: MemberCallSettingsFirestoreDataSource(),
       ),
     ),
+    pushMessageOpensProvider.overrideWithValue(FirebasePushMessageOpens()),
     signedInUserIdProvider.overrideWith((ref) {
       return ref.watch(currentUserProvider).when(
             data: (user) => AsyncData<UserId?>(user?.id),
@@ -223,8 +226,7 @@ void main() async {
     beforeSignOutCallbacksProvider.overrideWith((ref) {
       return <Future<void> Function()>[
         () => unregisterCurrentDevice(
-              readUserId: () =>
-                  ref.read(currentUserProvider).asData?.value?.id,
+              readUserId: () => ref.read(currentUserProvider).asData?.value?.id,
               unregister: ref.read(unregisterDeviceProvider),
             ),
       ];
