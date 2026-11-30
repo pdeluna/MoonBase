@@ -88,8 +88,10 @@ compatible with:
 - the Mac's macOS version; and
 - the attached device's iOS version.
 
-Xcode 16.3 is a known-compatible reference for Flutter 3.38.10 and iOS 15–18.4.
-Do not assume a much newer Xcode/device OS is compatible with this pinned
+Flutter 3.38.10 requires Xcode 14 or newer, recommends 15 or newer, and
+supports up to Xcode 26. Record the actual Xcode and macOS versions used on
+the Mac day; the borrowed Intel Mac's macOS version limits which Xcode it can
+run. Do not assume a much newer Xcode/device OS is compatible with this pinned
 Flutter release. Record the actual versions and stop on a compatibility error
 instead of upgrading Flutter during the device pass.
 
