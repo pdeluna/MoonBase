@@ -80,16 +80,18 @@ sister's Personal Team ID.
 
 ### Toolchain and Xcode
 
-Flutter 3.29.2 and Dart 3.7.2 are pinned by `.fvmrc`; all Flutter and Dart
+Flutter 3.38.10 and Dart 3.10.9 are pinned by `.fvmrc`; all Flutter and Dart
 commands must run through FVM. Use an Xcode version that is simultaneously
 compatible with:
 
-- Flutter 3.29.2;
+- Flutter 3.38.10;
 - the Mac's macOS version; and
 - the attached device's iOS version.
 
-Xcode 16.3 is a known-compatible reference for Flutter 3.29.2 and iOS 15–18.4.
-Do not assume a much newer Xcode/device OS is compatible with this pinned
+Flutter 3.38.10 requires Xcode 14 or newer, recommends 15 or newer, and
+supports up to Xcode 26. Record the actual Xcode and macOS versions used on
+the Mac day; the borrowed Intel Mac's macOS version limits which Xcode it can
+run. Do not assume a much newer Xcode/device OS is compatible with this pinned
 Flutter release. Record the actual versions and stop on a compatibility error
 instead of upgrading Flutter during the device pass.
 
@@ -346,7 +348,7 @@ git status --short
 git diff -- ios
 ```
 
-Expected toolchain output is Flutter 3.29.2 / Dart 3.7.2, and analysis must
+Expected toolchain output is Flutter 3.38.10 / Dart 3.10.9, and analysis must
 exit with no findings. The three findings recorded by the stacked handoff
 were removed so the repaired macOS workflow has a deterministic gate.
 

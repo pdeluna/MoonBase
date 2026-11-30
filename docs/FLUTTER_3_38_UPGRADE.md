@@ -97,7 +97,7 @@ FlutterFire did not move: `firebase_core` 4.13.0, `firebase_auth` 6.5.7, `cloud_
 | iOS UIScene lifecycle | A build uses Xcode 27 (the SDK that fails to launch UIKit apps without UIScene), or Flutter moves to 3.41 or later, where UIScene migration becomes the default. On 3.38 the flag `enable-uiscene-migration` exists and is off. `ios/Runner/AppDelegate.swift` is still the stock `FlutterAppDelegate` plus plugin registration. Do not enable the flag on this pin. |
 | `kotlinOptions` → `compilerOptions` | The Android build rejects `kotlinOptions`, or the next intentional Android Gradle edit. Debug and release both compiled with `kotlinOptions { jvmTarget = "17" }` on Kotlin 2.2.20. |
 | `targetSdk` 36 | A separate change, after this upgrade is accepted. |
-| `docs/README-ios.md` toolchain section and `.cursor/rules/moonbase-project-context.mdc` | They still name Flutter 3.29.2 / Dart 3.7.2. Update them when this pin is the accepted SDK, so those pages do not disagree with `.fvmrc`. |
+| `docs/README-ios.md` toolchain section and `.cursor/rules/moonbase-project-context.mdc` | Resolved. The README, runbook and Cursor rule were updated to 3.38.10 in `chore/docs-flutter-3-38`. |
 | Physical two-device check and the known bad dual-stack Wi-Fi check | Voice-calls A1 device test. Emulator sign-in, messaging, and sync already passed. |
 | Physical iPhone build | Mac day. Checklist below. |
 
@@ -117,4 +117,4 @@ On the Mac, from this branch:
 6. Firebase sign-in against project `moonbase-aaff7`.
 7. Send a message from the iPhone and receive it on Android, then the other way around.
 
-`docs/README-ios.md` is still the signing and permission runbook. Its toolchain paragraph still says Flutter 3.29.2; use `.fvmrc` and this file for the SDK pin.
+`docs/README-ios.md` is still the signing and permission runbook. The README, runbook and Cursor rule were updated to 3.38.10 in `chore/docs-flutter-3-38`.

@@ -24,9 +24,14 @@ This document summarizes the core Git/GitHub workflow, Flutter practices, and pr
   fvm flutter --version
   fvm dart --version
   ```
-- Expected versions are Flutter **3.29.2** and Dart **3.7.2**. Do not run
+- Expected versions are Flutter **3.38.10** and Dart **3.10.9**. Do not run
   `fvm use stable --pin`; it rewrites the repository pin and makes builds
   drift.
+- Point Gradle at Android Studio's bundled JBR 21 with
+  `fvm flutter config --jdk-dir` (on Windows,
+  `C:\Program Files\Android\Android Studio\jbr`). The setting is
+  machine-local and is not in the repo. Each dev machine needs its own
+  JDK 17 or newer pointed at the same way.
 - Run commands prefixed with `fvm` (e.g., `fvm flutter run`).
 - Configure Cursor/VS Code settings:
   ```json
