@@ -32,7 +32,7 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 16 | First-sign-in / fresh-install need a network | Copy, not a timeout change | UX copy — not rules |
 | 17 | Calendar `eventCreation` default `'members'` lives in rules **and** Dart | Default changes, or a third policy value is added | Rules `eventCreationPolicy()` + `isValidEventCreation` + `CalendarSettings.defaults` / `EventCreationPolicy` + emulator "no settings doc" test |
 | 18 | Event caps 80 / 500 / window 0–365 mirrored in rules and Dart | Any cap changes | Rules `eventFieldsValid` / `isValidWindowDays` + `validators.dart` constants + both test suites |
-| 19 | Calendar notifications: paths reserved, nothing built | Delivery mechanism decided (U-7) | `settings/notifications` + `users/{uid}/devices/{deviceId}` rules + tests; `events.reminders` additive field |
+| 19 | Calendar reminders: `settings/notifications` reserved, nothing built | Delivery mechanism decided (U-7) | `settings/notifications` rules + tests; `events.reminders` additive field. `users/{uid}/devices/{deviceId}` is the push-registration doc, not this slice |
 | 20 | Event attachments: entity extension point only | Member documents / pictures on events become a product need | `events.attachmentPaths` additive field (rules hasOnly + Storage path family) — no schemaVersion bump |
 | 21 | Calendar feed `limit(200)` client cap | A base's window regularly exceeds 200 events | Pagination in data source — not rules |
 | 22 | **Resolved:** "chat untouched" for reactions; R3 flat collection, `message` only | Fired 2026-09-27 (plan rev 2). Re-fires per new target kind (`story`, `comment`, `post`, `event`) | Rules `isShippedReactionTargetKind` + `reactionTargetExists` branch + emulator cases; **no** index change per kind |
@@ -294,13 +294,13 @@ Both are copy problems, not hangs to timeout-away.
 
 ---
 
-## 19 — Calendar notifications reserved, not built
+## 19 — Calendar reminders reserved, not built
 
-**Parked as:** paths `bases/{baseId}/settings/notifications` and `users/{uid}/devices/{deviceId}` are comment-only; `events.reminders` is a reserved additive field. Every event already carries `startAt`, `updatedAt`, `createdBy`, and a stable client UUID so a Cloud Function `onWrite` or a client scheduler can key reminders idempotently.
+**Parked as:** `bases/{baseId}/settings/notifications` is comment-only; `events.reminders` is a reserved additive field. Every event already carries `startAt`, `updatedAt`, `createdBy`, and a stable client UUID so a Cloud Function `onWrite` or a client scheduler can key reminders idempotently. `users/{uid}/devices/{deviceId}` is the push-registration doc (see `FIRESTORE_SCHEMA.md`); it is not this slice.
 
 **Trigger:** U-7 decided — FCM via Cloud Functions (Blaze + Console Cloud Messaging + APNs key) vs device-local scheduled notifications vs none.
 
-**Change:** rules for the reserved paths (same owner-write shape as `settings/calendar`), emulator deny matrix, `Failure` types only when a real use case arrives (trigger #14 posture).
+**Change:** rules for `settings/notifications` (same owner-write shape as `settings/calendar`), emulator deny matrix, `Failure` types only when a real use case arrives (trigger #14 posture).
 
 ---
 
