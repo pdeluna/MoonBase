@@ -40,12 +40,15 @@ import 'package:moonbase_skeleton/features/calls/data/media/livekit_room_call_me
 import 'package:moonbase_skeleton/features/calls/data/repositories/call_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
 
+import 'package:moonbase_skeleton/features/notifications/data/datasources/member_call_settings_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firebase_notification_permission.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firestore_device_registration_store.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_push_messaging.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/push_platform.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/device_registration_repository_impl.dart';
+import 'package:moonbase_skeleton/features/notifications/data/repositories/member_call_settings_repository_impl.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/member_call_settings_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/unregister_current_device.dart';
 
 import 'package:moonbase_skeleton/features/bases/data/datasources/base_firestore_data_source.dart';
@@ -203,6 +206,11 @@ void main() async {
     ),
     notificationPermissionProvider.overrideWithValue(
       FirebaseNotificationPermission(prefs: prefs),
+    ),
+    memberCallSettingsRepositoryProvider.overrideWithValue(
+      MemberCallSettingsRepositoryImpl(
+        source: MemberCallSettingsFirestoreDataSource(),
+      ),
     ),
     signedInUserIdProvider.overrideWith((ref) {
       return ref.watch(currentUserProvider).when(
