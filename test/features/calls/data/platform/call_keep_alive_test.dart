@@ -28,14 +28,12 @@ void main() {
     );
   }
 
-  test('starts on connected, even when notification permission is denied',
+  test('starts on connected without asking for notification permission',
       () async {
     listen();
     session.emit(CallSessionState.connected);
     await pumpEventQueue();
 
-    expect(service.permissionRequests, 1);
-    expect(service.permissionGranted, isFalse);
     expect(service.starts, 1);
     expect(service.stops, 0);
   });
@@ -58,7 +56,6 @@ void main() {
 
     expect(service.starts, 2);
     expect(service.stops, 2);
-    expect(service.permissionRequests, 1);
   });
 
   test('starts only once across reconnecting then connected', () async {
@@ -102,24 +99,15 @@ void main() {
     session.emit(CallSessionState.idle);
     await pumpEventQueue();
 
-    expect(service.permissionRequests, 0);
     expect(service.starts, 0);
     expect(service.stops, 0);
   });
 }
 
 class _Service implements CallForegroundService {
-  var permissionGranted = false;
-  var permissionRequests = 0;
   var starts = 0;
   var stops = 0;
   Object? startError;
-
-  @override
-  Future<bool> requestNotificationPermission() async {
-    permissionRequests += 1;
-    return permissionGranted;
-  }
 
   @override
   Future<void> start() async {

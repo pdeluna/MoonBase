@@ -46,6 +46,34 @@
 
 ---
 
+### `users/{uid}/devices/{deviceId}` — push registration
+
+One doc per install. `{deviceId}` is a client uuid, created once and kept on the device. The signed-in user writes it on sign-in, on every app start, and on token refresh. The write always replaces the doc so `updatedAt` moves. Clients cannot read the doc. The user deletes it before sign-out.
+
+| Field | Type | Notes |
+|-------|------|--------|
+| `platform` | string | `"android"` or `"ios"` |
+| `fcmToken` | string | Non-empty, under 4096 characters |
+| `updatedAt` | timestamp | `serverTimestamp()`. Rules require `updatedAt == request.time` |
+| `schemaVersion` | number | `1` |
+
+`hasOnly([platform, fcmToken, updatedAt, schemaVersion])`. Read is denied for everyone, including the owner. Create and update: that user only, with the shape above. Delete: that user only.
+
+A collection-group equality query on `fcmToken` finds the same token under another account. `firestore.indexes.json` keeps the automatic collection-scope indexes for that field and adds a `COLLECTION_GROUP` ascending index. The Admin SDK runs that query; clients cannot.
+
+**Example**
+
+```json
+{
+  "platform": "android",
+  "fcmToken": "<fcm token>",
+  "updatedAt": "<timestamp>",
+  "schemaVersion": 1
+}
+```
+
+---
+
 ### `bases/{baseId}` — base header
 
 | Field | Type | Notes |
@@ -273,8 +301,6 @@ Defaults when the doc is missing: `pastDays 7`, `futureDays 30`, `eventCreation 
 ```
 // bases/{baseId}/settings/notifications  — per-base notification policy (quiet hours,
 //                                          default reminder offset); same owner-write shape
-// users/{uid}/devices/{deviceId}         — FCM tokens (deferred; needs Cloud Messaging decision;
-//                                          profile doc hasOnly stays strict)
 ```
 
 ---
@@ -375,6 +401,7 @@ The first join creates it. `joinCall` reads it with `txn.get` and writes it with
 
 ```
 users/{uid}
+users/{uid}/devices/{deviceId}
 inviteCodes/{code}
 bases/{baseId}
 bases/{baseId}/members/{uid}
@@ -387,7 +414,6 @@ bases/{baseId}/calls/{callId}
 bases/{baseId}/locks/call
 // bases/{baseId}/calls/{callId}/private/{doc} — reserved
 // bases/{baseId}/settings/notifications — reserved (deferred)
-// users/{uid}/devices/{deviceId}        — reserved (deferred)
 // bases/{baseId}/stories/{storyId}      — deferred
 ```
 
@@ -416,6 +442,7 @@ Full rules: [`firestore.rules`](../firestore.rules) (draft for review).
 | Path | Read | Write (high level) |
 |------|------|--------------------|
 | `users/{uid}` | signed-in | only `request.auth.uid == uid` |
+| `users/{uid}/devices/{deviceId}` | denied | that user may create, update, and delete. Keys `platform`, `fcmToken`, `updatedAt`, `schemaVersion` only; `schemaVersion == 1`; `platform` is `android` or `ios`; `fcmToken` is a non-empty string under 4096 characters; `updatedAt == request.time` |
 | `bases/{baseId}` | `uid in resource.memberUids` (query-safe; not `get()`/`isMember`) | create: owner + self in `memberUids`; owner full update; non-member may add only self; member may remove only self; delete: owner |
 | `members/{uid}` | base member | owner manage; self-create on join; self may update own nickname copy |
 | `invites/{code}` | signed-in (redeem) | create/delete: owner; `useCount` bump: signed-in under constraints |
@@ -523,7 +550,7 @@ No ownership transfer; no last-owner-leave. Owner cannot use the self-remove bra
 
 **Delete sweep:** `deleteBase` pages through `events` and `settings` in addition to `invites`/`members`.
 
-**Notifications (data architecture only — nothing built):** every event carries `startAt`, `updatedAt`, `createdBy`, and a stable client UUID, enough for a Cloud Function `onWrite` trigger or a client scheduler to key reminders idempotently; `settings/notifications` and `users/{uid}/devices/{deviceId}` paths are reserved; `WatchEvents` returns a domain stream a future `ReminderScheduler` can consume without touching the data source. Delivery mechanism (FCM via Functions/Blaze vs device-local vs defer) is **undecided** — U-7.
+**Calendar reminders (data architecture only — nothing built):** every event carries `startAt`, `updatedAt`, `createdBy`, and a stable client UUID, enough for a Cloud Function `onWrite` trigger or a client scheduler to key reminders idempotently. `settings/notifications` stays reserved. `users/{uid}/devices/{deviceId}` is the push-registration doc above, separate from reminder delivery. `WatchEvents` returns a domain stream a future `ReminderScheduler` can consume without touching the data source. Reminder delivery (FCM vs device-local vs defer) is **undecided** — U-7.
 
 ### Storage access (MVP openness)
 

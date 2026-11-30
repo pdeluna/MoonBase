@@ -11,13 +11,6 @@ class MethodChannelCallForegroundService implements CallForegroundService {
   final MethodChannel _channel;
 
   @override
-  Future<bool> requestNotificationPermission() async {
-    final granted =
-        await _channel.invokeMethod<bool>('requestNotificationPermission');
-    return granted ?? false;
-  }
-
-  @override
   Future<void> start() {
     return _channel.invokeMethod<void>('start');
   }

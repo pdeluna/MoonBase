@@ -228,6 +228,32 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt;
 
       allow delete: if isSelf(uid);
+
+      // -----------------------------------------------------------------------
+      // users/{uid}/devices/{deviceId} — FCM registration
+      // -----------------------------------------------------------------------
+      match /devices/{deviceId} {
+        // Read is denied for everyone, including the owner.
+        // updatedAt must be serverTimestamp() so it equals request.time.
+        allow read: if false;
+
+        allow create, update: if isSelf(uid)
+          && request.resource.data.keys().hasOnly([
+            'platform', 'fcmToken', 'updatedAt', 'schemaVersion'
+          ])
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.platform is string
+          && (
+            request.resource.data.platform == 'android'
+            || request.resource.data.platform == 'ios'
+          )
+          && request.resource.data.fcmToken is string
+          && request.resource.data.fcmToken.size() > 0
+          && request.resource.data.fcmToken.size() < 4096
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isSelf(uid);
+      }
     }
 
     // -------------------------------------------------------------------------

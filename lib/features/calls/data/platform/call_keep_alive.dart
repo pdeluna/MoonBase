@@ -7,9 +7,6 @@ import 'package:moonbase_skeleton/features/calls/domain/repositories/call_media_
 abstract class CallForegroundService {
   const CallForegroundService();
 
-  /// Asks once. A denial returns false and must not stop the call.
-  Future<bool> requestNotificationPermission();
-
   Future<void> start();
 
   Future<void> stop();
@@ -38,7 +35,6 @@ class CallKeepAlive {
 
   Future<void> _tail = Future<void>.value();
   var _running = false;
-  var _askedNotificationPermission = false;
 
   void _enqueue(CallSessionSnapshot snapshot) {
     _tail = _tail.then((_) => _apply(snapshot));
@@ -50,10 +46,6 @@ class CallKeepAlive {
     try {
       if (snapshot.state == CallSessionState.connected) {
         if (_running || !_isAndroid) return;
-        if (!_askedNotificationPermission) {
-          _askedNotificationPermission = true;
-          await _service.requestNotificationPermission();
-        }
         await _service.start();
         _running = true;
       } else if (snapshot.state == CallSessionState.idle ||

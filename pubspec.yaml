@@ -39,6 +39,8 @@ dependencies:
   livekit_client: ^2.14.0
   # exact: matches the FlutterFire release of firebase_core 4.13.0; bump with the FlutterFire set
   cloud_functions: 6.3.6
+  # exact: matches the FlutterFire release of firebase_core 4.13.0; bump with the FlutterFire set
+  firebase_messaging: 16.5.0
 
 dev_dependencies:
   flutter_test:

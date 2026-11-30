@@ -55,5 +55,7 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<false/>
 </dict>
 </plist>

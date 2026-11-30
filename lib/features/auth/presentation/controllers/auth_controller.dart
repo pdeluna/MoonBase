@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:moonbase_skeleton/core/usecase.dart';
@@ -18,13 +19,21 @@ class AuthState {
 }
 
 class AuthController extends StateNotifier<AuthState> {
-  AuthController(this._getCurrent, this._signUp, this._signIn, this._signOut)
-      : super(const AuthState());
+  AuthController(
+    this._getCurrent,
+    this._signUp,
+    this._signIn,
+    this._signOut, {
+    List<Future<void> Function()> beforeSignOut =
+        const <Future<void> Function()>[],
+  })  : _beforeSignOut = beforeSignOut,
+        super(const AuthState());
 
   final GetCurrentUser _getCurrent;
   final SignUp _signUp;
   final SignIn _signIn;
   final SignOut _signOut;
+  final List<Future<void> Function()> _beforeSignOut;
 
   Future<void> load() async {
     state = state.copyWith(current: const AsyncValue.loading());
@@ -59,6 +68,13 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   Future<void> signOut() async {
+    for (final hook in _beforeSignOut) {
+      try {
+        await hook().timeout(const Duration(seconds: 5));
+      } catch (error, stackTrace) {
+        debugPrint('before sign-out failed: $error\n$stackTrace');
+      }
+    }
     final res = await _signOut(const NoParams());
     state = res.match(
       (f) => state.copyWith(current: AsyncValue.error(f, StackTrace.current)),
@@ -85,5 +101,6 @@ final authControllerProvider =
     ref.read(signUpUseCaseProvider),
     ref.read(signInUseCaseProvider),
     ref.read(signOutUseCaseProvider),
+    beforeSignOut: ref.read(beforeSignOutCallbacksProvider),
   )..load();
 });

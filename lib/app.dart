@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/debug/firebase_debug_harness.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_auth_leave.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/features/theme/presentation/providers/theme_providers.dart';
 import 'package:moonbase_skeleton/router.dart';
 
@@ -185,6 +186,7 @@ class App extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     // Alive for the life of the app. Ends a call when the signed-in user changes.
     ref.watch(callAuthLeaveProvider);
+    ref.watch(deviceRegistrationProvider);
     final themeMode = ref.watch(themeControllerProvider);
 
     return MaterialApp.router(
