@@ -133,14 +133,17 @@ jobs:
             echo "::error::CocoaPods or the iOS build left uncommitted tracked/trackable iOS changes."
             echo "$ios_status"
             git diff -- ios ':!ios/Podfile.lock'
+            git diff -- ios ':!ios/Podfile.lock' > ios-integration.patch
             exit 1
           fi
 
-      - name: Upload Podfile.lock for commit
+      - name: Upload CocoaPods integration files
         if: ${{ failure() && steps.cocoapods_integration.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
         with:
           name: podfile-lock-${{ github.run_id }}
-          path: ios/Podfile.lock
-          if-no-files-found: error
+          path: |
+            ios/Podfile.lock
+            ios-integration.patch
+          if-no-files-found: warn
           retention-days: 7
