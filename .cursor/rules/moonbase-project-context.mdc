@@ -5,7 +5,7 @@ alwaysApply: true
 
 # MoonBase project context
 
-Flutter **3.29.2** / Dart **3.7.2** via FVM (`fvm flutter` / `fvm dart` only). Windows/PowerShell — never chain with `&&`.
+Flutter **3.38.10** / Dart **3.10.9** via FVM (`fvm flutter` / `fvm dart` only). Windows/PowerShell — never chain with `&&`.
 
 Clean architecture, strictly layered: **domain** (entities, repository ports, use cases — no Firebase types), **data** (impls, data sources, codecs — Firebase lives here only), **presentation** (Riverpod controllers exposing `AsyncValue`, widgets). `Either<Failure, T>` with `guard()` / `guardWithTimeout()` wrapping I/O — no try/catch outside them; `MediaStorage` is the deliberate exception (it throws, callers guard). `schemaVersion: 1` on every Firestore doc.
 

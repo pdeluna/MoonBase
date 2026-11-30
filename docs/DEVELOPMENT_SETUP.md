@@ -37,8 +37,8 @@ A professional-grade onboarding guide for new contributors (especially junior de
 | Tool | Version | Purpose |
 | --- | --- | --- |
 | **Git** | ≥ 2.40 | Source control |
-| **Flutter SDK** | **3.29.2** (managed via FVM, see Section 3.2) | App framework |
-| **Dart SDK** | **3.7.2** (bundled with Flutter 3.29.2) | Language toolchain |
+| **Flutter SDK** | **3.38.10** (managed via FVM, see Section 3.2) | App framework |
+| **Dart SDK** | **3.10.9** (bundled with Flutter 3.38.10) | Language toolchain |
 | **FVM** (Flutter Version Management) | latest | Pin the project SDK so every contributor is on the same version |
 | **VS Code** or **Cursor** | latest | Recommended IDE (this guide assumes one of these) |
 | **Android Studio** *or* **Xcode** *or* **VS Studio Build Tools** | latest stable | Platform toolchains for whichever target you build |
@@ -297,7 +297,7 @@ cd moonbase\moonbase_skeleton
 
 ### 3.2 Pin the Flutter SDK with FVM
 
-The project pins Flutter **3.29.2** (Dart **3.7.2**) in
+The project pins Flutter **3.38.10** (Dart **3.10.9**) in
 `.fvmrc`. FVM guarantees every contributor and CI runner uses the same SDK
 version, so "works on my machine" bugs caused by SDK drift cannot happen.
 
@@ -314,6 +314,8 @@ fvm dart --version
 ```
 
 > **Warning:** do **not** run a bare `flutter` command from inside the project once FVM is set up. You will pick up your system-wide SDK instead of the pinned one. Always prefix with `fvm` (or use the VS Code tasks above, which already do).
+
+> **Gradle JDK:** point Flutter at Android Studio's bundled JBR 21 with `fvm flutter config --jdk-dir` (on Windows, `C:\Program Files\Android\Android Studio\jbr`). The setting is machine-local and is not in the repo. Each dev machine needs its own JDK 17 or newer pointed at the same way.
 
 ### 3.3 Install Dart/Flutter dependencies
 
@@ -686,7 +688,7 @@ git push --force-with-lease   # only --force-with-lease, never plain --force
 | `flutter: command not found` after FVM install | FVM bin not on PATH | Add `$HOME/fvm/default/bin` (or Windows equivalent) to PATH; restart shell |
 | Analyzer complains about strict-cast on existing code | Editor is using system Dart SDK, not the FVM-pinned one | Verify `.vscode/settings.json` has `dart.flutterSdkPath: ".fvm/flutter_sdk"`; restart the Dart Analysis Server (`Ctrl+Shift+P` → "Dart: Restart Analysis Server") |
 | `fvm flutter pub get` hangs on Windows | Antivirus scanning `.pub-cache` | Exclude `%LOCALAPPDATA%\Pub\Cache` from real-time scanning |
-| Tests pass locally but fail in CI | Different SDK version | Run `fvm install`, then confirm Flutter 3.29.2 / Dart 3.7.2 from `.fvmrc`; do not rewrite the pin |
+| Tests pass locally but fail in CI | Different SDK version | Run `fvm install`, then confirm Flutter 3.38.10 / Dart 3.10.9 from `.fvmrc`; do not rewrite the pin |
 | Media files vanish after app reinstall | Storage key was absolute instead of relative | See [`PHASE3_POSTS_STORIES_REACTIONS_BLUEPRINT.md`](PHASE3_POSTS_STORIES_REACTIONS_BLUEPRINT.md) Section 2.4 cache-key invariants; the key must be `<baseId>/<uuid>.<ext>` |
 | Rebase produces hundreds of conflicts | You merged `main` into your branch at some point | Re-author the change on top of a fresh branch off `main` (see Section 4.5) |
 | `git push --force-with-lease` rejected | Someone else pushed to your branch (or you pulled and forgot) | `git pull --rebase` first, then push again |
