@@ -22,24 +22,18 @@ void main() {
       if (call.method == 'start' && failStart) {
         throw PlatformException(code: 'start_failed', message: 'not allowed');
       }
-      if (call.method == 'requestNotificationPermission') return true;
       return null;
     });
   }
 
-  test('calls start, stop, and requestNotificationPermission', () async {
+  test('calls start and stop', () async {
     mock();
     const service = MethodChannelCallForegroundService(channel: channel);
 
-    expect(await service.requestNotificationPermission(), isTrue);
     await service.start();
     await service.stop();
 
-    expect(methods, [
-      'requestNotificationPermission',
-      'start',
-      'stop',
-    ]);
+    expect(methods, ['start', 'stop']);
   });
 
   test('a platform error from start is thrown', () {
