@@ -5,6 +5,7 @@ abstract class DeviceRegistrationStore {
     required String uid,
     required String deviceId,
     required String token,
+    required String platform,
   });
 
   Future<void> delete({

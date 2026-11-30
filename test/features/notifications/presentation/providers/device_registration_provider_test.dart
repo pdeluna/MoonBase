@@ -111,6 +111,35 @@ void main() {
       container.dispose();
     });
   });
+
+  test('a same-uid re-emit does not register again', () {
+    fakeAsync((async) {
+      final repo = _CountingRepository(
+        Future.value(const Right<Failure, void>(null)),
+      );
+      final users = StateProvider<AsyncValue<UserId?>>(
+        (ref) => const AsyncData(_alice),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          signedInUserIdProvider.overrideWith((ref) => ref.watch(users)),
+          deviceRegistrationRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+
+      container.read(deviceRegistrationProvider);
+      async.flushMicrotasks();
+      expect(repo.registers, 1);
+
+      container.read(users.notifier).state =
+          const AsyncLoading<UserId?>().copyWithPrevious(
+        const AsyncData<UserId?>(_alice),
+      );
+      async.flushMicrotasks();
+      expect(repo.registers, 1);
+      container.dispose();
+    });
+  });
 }
 
 class _Harness {
@@ -199,6 +228,7 @@ class _Store implements DeviceRegistrationStore {
     required String uid,
     required String deviceId,
     required String token,
+    required String platform,
   }) async {
     writes += 1;
   }

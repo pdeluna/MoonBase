@@ -55,7 +55,8 @@ const pendingTokenDeleteWait = Duration(seconds: 10);
 /// `tokenDeletePending` without deleting the token. A settled signed-out
 /// user retries that delete. A sign-in that arrives during the retry waits
 /// [pendingTokenDeleteWait], then registers, and registers again if the
-/// retry later succeeds.
+/// retry later succeeds. A later [AsyncData] with the same uid does not
+/// register again.
 final deviceRegistrationProvider = Provider<void>((ref) {
   Future<Either<Failure, void>>? retry;
 
@@ -108,9 +109,10 @@ final deviceRegistrationProvider = Provider<void>((ref) {
 
   ref.listen<AsyncValue<UserId?>>(
     signedInUserIdProvider,
-    (_, next) {
+    (previous, next) {
       if (next is! AsyncData<UserId?>) return;
       final userId = next.value;
+      if (previous is AsyncData<UserId?> && previous.value == userId) return;
       if (userId == null) {
         unawaited(onSignedOut());
       } else {

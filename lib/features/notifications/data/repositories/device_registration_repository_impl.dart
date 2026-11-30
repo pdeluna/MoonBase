@@ -56,7 +56,12 @@ class DeviceRegistrationRepositoryImpl implements DeviceRegistrationRepository {
       }
       final deviceId = await _deviceId();
       if (epoch != _epoch) return;
-      await _store.write(uid: userId.value, deviceId: deviceId, token: token);
+      await _store.write(
+        uid: userId.value,
+        deviceId: deviceId,
+        token: token,
+        platform: _platform.name,
+      );
       if (epoch != _epoch) return;
       _listen(userId, epoch);
     });

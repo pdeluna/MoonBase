@@ -47,6 +47,10 @@ void main() {
     expect(store.writes, hasLength(2));
     expect(store.writes.every((write) => write.deviceId == 'device-1'), isTrue);
     expect(store.writes.every((write) => write.token == 'token-1'), isTrue);
+    expect(
+      store.writes.every((write) => write.platform == PushPlatform.android.name),
+      isTrue,
+    );
     expect(prefs.getString(notificationDeviceIdKey), 'device-1');
     expect(messaging.listeners, 1);
   });
@@ -168,9 +172,12 @@ void main() {
   });
 
   test('device doc fields are the registration shape', () {
-    final fields = deviceRegistrationFields(token: 'token-1');
+    final fields = deviceRegistrationFields(
+      platform: PushPlatform.ios.name,
+      token: 'token-1',
+    );
 
-    expect(fields['platform'], 'android');
+    expect(fields['platform'], PushPlatform.ios.name);
     expect(fields['fcmToken'], 'token-1');
     expect(fields['schemaVersion'], 1);
     expect(fields['updatedAt'], isA<FieldValue>());
@@ -233,8 +240,9 @@ class FakeDeviceStore implements DeviceRegistrationStore {
     required String uid,
     required String deviceId,
     required String token,
+    required String platform,
   }) async {
-    writes.add(_Write(uid, deviceId, token));
+    writes.add(_Write(uid, deviceId, token, platform));
   }
 
   @override
@@ -248,8 +256,9 @@ class FakeDeviceStore implements DeviceRegistrationStore {
 }
 
 class _Write {
-  const _Write(this.uid, this.deviceId, this.token);
+  const _Write(this.uid, this.deviceId, this.token, this.platform);
   final String uid;
   final String deviceId;
   final String token;
+  final String platform;
 }

@@ -13,13 +13,14 @@ class FirestoreDeviceRegistrationStore implements DeviceRegistrationStore {
     required String uid,
     required String deviceId,
     required String token,
+    required String platform,
   }) {
     return _firestore
         .collection('users')
         .doc(uid)
         .collection('devices')
         .doc(deviceId)
-        .set(deviceRegistrationFields(token: token));
+        .set(deviceRegistrationFields(platform: platform, token: token));
   }
 
   @override
