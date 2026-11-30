@@ -261,6 +261,32 @@ void main() {
     expect(session.current.callId, callId);
   });
 
+  test('the participant event after reconnect replaces the list', () async {
+    const bob = CallMediaDriverParticipant(
+      identity: 'bob',
+      name: 'Bob',
+      isLocal: false,
+      isSpeaking: false,
+      isMuted: false,
+    );
+    driver.participants = const [_ada];
+    await session.connect(_ticket);
+    expect(session.currentParticipants, hasLength(1));
+
+    driver.emit(const CallMediaReconnecting());
+    driver.participants = const [_ada, bob];
+    driver.emit(const CallMediaReconnected());
+
+    expect(session.current.state, CallSessionState.connected);
+    expect(session.currentParticipants, hasLength(1));
+
+    driver.emit(const CallMediaParticipantsChanged());
+    expect(
+      session.currentParticipants.map((person) => person.userId),
+      const [UserId('ada'), UserId('bob')],
+    );
+  });
+
   test('connected reads driver participants without a participant event',
       () async {
     driver.participants = const [
