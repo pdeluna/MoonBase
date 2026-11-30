@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:moonbase_skeleton/app.dart';
 import 'package:moonbase_skeleton/core/debug/firebase_debug_harness.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/firebase_options.dart';
 
 import 'package:moonbase_skeleton/features/profile/data/datasources/profile_firestore_data_source.dart';
@@ -38,6 +39,14 @@ import 'package:moonbase_skeleton/features/calls/data/media/livekit_call_media_s
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_room_call_media_driver.dart';
 import 'package:moonbase_skeleton/features/calls/data/repositories/call_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+
+import 'package:moonbase_skeleton/features/notifications/data/firebase_notification_permission.dart';
+import 'package:moonbase_skeleton/features/notifications/data/firestore_device_registration_store.dart';
+import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_push_messaging.dart';
+import 'package:moonbase_skeleton/features/notifications/data/platform/push_platform.dart';
+import 'package:moonbase_skeleton/features/notifications/data/repositories/device_registration_repository_impl.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/unregister_current_device.dart';
 
 import 'package:moonbase_skeleton/features/bases/data/datasources/base_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/bases/data/repositories/base_repository_impl.dart';
@@ -183,6 +192,35 @@ void main() async {
 
     callRepositoryProvider.overrideWithValue(callRepository),
     callMediaSessionProvider.overrideWithValue(callMediaSession),
+
+    deviceRegistrationRepositoryProvider.overrideWithValue(
+      DeviceRegistrationRepositoryImpl(
+        messaging: FirebasePushMessaging(),
+        store: FirestoreDeviceRegistrationStore(),
+        prefs: prefs,
+        platform: PushPlatform.current,
+      ),
+    ),
+    notificationPermissionProvider.overrideWithValue(
+      FirebaseNotificationPermission(prefs: prefs),
+    ),
+    signedInUserIdProvider.overrideWith((ref) {
+      return ref.watch(currentUserProvider).when(
+            data: (user) => AsyncData<UserId?>(user?.id),
+            loading: () => const AsyncLoading<UserId?>(),
+            error: (error, stackTrace) =>
+                AsyncError<UserId?>(error, stackTrace),
+          );
+    }),
+    beforeSignOutCallbacksProvider.overrideWith((ref) {
+      return <Future<void> Function()>[
+        () => unregisterCurrentDevice(
+              readUserId: () =>
+                  ref.read(currentUserProvider).asData?.value?.id,
+              unregister: ref.read(unregisterDeviceProvider),
+            ),
+      ];
+    }),
   ];
 
   runApp(ProviderScope(overrides: overrides, child: const App()));

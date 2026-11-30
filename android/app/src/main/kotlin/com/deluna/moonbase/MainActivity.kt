@@ -1,6 +1,7 @@
 package com.deluna.moonbase
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -15,11 +16,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, keepAliveChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "start" -> startKeepAlive(result)
                     "stop" -> stopKeepAlive(result)
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(messenger, deviceChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "androidSdkInt" -> result.success(Build.VERSION.SDK_INT)
                     else -> result.notImplemented()
                 }
             }
@@ -60,6 +69,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
-        const val channelName = "moonbase/call_keep_alive"
+        const val keepAliveChannelName = "moonbase/call_keep_alive"
+        const val deviceChannelName = "moonbase/device"
     }
 }

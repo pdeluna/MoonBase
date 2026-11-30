@@ -11,6 +11,7 @@ import 'package:moonbase_skeleton/features/bases/presentation/widgets/refactored
 import 'package:moonbase_skeleton/features/calendar/presentation/providers/calendar_home_vm_provider.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calendar_home_actions.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calendar_home_view.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_notification_permission_prompt.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -104,7 +105,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ],
         ),
-        body: pages[_tab],
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            pages[_tab],
+            Positioned(
+              left: 0,
+              top: 0,
+              width: 0,
+              height: 0,
+              child: CallNotificationPermissionGate(
+                baseSelected: selectedBase != null,
+              ),
+            ),
+          ],
+        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() => _tab = i),

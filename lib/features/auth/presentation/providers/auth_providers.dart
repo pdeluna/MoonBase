@@ -23,6 +23,15 @@ final signOutUseCaseProvider =
 final getCurrentUserProvider =
     Provider((ref) => GetCurrentUser(ref.read(authRepositoryProvider)));
 
+/// Runs before Firebase sign-out, while the user is still signed in.
+///
+/// Empty until `main.dart` overrides it. Each callback is timed inside
+/// [AuthController]; this list does not time them.
+final beforeSignOutCallbacksProvider =
+    Provider<List<Future<void> Function()>>((ref) {
+  return const <Future<void> Function()>[];
+});
+
 /// Session for the gate: pass-through of [AuthController.current].
 ///
 /// Does not flatten loading or error to `null`. Only [AsyncValue.data] with a
