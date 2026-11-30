@@ -1,0 +1,56 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
+import 'package:moonbase_skeleton/features/calls/domain/repositories/call_media_session.dart';
+import 'package:moonbase_skeleton/features/calls/domain/repositories/call_repository.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/join_call.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/leave_call.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/set_muted.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/set_speaker_on.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/watch_live_call.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_controller.dart';
+
+/// Override at app root with a concrete repo.
+final callRepositoryProvider = Provider<CallRepository>((ref) {
+  throw UnimplementedError('Provide CallRepository in app wiring');
+});
+
+/// Override at app root with a concrete media session. One session is shared
+/// across scopes; [callControllerProvider] is per scope.
+final callMediaSessionProvider = Provider<CallMediaSession>((ref) {
+  throw UnimplementedError('Provide CallMediaSession in app wiring');
+});
+
+final watchLiveCallUseCaseProvider =
+    Provider((ref) => WatchLiveCall(ref.read(callRepositoryProvider)));
+
+final joinCallUseCaseProvider = Provider(
+  (ref) => JoinCall(
+    ref.read(callRepositoryProvider),
+    ref.read(callMediaSessionProvider),
+  ),
+);
+
+final leaveCallUseCaseProvider =
+    Provider((ref) => LeaveCall(ref.read(callMediaSessionProvider)));
+
+final setMutedUseCaseProvider =
+    Provider((ref) => SetMuted(ref.read(callMediaSessionProvider)));
+
+final setSpeakerOnUseCaseProvider =
+    Provider((ref) => SetSpeakerOn(ref.read(callMediaSessionProvider)));
+
+/// Plain family, not `autoDispose`. A recreated controller does not own the
+/// running call until the feed delivers its id, and it would reset the mute
+/// and speaker toggles while the real mic may be off.
+final callControllerProvider =
+    StateNotifierProvider.family<CallController, CallState, CallScope>(
+  (ref, scope) => CallController(
+    scope: scope,
+    watchLiveCall: ref.read(watchLiveCallUseCaseProvider),
+    joinCall: ref.read(joinCallUseCaseProvider),
+    leaveCall: ref.read(leaveCallUseCaseProvider),
+    setMuted: ref.read(setMutedUseCaseProvider),
+    setSpeakerOn: ref.read(setSpeakerOnUseCaseProvider),
+    media: ref.read(callMediaSessionProvider),
+  ),
+);

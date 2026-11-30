@@ -123,6 +123,20 @@ class EventId {
   String toString() => value;
 }
 
+/// Voice-call id. The server mints it; the client only reads it.
+@immutable
+class CallId {
+  const CallId(this.value) : assert(value != '');
+  final String value;
+
+  @override
+  bool operator ==(Object other) => other is CallId && other.value == value;
+  @override
+  int get hashCode => value.hashCode;
+  @override
+  String toString() => value;
+}
+
 /// Nice test/dev ergonomics.
 ///
 /// `MediaId` deliberately has no shortcut: `.mid` is taken by `MessageId` and
@@ -136,4 +150,5 @@ extension IdShortcuts on String {
   PostId get pid => PostId(this);
   ReactionId get rid => ReactionId(this);
   EventId get eid => EventId(this);
+  CallId get cid => CallId(this);
 }

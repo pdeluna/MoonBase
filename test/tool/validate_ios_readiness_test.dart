@@ -103,6 +103,69 @@ void main() {
     );
   });
 
+  test('a missing microphone usage description fails', () {
+    fixture.writeInfoPlist(includeMicrophone: false);
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(
+        contains('NSMicrophoneUsageDescription must be non-empty'),
+      ),
+    );
+  });
+
+  test('microphone usage text that does not mention calls fails', () {
+    fixture.writeInfoPlist(
+      microphone: 'MoonBase uses the microphone for recording.',
+    );
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(
+        contains('NSMicrophoneUsageDescription must be non-empty'),
+      ),
+    );
+  });
+
+  test('an empty microphone usage description fails', () {
+    fixture.writeInfoPlist(microphone: '   ');
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(
+        contains('NSMicrophoneUsageDescription must be non-empty'),
+      ),
+    );
+  });
+
+  test('a missing background audio mode fails', () {
+    fixture.writeInfoPlist(includeBackgroundModes: false);
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(contains('UIBackgroundModes must include audio')),
+    );
+  });
+
+  test('background modes without audio fail', () {
+    fixture.writeInfoPlist(backgroundModes: const <String>['fetch']);
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(contains('UIBackgroundModes must include audio')),
+    );
+  });
+
   test('Android FlutterFire mapping drift fails in pending mode', () {
     fixture.writeFirebaseJson(androidAppId: 'different-android-app');
 
@@ -133,13 +196,7 @@ class _IosReadinessFixture {
       'ios/Flutter/AppFrameworkInfo.plist',
       _plist(<String, String>{'MinimumOSVersion': '15.0'}),
     );
-    _write(
-      'ios/Runner/Info.plist',
-      _plist(<String, String>{
-        'NSCameraUsageDescription': 'Take photos to share in chat.',
-        'NSPhotoLibraryUsageDescription': 'Choose photos to share in chat.',
-      }),
-    );
+    writeInfoPlist();
     writeXcodeProject(_ResourceState.absent);
     writeFirebaseOptions(includeIos: false);
     writeFirebaseJson();
@@ -148,6 +205,31 @@ class _IosReadinessFixture {
       'android/app/build.gradle.kts',
       'namespace = "com.deluna.moonbase"\n'
           'applicationId = "com.deluna.moonbase"\n',
+    );
+  }
+
+  void writeInfoPlist({
+    String microphone =
+        'MoonBase uses the microphone only during calls you join.',
+    bool includeMicrophone = true,
+    List<String> backgroundModes = const <String>['audio'],
+    bool includeBackgroundModes = true,
+  }) {
+    final values = <String, String>{
+      'NSCameraUsageDescription': 'Take photos to share in chat.',
+      'NSPhotoLibraryUsageDescription': 'Choose photos to share in chat.',
+    };
+    if (includeMicrophone) {
+      values['NSMicrophoneUsageDescription'] = microphone;
+    }
+    _write(
+      'ios/Runner/Info.plist',
+      _plist(
+        values,
+        arrays: includeBackgroundModes
+            ? <String, List<String>>{'UIBackgroundModes': backgroundModes}
+            : const <String, List<String>>{},
+      ),
     );
   }
 
@@ -303,13 +385,20 @@ const String _iosOptions = '''
   );
 ''';
 
-String _plist(Map<String, String> values) {
-  final entries = values.entries
+String _plist(
+  Map<String, String> values, {
+  Map<String, List<String>> arrays = const <String, List<String>>{},
+}) {
+  final strings = values.entries
       .map(
         (entry) => '<key>${entry.key}</key><string>${entry.value}</string>',
       )
       .join();
-  return '<plist><dict>$entries</dict></plist>';
+  final arrayXml = arrays.entries.map((entry) {
+    final items = entry.value.map((item) => '<string>$item</string>').join();
+    return '<key>${entry.key}</key><array>$items</array>';
+  }).join();
+  return '<plist><dict>$strings$arrayXml</dict></plist>';
 }
 
 String _googleServicesJson() => jsonEncode(<String, Object?>{

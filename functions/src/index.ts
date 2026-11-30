@@ -1,0 +1,74 @@
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
+import { RoomServiceClient } from "livekit-server-sdk";
+import { livekitApiKey, livekitApiSecret, livekitUrl } from "./config/secrets";
+import {
+  CallError,
+  joinCall as performJoinCall,
+  TOKEN_TTL_SECONDS,
+} from "./calls/joinCall";
+import { handleLivekitWebhook } from "./calls/livekitWebhook";
+import { LivekitRoomGateway } from "./calls/roomGateway";
+
+if (getApps().length === 0) {
+  initializeApp();
+}
+
+const region = "us-central1";
+
+export const joinCall = onCall(
+  {
+    region,
+    invoker: "public",
+    secrets: [livekitUrl, livekitApiKey, livekitApiSecret],
+  },
+  async (request) => {
+    const url = livekitUrl.value();
+    const apiKey = livekitApiKey.value();
+    const apiSecret = livekitApiSecret.value();
+    try {
+      return await performJoinCall({
+        db: getFirestore(),
+        rooms: new LivekitRoomGateway(new RoomServiceClient(url, apiKey, apiSecret)),
+        tokens: {
+          apiKey,
+          apiSecret,
+          url,
+          ttlSeconds: TOKEN_TTL_SECONDS,
+        },
+        uid: request.auth?.uid ?? null,
+        input: request.data,
+      });
+    } catch (err) {
+      if (err instanceof CallError) {
+        throw new HttpsError(err.code, err.message);
+      }
+      throw err;
+    }
+  },
+);
+
+export const livekitWebhook = onRequest(
+  {
+    region,
+    invoker: "public",
+    secrets: [livekitUrl, livekitApiKey, livekitApiSecret],
+  },
+  async (req, res) => {
+    const url = livekitUrl.value();
+    const apiKey = livekitApiKey.value();
+    const apiSecret = livekitApiSecret.value();
+    const rawBody = req.rawBody ? req.rawBody.toString("utf8") : "";
+    const result = await handleLivekitWebhook({
+      db: getFirestore(),
+      rooms: new LivekitRoomGateway(new RoomServiceClient(url, apiKey, apiSecret)),
+      apiKey,
+      apiSecret,
+      method: req.method,
+      rawBody,
+      authorization: req.get("Authorization") ?? undefined,
+    });
+    res.status(result.status).end();
+  },
+);

@@ -497,6 +497,29 @@ service cloud.firestore {
         allow delete: if isSelf(resource.data.uid) || isOwner(baseId);
       }
 
+      // -----------------------------------------------------------------------
+      // bases/{baseId}/calls/{callId}
+      // Server-only writes (Cloud Functions). Clients read. No participant
+      // list, tokens, or audio. private/ is reserved.
+      // -----------------------------------------------------------------------
+      match /calls/{callId} {
+        allow read: if isMember(baseId);
+        allow write: if false;
+
+        match /private/{docId} {
+          allow read, write: if false;
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // bases/{baseId}/locks/{lockId}
+      // Server-only. locks/call is a contention anchor for get-or-create.
+      // It holds no call state. Clients cannot read or write it.
+      // -----------------------------------------------------------------------
+      match /locks/{lockId} {
+        allow read, write: if false;
+      }
+
       // DEFERRED — do not enable until stories ship.
       // match /stories/{storyId} {
       //   allow read: if isMember(baseId);
