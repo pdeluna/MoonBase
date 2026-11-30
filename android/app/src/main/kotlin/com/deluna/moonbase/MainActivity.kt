@@ -32,6 +32,13 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(messenger, callSoundsChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> playCallSound(call.argument<String>("id"), result)
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onDestroy() {
@@ -45,6 +52,19 @@ class MainActivity : FlutterActivity() {
             }
         }
         super.onDestroy()
+    }
+
+    private fun playCallSound(id: String?, result: MethodChannel.Result) {
+        if (id.isNullOrEmpty()) {
+            result.error("play_failed", "Missing call sound id", null)
+            return
+        }
+        try {
+            playCallChime(id)
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("play_failed", error.message, null)
+        }
     }
 
     private fun startKeepAlive(result: MethodChannel.Result) {
@@ -71,5 +91,6 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val keepAliveChannelName = "moonbase/call_keep_alive"
         const val deviceChannelName = "moonbase/device"
+        const val callSoundsChannelName = "moonbase/call_sounds"
     }
 }

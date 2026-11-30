@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -31,9 +32,13 @@ import 'package:moonbase_skeleton/features/calendar/data/datasources/calendar_fi
 import 'package:moonbase_skeleton/features/calendar/data/repositories/calendar_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/providers/calendar_providers.dart';
 
+import 'package:moonbase_skeleton/features/calls/data/call_sound_cues.dart';
+import 'package:moonbase_skeleton/features/calls/data/call_sound_prefs.dart';
 import 'package:moonbase_skeleton/features/calls/data/datasources/call_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/platform/call_keep_alive.dart';
 import 'package:moonbase_skeleton/features/calls/data/platform/method_channel_call_foreground_service.dart';
+import 'package:moonbase_skeleton/features/calls/data/platform/method_channel_call_sound_player.dart';
+import 'package:moonbase_skeleton/features/calls/domain/call_sound_choices.dart';
 import 'package:moonbase_skeleton/features/calls/data/datasources/call_functions_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_call_media_session.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_room_call_media_driver.dart';
@@ -142,6 +147,14 @@ void main() async {
   CallKeepAlive(
     session: callMediaSession,
     service: const MethodChannelCallForegroundService(),
+  );
+  // The session retains this listener for the process lifetime. The
+  // switch is read when a chime is about to play. Android only.
+  CallSoundCues(
+    session: callMediaSession,
+    choices: const NoBaseCallSoundChoices(),
+    player: callSoundPlayerFor(defaultTargetPlatform),
+    soundsEnabled: () => callSoundsEnabled(prefs),
   );
 
   final overrides = <Override>[

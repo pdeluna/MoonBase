@@ -9,6 +9,7 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_prov
     show currentUserProvider;
 import 'package:moonbase_skeleton/features/auth/presentation/providers/user_color_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_sounds_switch.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_alerts_switch.dart';
 import 'package:moonbase_skeleton/features/theme/presentation/providers/theme_providers.dart';
 
@@ -110,7 +111,7 @@ class ProfileScreen extends ConsumerWidget {
                   );
             },
           ),
-          // The Call sounds switch is inserted here, above Call alerts.
+          const CallSoundsSwitch(),
           if (bases != null && bases.isNotEmpty) ...[
             const ListTile(
               title: Text(

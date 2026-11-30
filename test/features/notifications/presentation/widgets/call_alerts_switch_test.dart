@@ -82,9 +82,11 @@ void main() {
     expect(find.byType(CallAlertsSwitch), findsNWidgets(2));
 
     final double darkMode = tester.getTopLeft(find.text('Dark Mode')).dy;
+    final double sounds = tester.getTopLeft(find.text('Call sounds')).dy;
     final double alerts = tester.getTopLeft(find.text('Call alerts')).dy;
     final double logout = tester.getTopLeft(find.text('Log out')).dy;
-    expect(alerts, greaterThan(darkMode));
+    expect(sounds, greaterThan(darkMode));
+    expect(alerts, greaterThan(sounds));
     expect(logout, greaterThan(alerts));
 
     expect(_switchValue(tester, 'base-family'), isFalse);
@@ -134,6 +136,7 @@ void main() {
     await pumpProfile(tester, bases: const <Base>[]);
 
     expect(find.text('Dark Mode'), findsOneWidget);
+    expect(find.text('Call sounds'), findsOneWidget);
     expect(find.text('Call alerts'), findsNothing);
     expect(find.byType(CallAlertsSwitch), findsNothing);
   });
