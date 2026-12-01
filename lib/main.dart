@@ -43,8 +43,12 @@ import 'package:moonbase_skeleton/features/calls/domain/call_sound_choices.dart'
 import 'package:moonbase_skeleton/features/calls/data/datasources/call_functions_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_call_media_session.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_room_call_media_driver.dart';
+import 'package:moonbase_skeleton/features/calls/data/datasources/ring_firestore_data_source.dart';
+import 'package:moonbase_skeleton/features/calls/data/datasources/ring_functions_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/repositories/call_repository_impl.dart';
+import 'package:moonbase_skeleton/features/calls/data/repositories/ring_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_sheet_providers.dart';
 
 import 'package:moonbase_skeleton/features/notifications/data/datasources/member_call_settings_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firebase_notification_permission.dart';
@@ -142,6 +146,10 @@ void main() async {
     watch: CallFirestoreDataSource(),
     join: CallFunctionsDataSource(),
   );
+  final ringRepository = RingRepositoryImpl(
+    watch: RingFirestoreDataSource(),
+    ring: RingFunctionsDataSource(),
+  );
   // One LiveKit session for the app. The driver opens a room only on connect.
   final callMediaSession = LiveKitCallMediaSession(
     driver: LiveKitRoomCallMediaDriver(),
@@ -213,6 +221,7 @@ void main() async {
     mediaPickerProvider.overrideWithValue(mediaPicker),
 
     callRepositoryProvider.overrideWithValue(callRepository),
+    ringRepositoryProvider.overrideWithValue(ringRepository),
     callMediaSessionProvider.overrideWithValue(callMediaSession),
 
     deviceRegistrationRepositoryProvider.overrideWithValue(

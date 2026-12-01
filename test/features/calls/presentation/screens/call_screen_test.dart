@@ -120,6 +120,7 @@ void main() {
     expect(find.text('Connecting…'), findsOneWidget);
     expect(find.text('Mute'), findsNothing);
     expect(find.text('Speaker'), findsNothing);
+    expect(find.byKey(const Key('call-ring')), findsNothing);
     expect(find.text('Leave'), findsOneWidget);
 
     harness.media.emit(const CallSessionSnapshot(
@@ -146,6 +147,7 @@ void main() {
     expect(find.text('Connected'), findsOneWidget);
     expect(find.text('Mute'), findsOneWidget);
     expect(find.text('Speaker'), findsOneWidget);
+    expect(find.byKey(const Key('call-ring')), findsOneWidget);
     expect(router.state.uri.path, callLocation(harness.scope.id));
 
     harness.media.emit(const CallSessionSnapshot(
@@ -156,6 +158,7 @@ void main() {
     expect(find.text('Reconnecting…'), findsOneWidget);
     expect(find.text('Mute'), findsOneWidget);
     expect(find.text('Speaker'), findsOneWidget);
+    expect(find.byKey(const Key('call-ring')), findsOneWidget);
   });
 
   testWidgets('CallBusyFailure pops the screen', (tester) async {

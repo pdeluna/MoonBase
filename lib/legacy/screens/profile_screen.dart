@@ -115,7 +115,7 @@ class ProfileScreen extends ConsumerWidget {
           if (bases != null && bases.isNotEmpty) ...[
             const ListTile(
               title: Text(
-                'Call alerts',
+                'Call started alerts',
                 key: Key('call-alerts-section'),
               ),
               subtitle: Text('When someone starts a call'),

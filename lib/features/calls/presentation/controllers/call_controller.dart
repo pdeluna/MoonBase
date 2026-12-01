@@ -39,6 +39,7 @@ class CallState {
   const CallState({
     this.liveCall = const AsyncValue<LiveCallFeed>.loading(),
     this.session = CallSessionState.idle,
+    this.callId,
     this.participants = const [],
     this.isMuted = false,
     this.isSpeakerOn = false,
@@ -48,6 +49,10 @@ class CallState {
 
   final AsyncValue<LiveCallFeed> liveCall;
   final CallSessionState session;
+
+  /// The media session's call id while this scope owns a connecting,
+  /// connected, or reconnecting session.
+  final CallId? callId;
   final List<CallParticipant> participants;
   final bool isMuted;
   final bool isSpeakerOn;
@@ -60,6 +65,7 @@ class CallState {
   CallState copyWith({
     AsyncValue<LiveCallFeed>? liveCall,
     CallSessionState? session,
+    Object? callId = _keepCallId,
     List<CallParticipant>? participants,
     bool? isMuted,
     bool? isSpeakerOn,
@@ -69,6 +75,7 @@ class CallState {
     return CallState(
       liveCall: liveCall ?? this.liveCall,
       session: session ?? this.session,
+      callId: identical(callId, _keepCallId) ? this.callId : callId as CallId?,
       participants: participants ?? this.participants,
       isMuted: isMuted ?? this.isMuted,
       isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
@@ -77,6 +84,8 @@ class CallState {
     );
   }
 }
+
+const _keepCallId = Object();
 
 /// One scope's live call and this device's media session.
 ///
@@ -258,6 +267,7 @@ class CallController extends StateNotifier<CallState> {
     if (!mounted) return;
     if (ending || !_owns(snapshot)) {
       if (state.session == CallSessionState.idle &&
+          state.callId == null &&
           state.participants.isEmpty &&
           !state.isMuted &&
           !state.isSpeakerOn) {
@@ -270,6 +280,7 @@ class CallController extends StateNotifier<CallState> {
     }
     state = state.copyWith(
       session: snapshot.state,
+      callId: snapshot.callId,
       participants: List<CallParticipant>.unmodifiable(participants),
     );
   }
@@ -277,6 +288,7 @@ class CallController extends StateNotifier<CallState> {
   void _showIdle({required bool resetControls}) {
     state = state.copyWith(
       session: CallSessionState.idle,
+      callId: null,
       participants: const [],
       isMuted: resetControls ? false : state.isMuted,
       isSpeakerOn: resetControls ? false : state.isSpeakerOn,

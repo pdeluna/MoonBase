@@ -7,8 +7,10 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/member_pr
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_participant.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/ring_scope.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_controller.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_sheet.dart';
 
 /// The open call for one base.
 ///
@@ -89,6 +91,24 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                 );
               },
             ),
+            if (state.callId != null)
+              ListTile(
+                key: const Key('call-ring'),
+                title: const Text('Ring'),
+                onTap: () {
+                  final callId = state.callId;
+                  if (callId == null) return;
+                  unawaited(
+                    RingSheet.show(
+                      context,
+                      RingScope(
+                        baseId: BaseId(widget.baseId),
+                        callId: callId,
+                      ),
+                    ),
+                  );
+                },
+              ),
           ],
           Padding(
             padding: const EdgeInsets.only(bottom: 24),

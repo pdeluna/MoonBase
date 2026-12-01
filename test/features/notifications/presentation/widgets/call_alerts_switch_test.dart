@@ -78,12 +78,13 @@ void main() {
       ],
     );
 
-    expect(find.text('Call alerts'), findsOneWidget);
+    expect(find.text('Call started alerts'), findsOneWidget);
     expect(find.byType(CallAlertsSwitch), findsNWidgets(2));
 
     final double darkMode = tester.getTopLeft(find.text('Dark Mode')).dy;
     final double sounds = tester.getTopLeft(find.text('Call sounds')).dy;
-    final double alerts = tester.getTopLeft(find.text('Call alerts')).dy;
+    final double alerts =
+        tester.getTopLeft(find.text('Call started alerts')).dy;
     final double logout = tester.getTopLeft(find.text('Log out')).dy;
     expect(sounds, greaterThan(darkMode));
     expect(alerts, greaterThan(sounds));
@@ -131,13 +132,13 @@ void main() {
     expect(settings.mutedByBase['base-work'], isFalse);
   });
 
-  testWidgets('no bases hides the Call alerts section',
+  testWidgets('no bases hides the Call started alerts section',
       (WidgetTester tester) async {
     await pumpProfile(tester, bases: const <Base>[]);
 
     expect(find.text('Dark Mode'), findsOneWidget);
     expect(find.text('Call sounds'), findsOneWidget);
-    expect(find.text('Call alerts'), findsNothing);
+    expect(find.text('Call started alerts'), findsNothing);
     expect(find.byType(CallAlertsSwitch), findsNothing);
   });
 }
