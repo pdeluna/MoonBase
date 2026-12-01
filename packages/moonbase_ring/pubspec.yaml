@@ -1,0 +1,19 @@
+name: moonbase_ring
+description: Android incoming-call ring notifications for MoonBase.
+publish_to: "none"
+version: 0.1.0
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.deluna.moonbase.ring
+        pluginClass: MoonbaseRingPlugin

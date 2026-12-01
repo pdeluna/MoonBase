@@ -1,0 +1,77 @@
+package com.deluna.moonbase.ring
+
+import android.content.Context
+
+internal object RingActions {
+    fun show(context: Context, record: RingRecord) {
+        RingRecords.put(context, record.copy(phase = PHASE_RINGING))
+        RingNotifier.show(context, record.copy(phase = PHASE_RINGING))
+    }
+
+    fun cancel(context: Context, fields: RingFields) {
+        val record = RingRecords.get(context, fields.baseId, fields.callId) ?: return
+        if (!matchesRinging(record, fields)) return
+        RingRecords.put(context, record.copy(phase = PHASE_CANCELLED))
+        RingNotifier.cancelTimeout(context, fields)
+        RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+    }
+
+    fun decline(context: Context, fields: RingFields) {
+        val record = RingRecords.get(context, fields.baseId, fields.callId)
+        if (record == null) {
+            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+            return
+        }
+        if (!matchesRinging(record, fields)) return
+        RingRecords.put(context, record.copy(phase = PHASE_DECLINED))
+        RingNotifier.cancelTimeout(context, fields)
+        RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+    }
+
+    fun delete(context: Context, fields: RingFields) {
+        val record = RingRecords.get(context, fields.baseId, fields.callId)
+        if (record == null) {
+            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+            return
+        }
+        if (!matchesRinging(record, fields)) return
+        RingRecords.put(context, record.copy(phase = PHASE_DISMISSED))
+        RingNotifier.cancelTimeout(context, fields)
+    }
+
+    fun timeout(context: Context, fields: RingFields) {
+        val record = RingRecords.get(context, fields.baseId, fields.callId) ?: return
+        if (!matchesRinging(record, fields)) return
+        RingRecords.remove(context, fields.baseId, fields.callId)
+        RingNotifier.cancelTimeout(context, fields)
+        RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+        RingNotifier.showMissed(context, fields.baseId, fields.callId, record.callerName)
+    }
+
+    /**
+     * Records the accept and, when the stored ring is still this one, stops it.
+     * A missing record still records the pending accept. The activity is
+     * already opening: the server decides whether the call is live.
+     */
+    fun accept(context: Context, fields: RingFields) {
+        val record = RingRecords.get(context, fields.baseId, fields.callId)
+        if (record == null) {
+            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+        } else if (matchesRinging(record, fields)) {
+            RingRecords.put(context, record.copy(phase = PHASE_ACCEPTED))
+            RingNotifier.cancelTimeout(context, fields)
+            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+        }
+        RingRecords.setPendingAccept(
+            context,
+            PendingAccept(fields.baseId, fields.callId, fields.expiresAtMs),
+        )
+    }
+
+    private fun matchesRinging(record: RingRecord, fields: RingFields): Boolean {
+        return record.phase == PHASE_RINGING &&
+            record.baseId == fields.baseId &&
+            record.callId == fields.callId &&
+            record.expiresAtMs == fields.expiresAtMs
+    }
+}

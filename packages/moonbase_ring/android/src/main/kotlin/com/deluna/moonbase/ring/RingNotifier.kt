@@ -1,0 +1,218 @@
+package com.deluna.moonbase.ring
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import com.deluna.moonbase.ring.R
+
+internal const val RING_CHANNEL_ID = "ring_default_v1"
+private const val RING_CHANNEL_NAME = "Incoming rings"
+private const val RING_CHANNEL_DESCRIPTION = "Rings when someone calls you."
+
+private const val CALL_ACTIVITY_CHANNEL_ID = "call_activity"
+private const val CALL_ACTIVITY_CHANNEL_NAME = "Call activity"
+private const val CALL_ACTIVITY_CHANNEL_DESCRIPTION = "Alerts about calls in your base."
+
+internal object RingNotifier {
+    private val handler = Handler(Looper.getMainLooper())
+    private val timeoutRunnables = mutableMapOf<String, Runnable>()
+
+    fun show(context: Context, record: RingRecord) {
+        val app = context.applicationContext
+        ensureRingChannel(app)
+        val manager = manager(app) ?: return
+        val remaining = record.expiresAtMs - System.currentTimeMillis()
+        val fields = RingFields(record.baseId, record.callId, record.expiresAtMs, record.callerName)
+        val notification = NotificationCompat.Builder(app, RING_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_ring_notification)
+            .setContentTitle(record.title)
+            .setContentText(record.body)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setTimeoutAfter(remaining.coerceAtLeast(0L))
+            .setContentIntent(contentIntent(app, record))
+            .setDeleteIntent(deleteIntent(app, fields))
+            .addAction(declineAction(app, fields))
+            .addAction(acceptAction(app, fields))
+            .apply {
+                fullScreenPending(app, record)?.let { setFullScreenIntent(it, true) }
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    setSound(ringtoneUri())
+                }
+            }
+            .build()
+        notification.flags = notification.flags or android.app.Notification.FLAG_INSISTENT
+        manager.notify(ringNotificationId(record.baseId, record.callId), notification)
+        scheduleTimeout(app, fields)
+    }
+
+    fun cancelNotification(context: Context, baseId: String, callId: String) {
+        manager(context)?.cancel(ringNotificationId(baseId, callId))
+    }
+
+    fun showMissed(context: Context, baseId: String, callId: String, callerName: String) {
+        val app = context.applicationContext
+        ensureCallActivityChannel(app)
+        val manager = manager(app) ?: return
+        val open = activityPendingIntent(
+            app,
+            requestCode(baseId, callId, ACTION_MISSED_CODE),
+            missedActivityIntent(app, baseId),
+        )
+        val notification = NotificationCompat.Builder(app, CALL_ACTIVITY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_ring_notification)
+            .setContentTitle("Missed call from $callerName")
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        manager.notify(missedNotificationId(baseId, callId), notification)
+    }
+
+    fun cancelTimeout(context: Context, fields: RingFields) {
+        val key = timeoutKey(fields)
+        timeoutRunnables.remove(key)?.let { handler.removeCallbacks(it) }
+        val alarm = context.applicationContext.getSystemService(AlarmManager::class.java) ?: return
+        alarm.cancel(timeoutPendingIntent(context.applicationContext, fields))
+    }
+
+    private fun scheduleTimeout(context: Context, fields: RingFields) {
+        cancelTimeout(context, fields)
+        val key = timeoutKey(fields)
+        val runnable = Runnable {
+            timeoutRunnables.remove(key)
+            RingActions.timeout(context, fields)
+        }
+        timeoutRunnables[key] = runnable
+        val delay = fields.expiresAtMs - System.currentTimeMillis()
+        if (delay <= 0L) {
+            handler.post(runnable)
+        } else {
+            handler.postDelayed(runnable, delay)
+        }
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+        alarm.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            fields.expiresAtMs,
+            timeoutPendingIntent(context, fields),
+        )
+    }
+
+    private fun timeoutPendingIntent(context: Context, fields: RingFields): PendingIntent {
+        return broadcastPendingIntent(
+            context,
+            requestCode(fields.baseId, fields.callId, ACTION_TIMEOUT_CODE),
+            broadcastIntent(context, KIND_TIMEOUT, fields),
+        )
+    }
+
+    private fun acceptAction(context: Context, fields: RingFields): NotificationCompat.Action {
+        val intent = activityPendingIntent(
+            context,
+            requestCode(fields.baseId, fields.callId, ACTION_ACCEPT_CODE),
+            acceptActivityIntent(context, fields),
+        )
+        return NotificationCompat.Action.Builder(0, "Accept", intent).build()
+    }
+
+    private fun declineAction(context: Context, fields: RingFields): NotificationCompat.Action {
+        val intent = broadcastPendingIntent(
+            context,
+            requestCode(fields.baseId, fields.callId, ACTION_DECLINE_CODE),
+            broadcastIntent(context, KIND_DECLINE, fields),
+        )
+        return NotificationCompat.Action.Builder(0, "Decline", intent).build()
+    }
+
+    private fun deleteIntent(context: Context, fields: RingFields): PendingIntent {
+        return broadcastPendingIntent(
+            context,
+            requestCode(fields.baseId, fields.callId, ACTION_DELETE_CODE),
+            broadcastIntent(context, KIND_DELETE, fields),
+        )
+    }
+
+    private fun contentIntent(context: Context, record: RingRecord): PendingIntent {
+        return activityPendingIntent(
+            context,
+            requestCode(record.baseId, record.callId, ACTION_CONTENT_CODE),
+            fullScreenIntent(context, record),
+        )
+    }
+
+    private fun fullScreenPending(context: Context, record: RingRecord): PendingIntent? {
+        if (!canUseFullScreen(context)) return null
+        return activityPendingIntent(
+            context,
+            requestCode(record.baseId, record.callId, ACTION_FULL_SCREEN_CODE),
+            fullScreenIntent(context, record),
+        )
+    }
+
+    private fun canUseFullScreen(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return true
+        return manager(context)?.canUseFullScreenIntent() == true
+    }
+
+    private fun ensureRingChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = manager(context) ?: return
+        val channel = NotificationChannel(
+            RING_CHANNEL_ID,
+            RING_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        channel.description = RING_CHANNEL_DESCRIPTION
+        channel.setSound(
+            ringtoneUri(),
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build(),
+        )
+        channel.setBypassDnd(false)
+        channel.lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun ensureCallActivityChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = manager(context) ?: return
+        val channel = NotificationChannel(
+            CALL_ACTIVITY_CHANNEL_ID,
+            CALL_ACTIVITY_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        channel.description = CALL_ACTIVITY_CHANNEL_DESCRIPTION
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun ringtoneUri() = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+
+    private fun manager(context: Context): NotificationManager? {
+        return context.applicationContext.getSystemService(NotificationManager::class.java)
+    }
+
+    private fun timeoutKey(fields: RingFields): String {
+        return "${fields.baseId}/${fields.callId}"
+    }
+
+    private fun ringNotificationId(baseId: String, callId: String): Int {
+        return requestCode(baseId, callId, "notification")
+    }
+
+    private fun missedNotificationId(baseId: String, callId: String): Int {
+        return requestCode(baseId, callId, "missed_notification")
+    }
+}
