@@ -31,12 +31,18 @@ internal fun playCallChime(id: String) {
     }
     val track = newTrack(pcm.size)
     try {
-        if (track.state != AudioTrack.STATE_INITIALIZED) {
-            throw IllegalStateException("AudioTrack was not initialized")
+        if (track.state == AudioTrack.STATE_UNINITIALIZED) {
+            throw IllegalStateException("AudioTrack could not be created")
         }
         val written = track.write(pcm, 0, pcm.size)
         if (written != pcm.size) {
             throw IllegalStateException("AudioTrack wrote $written of ${pcm.size}")
+        }
+        // MODE_STATIC stays STATE_NO_STATIC_DATA until write supplies the buffer.
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            throw IllegalStateException(
+                "AudioTrack had no data after write (state=${track.state})",
+            )
         }
         track.play()
     } catch (error: Exception) {
