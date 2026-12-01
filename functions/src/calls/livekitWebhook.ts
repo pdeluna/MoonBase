@@ -46,5 +46,32 @@ export async function handleLivekitWebhook(
       endedReason: "room_finished",
     });
   });
+  // Also runs when the call was already ended, so a retry can finish a
+  // ring cancel that failed after the call write.
+  await cancelRingingRings(deps.db, parsed.scopeId, parsed.callId);
   return { status: 200 };
+}
+
+const RING_CANCEL_BATCH = 500;
+
+async function cancelRingingRings(
+  db: Firestore,
+  baseId: string,
+  callId: string,
+): Promise<void> {
+  const snaps = await db
+    .collection(`bases/${baseId}/calls/${callId}/rings`)
+    .where("status", "==", "ringing")
+    .get();
+  for (let start = 0; start < snaps.docs.length; start += RING_CANCEL_BATCH) {
+    const chunk = snaps.docs.slice(start, start + RING_CANCEL_BATCH);
+    const batch = db.batch();
+    for (const ring of chunk) {
+      batch.update(ring.ref, {
+        status: "cancelled",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
 }

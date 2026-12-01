@@ -1,6 +1,7 @@
 import type { Messaging } from "firebase-admin/messaging";
+import type { RingCancelMessage } from "../../src/calls/onRingStatusChanged";
 import type { RingMessage } from "../../src/calls/ringCall";
-import { AdminRingSender } from "../../src/notifications/ringSender";
+import { AdminRingCancelSender, AdminRingSender } from "../../src/notifications/ringSender";
 
 const message: RingMessage = {
   token: "token-bob",
@@ -47,6 +48,35 @@ describe("AdminRingSender", () => {
         {
           token: "token-bob",
           data: message.data,
+          android: { priority: "high", ttl: 30000 },
+        },
+      ],
+    ]);
+  });
+
+  test("a ring cancel is data-only and names the base and the call", async () => {
+    const cancel: RingCancelMessage = {
+      token: "token-bob",
+      devicePath: "users/bob/devices/phone",
+      data: { type: "ring_cancel", baseId: "base1", callId: "call1" },
+      android: { priority: "high", ttl: 30000 },
+    };
+    const sent: unknown[] = [];
+    const messaging = {
+      sendEach: async (batch: unknown[]) => {
+        sent.push(batch);
+        return { responses: [{ success: true }] };
+      },
+    } as unknown as Messaging;
+
+    const result = await new AdminRingCancelSender(messaging).sendEach([cancel]);
+
+    expect(result).toEqual([{ ok: true }]);
+    expect(sent).toEqual([
+      [
+        {
+          token: "token-bob",
+          data: cancel.data,
           android: { priority: "high", ttl: 30000 },
         },
       ],

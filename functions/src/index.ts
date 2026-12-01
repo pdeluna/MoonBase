@@ -1,7 +1,7 @@
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
-import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { RoomServiceClient } from "livekit-server-sdk";
 import { livekitApiKey, livekitApiSecret, livekitUrl } from "./config/secrets";
@@ -11,10 +11,11 @@ import {
   TOKEN_TTL_SECONDS,
 } from "./calls/joinCall";
 import { handleLivekitWebhook } from "./calls/livekitWebhook";
+import { onRingStatusChanged as sendRingCancel } from "./calls/onRingStatusChanged";
 import { LivekitRoomGateway } from "./calls/roomGateway";
 import { ringCall as performRingCall } from "./calls/ringCall";
 import { AdminCallNotificationSender } from "./notifications/callNotificationSender";
-import { AdminRingSender } from "./notifications/ringSender";
+import { AdminRingCancelSender, AdminRingSender } from "./notifications/ringSender";
 import {
   dedupeDeviceToken as dedupeStoredTokens,
   readFcmToken,
@@ -124,6 +125,28 @@ export const dedupeDeviceToken = onDocumentWritten(
       `users/${uid}/devices/${deviceId}`,
       readFcmToken(change.before),
       readFcmToken(change.after),
+    );
+  },
+);
+
+// Private (default auth): invoker is omitted. joinCall does not send this.
+export const onRingStatusChanged = onDocumentUpdated(
+  {
+    document: "bases/{baseId}/calls/{callId}/rings/{uid}",
+    region,
+  },
+  async (event) => {
+    const change = event.data;
+    if (!change) return;
+    const { baseId, callId, uid } = event.params;
+    await sendRingCancel(
+      getFirestore(),
+      new AdminRingCancelSender(getMessaging()),
+      baseId,
+      callId,
+      uid,
+      change.before.get("status"),
+      change.after.get("status"),
     );
   },
 );
