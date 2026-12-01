@@ -110,5 +110,5 @@ A static `AudioTrack` reports `STATE_NO_STATIC_DATA` until written; the state ch
 
 21. **Chime v2 sound check.** Lower, smooth, distinct join versus leave, not clipped on earpiece, speaker and headset; volume next to voices.
     - Phone and version:
-    - Result: pending
-    - Notes:
+    - Result: pass
+    - Notes: Philip, Nov 30, 2026: lower and smoother; good on earpiece and speaker
