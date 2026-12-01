@@ -8,8 +8,9 @@ import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
 
 /// Foreground and background messages share this path.
 ///
-/// Anything other than `ring` or `ring_cancel` is ignored. An expired ring
-/// is not shown. A cancel is sent on only when it matches the ringing record.
+/// Anything other than `ring` or `ring_cancel` is ignored. An expired ring,
+/// or one that is not newer than the stored record, is not shown. A cancel
+/// is sent on only when it matches the ringing record.
 Future<void> deliverRingPush({
   required Map<String, String> data,
   required RingPresenter presenter,
@@ -20,7 +21,8 @@ Future<void> deliverRingPush({
     case null:
       return;
     case ParsedRing(:final ring):
-      if (!shouldShowRing(ring, now)) return;
+      final ShownRing? shown = await presenter.current(ring.baseId, ring.callId);
+      if (!shouldShowRing(ring, now, shown)) return;
       await presenter.show(ring);
     case ParsedRingCancel(:final cancel):
       final ShownRing? shown = await presenter.current(cancel.baseId, cancel.callId);

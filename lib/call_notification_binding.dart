@@ -153,6 +153,10 @@ Future<void> _pullRingLaunches(Ref ref) async {
 void _applyPendingRingAccept(Ref ref) {
   final PendingRingAccept? pending = ref.read(pendingRingAcceptProvider);
   if (pending == null) return;
+  if (isPendingAcceptReplay(pending, DateTime.now())) {
+    ref.read(pendingRingAcceptProvider.notifier).state = null;
+    return;
+  }
   final AsyncValue<UserId?> user = ref.read(signedInUserIdProvider);
   final AsyncValue<List<Base>> basesAsync = ref.read(basesListProvider);
   if (user.isLoading || basesAsync.isLoading) return;
@@ -186,6 +190,7 @@ void _applyPendingRingAccept(Ref ref) {
       unawaited(_openAndJoin(ref, pending));
     });
   });
+  WidgetsBinding.instance.ensureVisualUpdate();
 }
 
 Future<void> _openAndJoin(Ref ref, PendingRingAccept accept) async {

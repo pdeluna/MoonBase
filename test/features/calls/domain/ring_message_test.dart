@@ -60,6 +60,7 @@ void main() {
         shouldShowRing(
           payload,
           DateTime.fromMillisecondsSinceEpoch(payload.expiresAtMs),
+          null,
         ),
         isFalse,
       );
@@ -67,6 +68,7 @@ void main() {
         shouldShowRing(
           payload,
           DateTime.fromMillisecondsSinceEpoch(payload.expiresAtMs + 1),
+          null,
         ),
         isFalse,
       );
@@ -74,6 +76,95 @@ void main() {
         shouldShowRing(
           payload,
           DateTime.fromMillisecondsSinceEpoch(payload.expiresAtMs - 1),
+          null,
+        ),
+        isTrue,
+      );
+    });
+
+    test('a stored ring at the same expiresAt is not shown again', () {
+      final RingPayload payload = (parseRingPush(ring)! as ParsedRing).ring;
+      final DateTime now = DateTime.fromMillisecondsSinceEpoch(
+        payload.expiresAtMs - 1,
+      );
+      for (final ShownRingPhase phase in <ShownRingPhase>[
+        ShownRingPhase.accepted,
+        ShownRingPhase.declined,
+        ShownRingPhase.cancelled,
+      ]) {
+        expect(
+          shouldShowRing(
+            payload,
+            now,
+            ShownRing(
+              baseId: payload.baseId,
+              callId: payload.callId,
+              expiresAtMs: payload.expiresAtMs,
+              phase: phase,
+            ),
+          ),
+          isFalse,
+        );
+      }
+    });
+
+    test('an older expiresAt is not shown and a newer one is', () {
+      final RingPayload payload = (parseRingPush(ring)! as ParsedRing).ring;
+      final DateTime now = DateTime.fromMillisecondsSinceEpoch(
+        payload.expiresAtMs - 1,
+      );
+      expect(
+        shouldShowRing(
+          payload,
+          now,
+          ShownRing(
+            baseId: payload.baseId,
+            callId: payload.callId,
+            expiresAtMs: payload.expiresAtMs + 1,
+            phase: ShownRingPhase.ringing,
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        shouldShowRing(
+          payload,
+          now,
+          ShownRing(
+            baseId: payload.baseId,
+            callId: payload.callId,
+            expiresAtMs: payload.expiresAtMs - 1,
+            phase: ShownRingPhase.cancelled,
+          ),
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('isPendingAcceptReplay', () {
+    const PendingRingAccept accept = PendingRingAccept(
+      baseId: 'base1',
+      callId: 'call1',
+      expiresAtMs: 1700000030000,
+    );
+
+    test('drops once now is past expiry plus two minutes', () {
+      expect(
+        isPendingAcceptReplay(
+          accept,
+          DateTime.fromMillisecondsSinceEpoch(
+            accept.expiresAtMs + pendingAcceptReplayGraceMs,
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        isPendingAcceptReplay(
+          accept,
+          DateTime.fromMillisecondsSinceEpoch(
+            accept.expiresAtMs + pendingAcceptReplayGraceMs + 1,
+          ),
         ),
         isTrue,
       );

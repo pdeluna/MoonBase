@@ -40,6 +40,7 @@ internal object RingRecords {
     private const val PENDING_ACCEPT_CALL = "pending_accept_call"
     private const val PENDING_ACCEPT_EXPIRES = "pending_accept_expires"
     private const val PENDING_BASE_OPEN = "pending_base_open"
+    private const val PRUNE_AFTER_MS = 10 * 60 * 1000L
 
     fun interface Listener {
         fun onChanged(baseId: String, callId: String)
@@ -68,6 +69,20 @@ internal object RingRecords {
     fun remove(context: Context, baseId: String, callId: String) {
         prefs(context).edit().remove(recordKey(baseId, callId)).commit()
         dispatch(baseId, callId)
+    }
+
+    /** Drops ring records whose expiry is more than 10 minutes ago. */
+    fun pruneExpired(context: Context, nowMs: Long) {
+        val cutoff = nowMs - PRUNE_AFTER_MS
+        val stale = mutableListOf<RingRecord>()
+        for ((key, value) in prefs(context).all) {
+            if (!key.startsWith("ring/")) continue
+            val record = (value as? String)?.let { decode(it) } ?: continue
+            if (record.expiresAtMs < cutoff) stale.add(record)
+        }
+        for (record in stale) {
+            remove(context, record.baseId, record.callId)
+        }
     }
 
     fun setPendingAccept(context: Context, accept: PendingAccept) {

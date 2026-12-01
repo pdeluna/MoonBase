@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 /// Shown when a ring name arrives blank.
 const String ringFallbackName = 'MoonBase';
 
+/// An accept this long after expiry is a replay of an old launch intent.
+const int pendingAcceptReplayGraceMs = 120000;
+
 /// A blank or missing name is [ringFallbackName].
 String ringDisplayName(String raw) {
   final String trimmed = raw.trim();
@@ -130,9 +133,15 @@ ParsedRingPush? parseRingPush(Map<String, String> data) {
   );
 }
 
-/// A ring whose `expiresAt` is still ahead of [now].
-bool shouldShowRing(RingPayload ring, DateTime now) {
-  return ring.expiresAtMs > now.millisecondsSinceEpoch;
+/// A ring still ahead of [now], and strictly newer than [shown] when one is stored.
+bool shouldShowRing(RingPayload ring, DateTime now, ShownRing? shown) {
+  if (ring.expiresAtMs <= now.millisecondsSinceEpoch) return false;
+  if (shown == null) return true;
+  return ring.expiresAtMs > shown.expiresAtMs;
+}
+
+bool isPendingAcceptReplay(PendingRingAccept accept, DateTime now) {
+  return now.millisecondsSinceEpoch > accept.expiresAtMs + pendingAcceptReplayGraceMs;
 }
 
 /// True only while the shown ring is still ringing and all three fields match.

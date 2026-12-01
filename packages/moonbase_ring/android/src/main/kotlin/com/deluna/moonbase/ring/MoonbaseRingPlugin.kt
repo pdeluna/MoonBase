@@ -54,9 +54,13 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
 
     private fun handleLaunchIntent(activity: Activity, intent: Intent?) {
         if (intent == null) return
+        // Recents and a relaunch of the task bring the original intent back.
+        // removeExtra only edits the in-memory copy, so it does not stop that.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         when (intent.getStringExtra(EXTRA_ACTION)) {
             ACTION_ACCEPT -> {
                 val fields = intent.ringFields() ?: return
+                if (System.currentTimeMillis() > fields.expiresAtMs + ACCEPT_REPLAY_GRACE_MS) return
                 intent.removeExtra(EXTRA_ACTION)
                 RingActions.accept(activity, fields)
                 nudge()
@@ -175,5 +179,6 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
 
     private companion object {
         const val CHANNEL = "moonbase_ring"
+        const val ACCEPT_REPLAY_GRACE_MS = 120_000L
     }
 }

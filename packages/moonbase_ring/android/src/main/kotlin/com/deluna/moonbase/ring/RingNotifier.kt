@@ -183,9 +183,15 @@ internal object RingNotifier {
         )
         channel.setBypassDnd(false)
         channel.lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        channel.enableVibration(true)
+        channel.vibrationPattern = longArrayOf(0, 1000, 1000)
         manager.createNotificationChannel(channel)
     }
 
+    /**
+     * Missed-call channel. CallActivityChannel.ensureCallActivityChannel must
+     * match this id, name, description, and importance.
+     */
     private fun ensureCallActivityChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = manager(context) ?: return
