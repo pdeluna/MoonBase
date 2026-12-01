@@ -37,7 +37,7 @@ internal object RingActions {
             if (!matchesRinging(record, fields)) return
             RingRecords.put(context, record.copy(phase = PHASE_CANCELLED))
             RingNotifier.cancelTimeout(context, storedFields(record))
-            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+            RingNotifier.endRing(context, fields.baseId, fields.callId, fields.expiresAtMs)
             if (postsMissed(reason)) {
                 RingNotifier.showMissed(
                     context,
@@ -53,7 +53,12 @@ internal object RingActions {
             val previous = storedFields(record)
             RingRecords.put(context, cancelledRecord(fields, now))
             RingNotifier.cancelTimeout(context, previous)
-            RingNotifier.cancelNotification(context, record.baseId, record.callId)
+            RingNotifier.endRing(
+                context,
+                record.baseId,
+                record.callId,
+                record.expiresAtMs,
+            )
             return
         }
         RingRecords.put(context, cancelledRecord(fields, now))
@@ -62,29 +67,31 @@ internal object RingActions {
     fun decline(context: Context, fields: RingFields) {
         val record = RingRecords.get(context, fields.baseId, fields.callId)
         if (record == null) {
-            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+            RingNotifier.endRing(context, fields.baseId, fields.callId, fields.expiresAtMs)
             return
         }
         if (!matchesRinging(record, fields)) return
         RingRecords.put(context, record.copy(phase = PHASE_DECLINED))
         RingNotifier.cancelTimeout(context, fields)
-        RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+        RingNotifier.endRing(context, fields.baseId, fields.callId, fields.expiresAtMs)
     }
 
     fun delete(context: Context, fields: RingFields) {
-        // setTimeoutAfter clears the notification and delivers this delete intent.
+        // A delete near the deadline is the missed-call path, including when
+        // removing the foreground notification delivers this intent.
         if (System.currentTimeMillis() >= fields.deadlineMs - 2_000L) {
             timeout(context, fields)
             return
         }
         val record = RingRecords.get(context, fields.baseId, fields.callId)
         if (record == null) {
-            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+            RingNotifier.endRing(context, fields.baseId, fields.callId, fields.expiresAtMs)
             return
         }
         if (!matchesRinging(record, fields)) return
         RingRecords.put(context, record.copy(phase = PHASE_DISMISSED))
         RingNotifier.cancelTimeout(context, fields)
+        RingNotifier.endRing(context, fields.baseId, fields.callId, fields.expiresAtMs)
     }
 
     fun timeout(context: Context, fields: RingFields) {
@@ -92,7 +99,7 @@ internal object RingActions {
         if (!matchesRinging(record, fields)) return
         RingRecords.remove(context, fields.baseId, fields.callId)
         RingNotifier.cancelTimeout(context, fields)
-        RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+        RingNotifier.endRing(context, fields.baseId, fields.callId, fields.expiresAtMs)
         RingNotifier.showMissed(context, fields.baseId, fields.callId, record.callerName)
     }
 
@@ -104,11 +111,11 @@ internal object RingActions {
     fun accept(context: Context, fields: RingFields) {
         val record = RingRecords.get(context, fields.baseId, fields.callId)
         if (record == null) {
-            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+            RingNotifier.endRing(context, fields.baseId, fields.callId, fields.expiresAtMs)
         } else if (matchesRinging(record, fields)) {
             RingRecords.put(context, record.copy(phase = PHASE_ACCEPTED))
             RingNotifier.cancelTimeout(context, fields)
-            RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+            RingNotifier.endRing(context, fields.baseId, fields.callId, fields.expiresAtMs)
         }
         RingRecords.setPendingAccept(
             context,

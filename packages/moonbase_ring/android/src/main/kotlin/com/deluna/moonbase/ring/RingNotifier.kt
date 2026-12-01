@@ -1,6 +1,7 @@
 package com.deluna.moonbase.ring
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,6 +11,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.deluna.moonbase.ring.R
 
@@ -17,54 +19,57 @@ internal const val RING_CHANNEL_ID = "ring_default_v1"
 private const val RING_CHANNEL_NAME = "Incoming rings"
 private const val RING_CHANNEL_DESCRIPTION = "Rings when someone calls you."
 
+internal const val RING_SERVICE_CHANNEL_ID = "ring_service_v1"
+private const val RING_SERVICE_CHANNEL_NAME = "Ringing"
+private const val RING_SERVICE_CHANNEL_DESCRIPTION = "Shown while your phone is ringing."
+
 private const val CALL_ACTIVITY_CHANNEL_ID = "call_activity"
 private const val CALL_ACTIVITY_CHANNEL_NAME = "Call activity"
 private const val CALL_ACTIVITY_CHANNEL_DESCRIPTION = "Alerts about calls in your base."
 
 internal object RingNotifier {
+    private const val TAG = "MoonBaseRing"
+
     private val handler = Handler(Looper.getMainLooper())
     private val timeoutRunnables = mutableMapOf<String, Runnable>()
 
     fun show(context: Context, record: RingRecord) {
         val app = context.applicationContext
         ensureRingChannel(app)
-        val manager = manager(app) ?: return
-        val now = System.currentTimeMillis()
-        val fields = RingFields(
-            record.baseId,
-            record.callId,
-            record.expiresAtMs,
-            record.callerName,
-            record.deadlineMs,
-        )
-        val notification = NotificationCompat.Builder(app, RING_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_ring_notification)
-            .setContentTitle(record.title)
-            .setContentText(record.body)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setTimeoutAfter(record.deadlineMs - now)
-            .setContentIntent(contentIntent(app, record))
-            .setDeleteIntent(deleteIntent(app, fields))
-            .addAction(declineAction(app, fields))
-            .addAction(acceptAction(app, fields))
-            .apply {
-                fullScreenPending(app, record)?.let { setFullScreenIntent(it, true) }
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                    setSound(ringtoneUri())
-                }
-            }
-            .build()
-        notification.flags = notification.flags or android.app.Notification.FLAG_INSISTENT
-        manager.notify(ringNotificationId(record.baseId, record.callId), notification)
+        ensureServiceChannel(app)
+        val fields = fieldsOf(record)
+        // Both paths. The service notification is not removed by setTimeoutAfter,
+        // so the missed notice is this handler plus the timeout alarm.
         scheduleTimeout(app, fields)
+        if (RingService.start(app, record)) return
+        postFallback(app, record)
     }
 
-    fun cancelNotification(context: Context, baseId: String, callId: String) {
+    /**
+     * Stops the service when it is playing this ring. Otherwise removes the
+     * fallback notification. A newer ring for the same call is left alone.
+     */
+    fun endRing(context: Context, baseId: String, callId: String, expiresAtMs: Long) {
+        if (RingService.stopIfMatch(context, baseId, callId, expiresAtMs)) return
+        if (RingService.ownsNotification(baseId, callId)) return
         manager(context)?.cancel(ringNotificationId(baseId, callId))
+    }
+
+    internal fun serviceNotification(context: Context, record: RingRecord): Notification {
+        ensureServiceChannel(context)
+        return buildNotification(context, record, RING_SERVICE_CHANNEL_ID, insistent = false)
+    }
+
+    private fun postFallback(context: Context, record: RingRecord) {
+        val manager = manager(context) ?: return
+        Log.w(TAG, "Ring service did not start; posting the sounding notification")
+        val notification = buildNotification(
+            context,
+            record,
+            RING_CHANNEL_ID,
+            insistent = true,
+        )
+        manager.notify(ringNotificationId(record.baseId, record.callId), notification)
     }
 
     fun showMissed(context: Context, baseId: String, callId: String, callerName: String) {
@@ -172,6 +177,52 @@ internal object RingNotifier {
         return manager(context)?.canUseFullScreenIntent() == true
     }
 
+    private fun buildNotification(
+        context: Context,
+        record: RingRecord,
+        channelId: String,
+        insistent: Boolean,
+    ): Notification {
+        val fields = fieldsOf(record)
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_ring_notification)
+            .setContentTitle(record.title)
+            .setContentText(record.body)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(contentIntent(context, record))
+            .setDeleteIntent(deleteIntent(context, fields))
+            .addAction(declineAction(context, fields))
+            .addAction(acceptAction(context, fields))
+            .apply {
+                fullScreenPending(context, record)?.let { setFullScreenIntent(it, true) }
+                if (insistent) {
+                    setTimeoutAfter(record.deadlineMs - System.currentTimeMillis())
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                        setSound(ringtoneUri())
+                    }
+                }
+            }
+            .build()
+        if (insistent) {
+            notification.flags = notification.flags or android.app.Notification.FLAG_INSISTENT
+        }
+        return notification
+    }
+
+    private fun fieldsOf(record: RingRecord): RingFields {
+        return RingFields(
+            record.baseId,
+            record.callId,
+            record.expiresAtMs,
+            record.callerName,
+            record.deadlineMs,
+        )
+    }
+
     private fun ensureRingChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = manager(context) ?: return
@@ -192,6 +243,24 @@ internal object RingNotifier {
         channel.lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         channel.enableVibration(true)
         channel.vibrationPattern = longArrayOf(0, 1000, 1000)
+        manager.createNotificationChannel(channel)
+    }
+
+    /** Silent. The service plays the ringtone and the vibration. */
+    internal fun ensureServiceChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = manager(context) ?: return
+        val channel = NotificationChannel(
+            RING_SERVICE_CHANNEL_ID,
+            RING_SERVICE_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        channel.description = RING_SERVICE_CHANNEL_DESCRIPTION
+        channel.setSound(null, null)
+        channel.enableVibration(false)
+        channel.setVibrationPattern(null)
+        channel.setBypassDnd(false)
+        channel.lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         manager.createNotificationChannel(channel)
     }
 
@@ -221,8 +290,9 @@ internal object RingNotifier {
         return "${fields.baseId}/${fields.callId}"
     }
 
-    private fun ringNotificationId(baseId: String, callId: String): Int {
-        return requestCode(baseId, callId, "notification")
+    internal fun ringNotificationId(baseId: String, callId: String): Int {
+        val id = requestCode(baseId, callId, "notification")
+        return if (id == 0) 1 else id
     }
 
     private fun missedNotificationId(baseId: String, callId: String): Int {
