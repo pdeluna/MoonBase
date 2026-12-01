@@ -3,17 +3,23 @@ package com.deluna.moonbase.ring
 import android.app.Activity
 import android.app.KeyguardManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * The incoming-call screen. This is the only activity that shows over the
  * lock screen. It finishes when its record leaves ringing.
+ *
+ * A cancelled or failed keyguard dismiss springs the slider back and leaves
+ * the record ringing, so the screen stays up.
  */
 class RingFullScreenActivity : Activity() {
     private var baseId: String = ""
@@ -21,6 +27,8 @@ class RingFullScreenActivity : Activity() {
     private var expiresAtMs: Long = 0L
     private var callerName: String = ""
     private var listening = false
+    private var dismissingKeyguard = false
+    private var slider: RingAnswerSlider? = null
 
     private val recordListener = RingRecords.Listener { changedBase, changedCall ->
         if (changedBase == baseId && changedCall == callId && shouldFinish()) {
@@ -45,6 +53,7 @@ class RingFullScreenActivity : Activity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        dismissingKeyguard = false
         if (!readIntent(intent) || shouldFinish()) {
             finish()
             return
@@ -70,20 +79,40 @@ class RingFullScreenActivity : Activity() {
     }
 
     private fun onAccept() {
+        if (dismissingKeyguard) return
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && keyguard?.isKeyguardLocked == true) {
+            dismissingKeyguard = true
             keyguard.requestDismissKeyguard(
                 this,
                 object : KeyguardManager.KeyguardDismissCallback() {
                     override fun onDismissSucceeded() {
+                        dismissingKeyguard = false
                         if (!isFinishing) openAccepted()
+                    }
+
+                    override fun onDismissCancelled() {
+                        springBack()
+                    }
+
+                    override fun onDismissError() {
+                        springBack()
                     }
                 },
             )
             return
         }
-        if (keyguard?.isKeyguardLocked == true) return
+        if (keyguard?.isKeyguardLocked == true) {
+            springBack()
+            return
+        }
         openAccepted()
+    }
+
+    private fun springBack() {
+        dismissingKeyguard = false
+        if (isFinishing || isDestroyed) return
+        slider?.springToCenter()
     }
 
     private fun openAccepted() {
@@ -133,44 +162,85 @@ class RingFullScreenActivity : Activity() {
     }
 
     private fun buildView(): LinearLayout {
-        val title = intent.getStringExtra(EXTRA_TITLE) ?: ""
-        val body = intent.getStringExtra(EXTRA_BODY) ?: ""
+        val colors = RingRecords.appearance(this)
+        window.decorView.setBackgroundColor(colors.background)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = colors.background
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
+            isLight(colors.background)
+
+        val record = RingRecords.get(this, baseId, callId)
+        val caller = callerName.ifBlank { record?.callerName ?: "" }.ifBlank { "MoonBase" }
+        val baseName = (intent.getStringExtra(EXTRA_BODY) ?: record?.body ?: "").ifBlank { "MoonBase" }
+
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.WHITE)
-            setPadding(dp(24), dp(72), dp(24), dp(24))
+            setBackgroundColor(colors.background)
+            setPadding(dp(24), dp(72), dp(24), dp(32))
         }
-        column.addView(text(title, 22f))
-        column.addView(text(body, 16f))
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(32), 0, 0)
-        }
-        row.addView(button("Decline") { onDecline() })
-        row.addView(button("Accept") { onAccept() })
-        column.addView(row)
+        column.addView(avatar(record, colors))
+        column.addView(label(caller, 32f, colors.primaryText, bold = true))
+        column.addView(label(baseName, 20f, colors.secondaryText, bold = false))
+        column.addView(label("MoonBase call", 14f, colors.secondaryText, bold = false))
+        column.addView(
+            android.view.View(this),
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+        val answer = RingAnswerSlider(
+            this,
+            colors,
+            onAccept = { onAccept() },
+            onDecline = { onDecline() },
+        )
+        slider = answer
+        column.addView(
+            answer,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
         return column
     }
 
-    private fun text(value: String, sizeSp: Float): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = sizeSp
-            setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(8), 0, 0)
+    private fun avatar(record: RingRecord?, colors: RingColors): ImageView {
+        return ImageView(this).apply {
+            val bitmap = record?.let { RingAvatar.load(this@RingFullScreenActivity, it) }
+            if (bitmap != null) {
+                setImageBitmap(bitmap)
+            } else {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(colors.thumb)
+                }
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply {
+                bottomMargin = dp(24)
+            }
         }
     }
 
-    private fun button(label: String, onClick: () -> Unit): Button {
-        return Button(this).apply {
-            text = label
-            setOnClickListener { onClick() }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { marginStart = dp(8); marginEnd = dp(8) }
+    private fun label(value: String, sizeSp: Float, color: Int, bold: Boolean): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = sizeSp
+            setTextColor(color)
+            gravity = Gravity.CENTER_HORIZONTAL
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
         }
+    }
+
+    private fun isLight(color: Int): Boolean {
+        val red = Color.red(color) / 255.0
+        val green = Color.green(color) / 255.0
+        val blue = Color.blue(color) / 255.0
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.5
     }
 
     private fun dp(value: Int): Int {

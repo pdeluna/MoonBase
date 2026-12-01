@@ -132,6 +132,15 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
                 "readAndClearPendingBaseOpen" -> {
                     result.success(RingRecords.readAndClearPendingBaseOpen(context))
                 }
+                "setAppearance" -> {
+                    val colors = appearance(call) ?: return result.error(
+                        "bad_args",
+                        "Missing appearance",
+                        null,
+                    )
+                    RingRecords.putAppearance(context, colors.first, colors.second)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         } catch (error: Exception) {
@@ -165,6 +174,29 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
             callId = callId,
             expiresAtMs = expiresAtMs,
             callerName = args["callerName"] as? String ?: "",
+        )
+    }
+
+    private fun appearance(call: MethodCall): Pair<String, RingColors>? {
+        val args = call.arguments as? Map<*, *> ?: return null
+        val mode = args["mode"] as? String
+        if (mode != "light" && mode != "dark") return null
+        fun color(key: String): Int? = (args[key] as? Number)?.toInt()
+        val background = color("background") ?: return null
+        val primaryText = color("primaryText") ?: return null
+        val secondaryText = color("secondaryText") ?: return null
+        val track = color("track") ?: return null
+        val thumb = color("thumb") ?: return null
+        val accept = color("accept") ?: return null
+        val decline = color("decline") ?: return null
+        return mode to RingColors(
+            background = background,
+            primaryText = primaryText,
+            secondaryText = secondaryText,
+            track = track,
+            thumb = thumb,
+            accept = accept,
+            decline = decline,
         )
     }
 

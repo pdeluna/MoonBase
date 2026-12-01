@@ -40,6 +40,15 @@ internal object RingRecords {
     private const val PENDING_ACCEPT_CALL = "pending_accept_call"
     private const val PENDING_ACCEPT_EXPIRES = "pending_accept_expires"
     private const val PENDING_BASE_OPEN = "pending_base_open"
+    private const val APPEARANCE_STORED = "appearance_stored"
+    private const val APPEARANCE_MODE = "appearance_mode"
+    private const val APPEARANCE_BACKGROUND = "appearance_background"
+    private const val APPEARANCE_PRIMARY = "appearance_primary"
+    private const val APPEARANCE_SECONDARY = "appearance_secondary"
+    private const val APPEARANCE_TRACK = "appearance_track"
+    private const val APPEARANCE_THUMB = "appearance_thumb"
+    private const val APPEARANCE_ACCEPT = "appearance_accept"
+    private const val APPEARANCE_DECLINE = "appearance_decline"
     private const val PRUNE_AFTER_MS = 10 * 60 * 1000L
 
     fun interface Listener {
@@ -119,6 +128,36 @@ internal object RingRecords {
         if (baseId.isNullOrEmpty()) return null
         store.edit().remove(PENDING_BASE_OPEN).commit()
         return baseId
+    }
+
+    fun putAppearance(context: Context, mode: String, colors: RingColors) {
+        prefs(context).edit()
+            .putBoolean(APPEARANCE_STORED, true)
+            .putString(APPEARANCE_MODE, mode)
+            .putInt(APPEARANCE_BACKGROUND, colors.background)
+            .putInt(APPEARANCE_PRIMARY, colors.primaryText)
+            .putInt(APPEARANCE_SECONDARY, colors.secondaryText)
+            .putInt(APPEARANCE_TRACK, colors.track)
+            .putInt(APPEARANCE_THUMB, colors.thumb)
+            .putInt(APPEARANCE_ACCEPT, colors.accept)
+            .putInt(APPEARANCE_DECLINE, colors.decline)
+            .commit()
+    }
+
+    /** Stored colours, or the built-in light set when the app has never sent one. */
+    fun appearance(context: Context): RingColors {
+        val store = prefs(context)
+        if (!store.getBoolean(APPEARANCE_STORED, false)) return RingColors.lightFallback
+        val fallback = RingColors.lightFallback
+        return RingColors(
+            background = store.getInt(APPEARANCE_BACKGROUND, fallback.background),
+            primaryText = store.getInt(APPEARANCE_PRIMARY, fallback.primaryText),
+            secondaryText = store.getInt(APPEARANCE_SECONDARY, fallback.secondaryText),
+            track = store.getInt(APPEARANCE_TRACK, fallback.track),
+            thumb = store.getInt(APPEARANCE_THUMB, fallback.thumb),
+            accept = store.getInt(APPEARANCE_ACCEPT, fallback.accept),
+            decline = store.getInt(APPEARANCE_DECLINE, fallback.decline),
+        )
     }
 
     private fun dispatch(baseId: String, callId: String) {

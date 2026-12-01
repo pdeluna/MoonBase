@@ -78,6 +78,30 @@ class MoonbaseRing {
     return _channel.invokeMethod<String>('readAndClearPendingBaseOpen');
   }
 
+  /// Stores the colours the incoming-call screen paints. [mode] is `dark` or
+  /// `light`. Colour values are ARGB.
+  Future<void> setAppearance({
+    required String mode,
+    required int background,
+    required int primaryText,
+    required int secondaryText,
+    required int track,
+    required int thumb,
+    required int accept,
+    required int decline,
+  }) {
+    return _channel.invokeMethod<void>('setAppearance', <String, Object>{
+      'mode': mode,
+      'background': background,
+      'primaryText': primaryText,
+      'secondaryText': secondaryText,
+      'track': track,
+      'thumb': thumb,
+      'accept': accept,
+      'decline': decline,
+    });
+  }
+
   void setPendingChangedHandler(Future<void> Function() onPendingChanged) {
     _channel.setMethodCallHandler((MethodCall call) async {
       if (call.method == 'pendingChanged') {

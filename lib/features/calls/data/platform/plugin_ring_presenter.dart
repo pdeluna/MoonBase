@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:moonbase_ring/moonbase_ring.dart';
 import 'package:moonbase_skeleton/features/calls/domain/repositories/ring_presenter.dart';
+import 'package:moonbase_skeleton/features/calls/domain/ring_appearance.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
 
 /// [RingPresenter] over the Android `moonbase_ring` plugin.
@@ -113,4 +114,18 @@ class PluginRingPresenter implements RingPresenter {
 
   @override
   Stream<void> get pendingChanges => _pending.stream;
+
+  @override
+  Future<void> setAppearance(RingAppearance appearance) {
+    return _ring.setAppearance(
+      mode: appearance.mode,
+      background: appearance.background,
+      primaryText: appearance.primaryText,
+      secondaryText: appearance.secondaryText,
+      track: appearance.track,
+      thumb: appearance.thumb,
+      accept: appearance.accept,
+      decline: appearance.decline,
+    );
+  }
 }

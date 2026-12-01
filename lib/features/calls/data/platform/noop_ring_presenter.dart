@@ -1,4 +1,5 @@
 import 'package:moonbase_skeleton/features/calls/domain/repositories/ring_presenter.dart';
+import 'package:moonbase_skeleton/features/calls/domain/ring_appearance.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
 
 /// Drops every ring. Used on every platform other than Android.
@@ -29,4 +30,7 @@ class NoopRingPresenter implements RingPresenter {
 
   @override
   Stream<void> get pendingChanges => const Stream<void>.empty();
+
+  @override
+  Future<void> setAppearance(RingAppearance appearance) async {}
 }
