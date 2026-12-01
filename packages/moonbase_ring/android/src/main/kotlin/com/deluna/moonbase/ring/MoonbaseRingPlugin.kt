@@ -102,7 +102,8 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
                 }
                 "cancel" -> {
                     val fields = fields(call) ?: return result.error("bad_args", "Missing ring fields", null)
-                    RingActions.cancel(context, fields)
+                    val reason = (call.arguments as? Map<*, *>)?.get("reason") as? String
+                    RingActions.cancel(context, fields, reason)
                     result.success(null)
                 }
                 "showMissed" -> {

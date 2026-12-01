@@ -63,6 +63,7 @@ class PluginRingPresenter implements RingPresenter {
       baseId: cancel.baseId,
       callId: cancel.callId,
       expiresAtMs: cancel.expiresAtMs,
+      reason: ringCancelReasonName(cancel.reason),
     );
   }
 

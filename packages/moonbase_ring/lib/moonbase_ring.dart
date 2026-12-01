@@ -44,11 +44,13 @@ class MoonbaseRing {
     required String baseId,
     required String callId,
     required int expiresAtMs,
+    String? reason,
   }) {
     return _channel.invokeMethod<void>('cancel', <String, Object>{
       'baseId': baseId,
       'callId': callId,
       'expiresAtMs': expiresAtMs,
+      if (reason != null) 'reason': reason,
     });
   }
 

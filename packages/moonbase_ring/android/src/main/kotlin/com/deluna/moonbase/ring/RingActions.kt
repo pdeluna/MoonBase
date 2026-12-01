@@ -12,7 +12,7 @@ internal object RingActions {
         RingNotifier.show(context, ringing)
     }
 
-    fun cancel(context: Context, fields: RingFields) {
+    fun cancel(context: Context, fields: RingFields, reason: String? = null) {
         val record = RingRecords.get(context, fields.baseId, fields.callId)
         if (record != null && record.expiresAtMs > fields.expiresAtMs) return
         if (record != null && record.expiresAtMs == fields.expiresAtMs) {
@@ -20,6 +20,14 @@ internal object RingActions {
             RingRecords.put(context, record.copy(phase = PHASE_CANCELLED))
             RingNotifier.cancelTimeout(context, fields)
             RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
+            if (postsMissed(reason)) {
+                RingNotifier.showMissed(
+                    context,
+                    fields.baseId,
+                    fields.callId,
+                    record.callerName,
+                )
+            }
             return
         }
         // No record, or an older one. The tombstone makes a late ring a no-op.
@@ -93,6 +101,10 @@ internal object RingActions {
             context,
             PendingAccept(fields.baseId, fields.callId, fields.expiresAtMs),
         )
+    }
+
+    private fun postsMissed(reason: String?): Boolean {
+        return reason == "cancelled" || reason == "call_ended"
     }
 
     private fun cancelledRecord(fields: RingFields): RingRecord {

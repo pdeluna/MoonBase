@@ -231,4 +231,73 @@ void main() {
       expect(shouldCancelRing(null, cancel), isFalse);
     });
   });
+
+  group('missedForRingCancel', () {
+    test('only cancelled and call_ended post a missed notice', () {
+      expect(missedForRingCancel(RingCancelReason.cancelled), isTrue);
+      expect(missedForRingCancel(RingCancelReason.callEnded), isTrue);
+      expect(missedForRingCancel(RingCancelReason.answered), isFalse);
+      expect(missedForRingCancel(null), isFalse);
+    });
+
+    test('a reason is kept only for the three known values', () {
+      RingCancelPayload cancelFor(String? reason) {
+        final Map<String, String> data = <String, String>{
+          'type': 'ring_cancel',
+          'baseId': 'base1',
+          'callId': 'call1',
+          'expiresAt': '1700000030000',
+          if (reason != null) 'reason': reason,
+        };
+        return (parseRingPush(data)! as ParsedRingCancel).cancel;
+      }
+
+      expect(cancelFor('answered').reason, RingCancelReason.answered);
+      expect(cancelFor('cancelled').reason, RingCancelReason.cancelled);
+      expect(cancelFor('call_ended').reason, RingCancelReason.callEnded);
+      expect(cancelFor('room_finished').reason, isNull);
+      expect(cancelFor(null).reason, isNull);
+    });
+
+    test('a cancel that is not still ringing does not match', () {
+      const RingCancelPayload ended = RingCancelPayload(
+        baseId: 'base1',
+        callId: 'call1',
+        expiresAtMs: 1700000030000,
+        reason: RingCancelReason.callEnded,
+      );
+      expect(
+        shouldCancelRing(
+          const ShownRing(
+            baseId: 'base1',
+            callId: 'call1',
+            expiresAtMs: 1700000030000,
+            phase: ShownRingPhase.accepted,
+          ),
+          ended,
+        ),
+        isFalse,
+      );
+    });
+
+    test('a cancel whose expiresAt differs does not match', () {
+      expect(
+        shouldCancelRing(
+          const ShownRing(
+            baseId: 'base1',
+            callId: 'call1',
+            expiresAtMs: 1700000030000,
+            phase: ShownRingPhase.ringing,
+          ),
+          const RingCancelPayload(
+            baseId: 'base1',
+            callId: 'call1',
+            expiresAtMs: 1700000030001,
+            reason: RingCancelReason.cancelled,
+          ),
+        ),
+        isFalse,
+      );
+    });
+  });
 }

@@ -14,6 +14,42 @@ String ringDisplayName(String raw) {
 
 enum ShownRingPhase { ringing, accepted, declined, cancelled, dismissed }
 
+/// Why a `ring_cancel` ended the ring. Anything else is treated as absent.
+enum RingCancelReason { answered, cancelled, callEnded }
+
+RingCancelReason? ringCancelReason(String? raw) {
+  switch (raw) {
+    case 'answered':
+      return RingCancelReason.answered;
+    case 'cancelled':
+      return RingCancelReason.cancelled;
+    case 'call_ended':
+      return RingCancelReason.callEnded;
+    default:
+      return null;
+  }
+}
+
+String? ringCancelReasonName(RingCancelReason? reason) {
+  switch (reason) {
+    case RingCancelReason.answered:
+      return 'answered';
+    case RingCancelReason.cancelled:
+      return 'cancelled';
+    case RingCancelReason.callEnded:
+      return 'call_ended';
+    case null:
+      return null;
+  }
+}
+
+/// A missed-call notice is posted only for these. `answered` and a missing
+/// reason remove the ring and stay quiet.
+bool missedForRingCancel(RingCancelReason? reason) {
+  return reason == RingCancelReason.cancelled ||
+      reason == RingCancelReason.callEnded;
+}
+
 ShownRingPhase? shownRingPhase(String raw) {
   for (final ShownRingPhase phase in ShownRingPhase.values) {
     if (phase.name == raw) return phase;
@@ -52,11 +88,13 @@ class RingCancelPayload {
     required this.baseId,
     required this.callId,
     required this.expiresAtMs,
+    this.reason,
   });
 
   final String baseId;
   final String callId;
   final int expiresAtMs;
+  final RingCancelReason? reason;
 }
 
 @immutable
@@ -119,6 +157,7 @@ ParsedRingPush? parseRingPush(Map<String, String> data) {
         baseId: baseId,
         callId: callId,
         expiresAtMs: expiresAtMs,
+        reason: ringCancelReason(data['reason']),
       ),
     );
   }

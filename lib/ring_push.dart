@@ -10,7 +10,8 @@ import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
 ///
 /// Anything other than `ring` or `ring_cancel` is ignored. An expired ring,
 /// or one that is not newer than the stored record, is not shown. A cancel
-/// is sent on only when it matches the ringing record.
+/// is sent on only when it matches the ringing record. The missed notice
+/// is posted from that claim, and only for `cancelled` or `call_ended`.
 Future<void> deliverRingPush({
   required Map<String, String> data,
   required RingPresenter presenter,
