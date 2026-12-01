@@ -340,6 +340,7 @@ async function cancelOne(
     if (!snap.exists || snap.get("status") !== "ringing") return false;
     tx.update(ref, {
       status: "cancelled",
+      endedReason: "cancelled",
       updatedAt: FieldValue.serverTimestamp(),
     });
     return true;

@@ -42,7 +42,12 @@ function stillRinging(): Timestamp {
   return Timestamp.fromMillis(Date.now() + 30_000);
 }
 
-function cancelMessage(token: string, deviceId: string, expiresAtMs: number): RingCancelMessage {
+function cancelMessage(
+  token: string,
+  deviceId: string,
+  expiresAtMs: number,
+  reason?: "answered" | "cancelled" | "call_ended",
+): RingCancelMessage {
   return {
     token,
     devicePath: devicePath(deviceId),
@@ -51,6 +56,7 @@ function cancelMessage(token: string, deviceId: string, expiresAtMs: number): Ri
       baseId: BASE,
       callId: CALL,
       expiresAt: String(expiresAtMs),
+      ...(reason ? { reason } : {}),
     },
     android: { priority: "high", ttl: 30000 },
   };
@@ -69,32 +75,61 @@ describe("onRingStatusChanged", () => {
     const expiresAt = stillRinging();
 
     await onRingStatusChanged(
-      db, sender, BASE, CALL, BOB, "ringing", "accepted", expiresAt,
+      db, sender, BASE, CALL, BOB, "ringing", "accepted", expiresAt, "answered",
     );
 
     expect(sender.calls).toHaveLength(1);
     expect(sender.messages).toHaveLength(2);
     expect(sender.messages).toEqual(
       expect.arrayContaining([
-        cancelMessage("token-phone", "phone", expiresAt.toMillis()),
-        cancelMessage("token-tablet", "tablet", expiresAt.toMillis()),
+        cancelMessage("token-phone", "phone", expiresAt.toMillis(), "answered"),
+        cancelMessage("token-tablet", "tablet", expiresAt.toMillis(), "answered"),
       ]),
     );
   });
 
-  test("ringing to cancelled sends the before expiresAt", async () => {
+  test("ringing to cancelled sends the before expiresAt and reason", async () => {
     await seedDevice("phone", "token-phone");
     const sender = new FakeSender();
     const expiresAt = stillRinging();
 
     await onRingStatusChanged(
-      db, sender, BASE, CALL, BOB, "ringing", "cancelled", expiresAt,
+      db, sender, BASE, CALL, BOB, "ringing", "cancelled", expiresAt, "cancelled",
+    );
+
+    expect(sender.messages).toEqual([
+      cancelMessage("token-phone", "phone", expiresAt.toMillis(), "cancelled"),
+    ]);
+    expect(sender.messages[0].data.expiresAt).toBe(String(expiresAt.toMillis()));
+  });
+
+  test("call_ended is sent as reason", async () => {
+    await seedDevice("phone", "token-phone");
+    const sender = new FakeSender();
+    const expiresAt = stillRinging();
+
+    await onRingStatusChanged(
+      db, sender, BASE, CALL, BOB, "ringing", "cancelled", expiresAt, "call_ended",
+    );
+
+    expect(sender.messages).toEqual([
+      cancelMessage("token-phone", "phone", expiresAt.toMillis(), "call_ended"),
+    ]);
+  });
+
+  test("a missing endedReason still sends and omits reason", async () => {
+    await seedDevice("phone", "token-phone");
+    const sender = new FakeSender();
+    const expiresAt = stillRinging();
+
+    await onRingStatusChanged(
+      db, sender, BASE, CALL, BOB, "ringing", "cancelled", expiresAt, undefined,
     );
 
     expect(sender.messages).toEqual([
       cancelMessage("token-phone", "phone", expiresAt.toMillis()),
     ]);
-    expect(sender.messages[0].data.expiresAt).toBe(String(expiresAt.toMillis()));
+    expect(sender.messages[0].data).not.toHaveProperty("reason");
   });
 
   test("changing an expired ringing doc to cancelled sends nothing", async () => {
@@ -110,6 +145,7 @@ describe("onRingStatusChanged", () => {
       "ringing",
       "cancelled",
       Timestamp.fromMillis(Date.now() - 1),
+      "cancelled",
     );
 
     expect(sender.calls).toEqual([]);
@@ -121,13 +157,13 @@ describe("onRingStatusChanged", () => {
     const expiresAt = stillRinging();
 
     await onRingStatusChanged(
-      db, sender, BASE, CALL, BOB, "ringing", "ringing", expiresAt,
+      db, sender, BASE, CALL, BOB, "ringing", "ringing", expiresAt, "answered",
     );
     await onRingStatusChanged(
-      db, sender, BASE, CALL, BOB, "accepted", "cancelled", expiresAt,
+      db, sender, BASE, CALL, BOB, "accepted", "cancelled", expiresAt, "cancelled",
     );
     await onRingStatusChanged(
-      db, sender, BASE, CALL, BOB, "cancelled", "accepted", expiresAt,
+      db, sender, BASE, CALL, BOB, "cancelled", "accepted", expiresAt, "answered",
     );
 
     expect(sender.calls).toEqual([]);

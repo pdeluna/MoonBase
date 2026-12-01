@@ -63,6 +63,7 @@ describe("AdminRingSender", () => {
         baseId: "base1",
         callId: "call1",
         expiresAt: "1700000030000",
+        reason: "cancelled",
       },
       android: { priority: "high", ttl: 30000 },
     };
