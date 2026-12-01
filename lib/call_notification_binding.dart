@@ -1,10 +1,22 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/core/usecase.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
+import 'package:moonbase_skeleton/features/calls/domain/repositories/ring_presenter.dart';
+import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/decide_call_open.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
+import 'package:moonbase_skeleton/ring_push.dart';
 import 'package:moonbase_skeleton/router.dart';
 
 /// Applies a pending call-notification tap once auth and the base list settle.
@@ -69,5 +81,137 @@ void _applyPendingCallOpen(Ref ref) {
         ref.read(routerProvider).go('/home');
       }
       ref.read(pendingCallBaseIdProvider.notifier).state = null;
+  }
+}
+
+/// Accept recorded by the ring plugin, held until sign-in and the base list settle.
+final pendingRingAcceptProvider = StateProvider<PendingRingAccept?>((ref) => null);
+
+final ringPresenterProvider = Provider<RingPresenter>((ref) {
+  throw UnimplementedError('Provide RingPresenter in main.dart');
+});
+
+/// Foreground rings, and Accept / missed-call launches, for the life of the app.
+final ringBindingProvider = Provider<void>((ref) {
+  final RingPresenter presenter = ref.watch(ringPresenterProvider);
+  ref.listen<PendingRingAccept?>(pendingRingAcceptProvider, (_, __) {
+    _applyPendingRingAccept(ref);
+  });
+  ref.listen<AsyncValue<UserId?>>(signedInUserIdProvider, (_, __) {
+    _applyPendingRingAccept(ref);
+  });
+  ref.listen<AsyncValue<List<Base>>>(basesListProvider, (_, __) {
+    _applyPendingRingAccept(ref);
+  });
+
+  final StreamSubscription<void> pending = presenter.pendingChanges.listen((_) {
+    unawaited(_pullRingLaunches(ref));
+  });
+  final StreamSubscription<RemoteMessage> messages =
+      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    unawaited(_deliverForegroundRing(presenter, message));
+  });
+  unawaited(_pullRingLaunches(ref));
+  ref.onDispose(() {
+    unawaited(pending.cancel());
+    unawaited(messages.cancel());
+  });
+});
+
+Future<void> _deliverForegroundRing(
+  RingPresenter presenter,
+  RemoteMessage message,
+) async {
+  try {
+    await deliverRingPush(
+      data: ringPushData(message.data),
+      presenter: presenter,
+      now: DateTime.now(),
+    );
+  } catch (error, stackTrace) {
+    debugPrint('ring push failed: $error\n$stackTrace');
+  }
+}
+
+Future<void> _pullRingLaunches(Ref ref) async {
+  final RingPresenter presenter = ref.read(ringPresenterProvider);
+  try {
+    final PendingRingAccept? accept = await presenter.readAndClearPendingAccept();
+    final String? baseId = await presenter.readAndClearPendingBaseOpen();
+    if (accept != null) {
+      ref.read(pendingRingAcceptProvider.notifier).state = accept;
+    }
+    final String trimmed = baseId?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      ref.read(pendingCallBaseIdProvider.notifier).state = trimmed;
+    }
+  } catch (error, stackTrace) {
+    debugPrint('ring launch read failed: $error\n$stackTrace');
+  }
+}
+
+void _applyPendingRingAccept(Ref ref) {
+  final PendingRingAccept? pending = ref.read(pendingRingAcceptProvider);
+  if (pending == null) return;
+  final AsyncValue<UserId?> user = ref.read(signedInUserIdProvider);
+  final AsyncValue<List<Base>> basesAsync = ref.read(basesListProvider);
+  if (user.isLoading || basesAsync.isLoading) return;
+  if (user.asData?.value == null || basesAsync.hasError) {
+    ref.read(pendingRingAcceptProvider.notifier).state = null;
+    return;
+  }
+  final List<Base> bases = basesAsync.asData?.value ?? const <Base>[];
+  Base? match;
+  for (final Base base in bases) {
+    if (base.id.value == pending.baseId) {
+      match = base;
+      break;
+    }
+  }
+  if (match == null) {
+    ref.read(pendingRingAcceptProvider.notifier).state = null;
+    return;
+  }
+  ref.read(pendingRingAcceptProvider.notifier).state = null;
+  ref.read(selectedBaseProvider.notifier).state = match;
+  ref.read(pendingHomeTabProvider.notifier).state = chatsHomeTab;
+  final router = ref.read(routerProvider);
+  if (router.state.uri.path != '/home') {
+    router.go('/home');
+  }
+  // Home builds the Chats tab on the next frame. Join on the frame after
+  // that, so the chat screen is listening for a call-ended failure.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_openAndJoin(ref, pending));
+    });
+  });
+}
+
+Future<void> _openAndJoin(Ref ref, PendingRingAccept accept) async {
+  final snapshot = ref.read(callMediaSessionProvider).current;
+  final bool busy = snapshot.state == CallSessionState.connecting ||
+      snapshot.state == CallSessionState.connected ||
+      snapshot.state == CallSessionState.reconnecting;
+  final bool sameCall = snapshot.callId?.value == accept.callId;
+  if (busy && !sameCall) {
+    final left = await ref.read(leaveCallUseCaseProvider)(const NoParams());
+    if (left.isLeft) {
+      debugPrint('ring accept could not leave the current call');
+      return;
+    }
+  }
+  final CallScope scope = CallScope.base(BaseId(accept.baseId));
+  if (!busy || !sameCall) {
+    unawaited(
+      ref.read(callControllerProvider(scope).notifier).join(
+            callId: CallId(accept.callId),
+          ),
+    );
+  }
+  final String location = callLocation(accept.baseId);
+  final router = ref.read(routerProvider);
+  if (router.state.uri.path != location) {
+    unawaited(router.push(location));
   }
 }

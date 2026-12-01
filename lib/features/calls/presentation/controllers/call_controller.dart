@@ -143,10 +143,13 @@ class CallController extends StateNotifier<CallState> {
     super.dispose();
   }
 
+  /// [callId] joins that call. Without one, join starts or rejoins the
+  /// scope's live call.
+  ///
   /// Ignored when a join is already in flight, or when this scope is already
   /// in a call. A busy session for some other call emits [CallBusyFailure]
   /// and does not call the use case.
-  Future<void> join() async {
+  Future<void> join({CallId? callId}) async {
     if (_joinInFlight) return;
     final snapshot = _media.current;
     if (_isBusy(snapshot) && !_owns(snapshot)) {
@@ -156,7 +159,9 @@ class CallController extends StateNotifier<CallState> {
     if (_isBusy(snapshot)) return;
     _joinInFlight = true;
     state = state.copyWith(isJoining: true);
-    final result = await _joinCall(JoinCallParams(scope: _scope));
+    final result = await _joinCall(
+      JoinCallParams(scope: _scope, callId: callId),
+    );
     if (!mounted) return;
     switch (result) {
       case Left(:final value):

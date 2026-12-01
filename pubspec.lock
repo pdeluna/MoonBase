@@ -776,6 +776,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.4"
+  moonbase_ring:
+    dependency: "direct main"
+    description:
+      path: "packages/moonbase_ring"
+      relative: true
+    source: path
+    version: "0.1.0"
   nm:
     dependency: transitive
     description:

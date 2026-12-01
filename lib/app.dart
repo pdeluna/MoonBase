@@ -190,6 +190,7 @@ class App extends ConsumerWidget {
     ref.watch(deviceRegistrationProvider);
     // Opens a tapped call notification once the signed-in base list is ready.
     ref.watch(callNotificationBindingProvider);
+    ref.watch(ringBindingProvider);
     final themeMode = ref.watch(themeControllerProvider);
 
     return MaterialApp.router(
