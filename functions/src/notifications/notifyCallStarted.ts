@@ -4,17 +4,7 @@ import type {
   CallAlertMessage,
   CallNotificationSender,
 } from "./callNotificationSender";
-
-// FCM's per-call cap. sendEach rejects a larger array before it sends.
-const SEND_CHUNK_SIZE = 500;
-
-// A token that will never deliver again. invalid-argument and
-// mismatched-credential are not here: those codes can describe a bad payload
-// or a project credential, which would match every device in the chunk.
-const PERMANENTLY_DEAD_TOKEN = new Set([
-  "messaging/registration-token-not-registered",
-  "messaging/invalid-registration-token",
-]);
+import { sendToDevices } from "./sendToDevices";
 
 const FALLBACK_NICKNAME = "Someone";
 
@@ -61,36 +51,10 @@ export async function notifyCallStarted(
     callId,
   });
   counts.devices = alerts.length;
-
-  for (let start = 0; start < alerts.length; start += SEND_CHUNK_SIZE) {
-    const chunk = alerts.slice(start, start + SEND_CHUNK_SIZE);
-    const results = await sender.sendEach(chunk);
-    const deadPaths: string[] = [];
-    for (let index = 0; index < chunk.length; index += 1) {
-      const result = results[index];
-      if (result?.ok) {
-        counts.sent += 1;
-        continue;
-      }
-      counts.failed += 1;
-      if (result?.code != null && PERMANENTLY_DEAD_TOKEN.has(result.code)) {
-        deadPaths.push(chunk[index].devicePath);
-      }
-    }
-    if (deadPaths.length === 0) continue;
-    try {
-      const batch = db.batch();
-      for (const path of deadPaths) {
-        batch.delete(db.doc(path));
-      }
-      await batch.commit();
-      counts.deleted += deadPaths.length;
-    } catch {
-      // The alerts were already accepted. Rethrowing would retry the trigger
-      // and send them again. The dead docs remain until a later call.
-      logger.error(`notifyCallStarted delete failed count=${deadPaths.length}`);
-    }
-  }
+  const delivery = await sendToDevices(db, sender, alerts, "notifyCallStarted");
+  counts.sent = delivery.sent;
+  counts.failed = delivery.failed;
+  counts.deleted = delivery.deleted;
 
   logSummary(counts);
 }
