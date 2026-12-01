@@ -26,12 +26,14 @@ void main() {
   List<RingSheetRow> rows({
     List<RingSheetMember> members = const [ada, grace, cara],
     Set<UserId> participantIds = const {},
+    UserId? signedInUserId,
     List<MemberRing> rings = const [],
     DateTime? at,
   }) {
     return ringSheetRows(
       members: members,
       participantIds: participantIds,
+      signedInUserId: signedInUserId,
       rings: rings,
       now: at ?? now,
     );
@@ -45,6 +47,18 @@ void main() {
       (row) => row.userId == const UserId('cara'),
     );
   }
+
+  test('the local user with an empty participant set is not listed', () {
+    final listed = rows(
+      participantIds: const <UserId>{},
+      signedInUserId: const UserId('ada'),
+    );
+
+    expect(listed.map((row) => row.userId), <UserId>[
+      const UserId('cara'),
+      const UserId('grace'),
+    ]);
+  });
 
   test('people in the call are left out, and the rest sort by nickname', () {
     final listed = rows(participantIds: <UserId>{const UserId('ada')});

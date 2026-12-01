@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:moonbase_skeleton/call_notification_binding.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_appearance.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/ring_appearance.dart';
 import 'package:moonbase_skeleton/features/theme/presentation/providers/theme_providers.dart';
 

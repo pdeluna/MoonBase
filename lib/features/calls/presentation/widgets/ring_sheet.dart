@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_providers.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/member_presentation_provider.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/ring_scope.dart';
@@ -13,8 +14,9 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_she
 /// Who can be rung on this call, and whether a ring is still going.
 ///
 /// Shown to anyone in the call. People already in the room are left out,
-/// including the local participant. Names come from the same presentation
-/// the participant rows use.
+/// including the local participant. The signed-in user is left out even
+/// when that list is empty. Names come from the same presentation the
+/// participant rows use.
 class RingSheet extends ConsumerWidget {
   const RingSheet({super.key, required this.scope});
 
@@ -38,6 +40,9 @@ class RingSheet extends ConsumerWidget {
     final participantIds = <UserId>{
       for (final participant in call.participants) participant.userId,
     };
+    final signedInUserId = ref.watch(currentUserProvider).asData?.value?.id;
+    final rows = _rows(ref, sheet, participantIds, signedInUserId);
+    final showEveryone = rows == null || rows.isNotEmpty;
 
     return SafeArea(
       child: SizedBox(
@@ -45,14 +50,16 @@ class RingSheet extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
-              title: const Text('Ring everyone'),
-              trailing: TextButton(
-                key: const Key('ring-everyone'),
-                onPressed: () => controller.ringEveryone(),
-                child: const Text('Ring'),
+            if (showEveryone)
+              ListTile(
+                title: const Text('Ring everyone'),
+                trailing: TextButton(
+                  key: const Key('ring-everyone'),
+                  onPressed:
+                      sheet.busy ? null : () => controller.ringEveryone(),
+                  child: const Text('Ring'),
+                ),
               ),
-            ),
             if (sheet.failure != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -61,29 +68,24 @@ class RingSheet extends ConsumerWidget {
                   key: const Key('ring-sheet-failure'),
                 ),
               ),
-            Expanded(child: _body(ref, sheet, controller, participantIds)),
+            Expanded(child: _body(sheet, controller, rows)),
           ],
         ),
       ),
     );
   }
 
-  Widget _body(
+  List<RingSheetRow>? _rows(
     WidgetRef ref,
     RingSheetState sheet,
-    RingSheetController controller,
     Set<UserId> participantIds,
+    UserId? signedInUserId,
   ) {
     final members = sheet.members;
     final rings = sheet.rings;
-    if (members.hasError) return _failure(members.error);
-    if (rings.hasError) return _failure(rings.error);
-    if (!members.hasValue || !rings.hasValue) {
-      return const Center(
-        child: CircularProgressIndicator(key: Key('ring-sheet-loading')),
-      );
-    }
-    final rows = ringSheetRows(
+    if (members.hasError || rings.hasError) return null;
+    if (!members.hasValue || !rings.hasValue) return null;
+    return ringSheetRows(
       members: [
         for (final member in members.requireValue)
           RingSheetMember(
@@ -94,15 +96,36 @@ class RingSheet extends ConsumerWidget {
           ),
       ],
       participantIds: participantIds,
+      signedInUserId: signedInUserId,
       rings: rings.requireValue,
       now: sheet.now,
     );
+  }
+
+  Widget _body(
+    RingSheetState sheet,
+    RingSheetController controller,
+    List<RingSheetRow>? rows,
+  ) {
+    final members = sheet.members;
+    final rings = sheet.rings;
+    if (members.hasError) return _failure(members.error);
+    if (rings.hasError) return _failure(rings.error);
+    if (rows == null) {
+      return const Center(
+        child: CircularProgressIndicator(key: Key('ring-sheet-loading')),
+      );
+    }
+    if (rows.isEmpty) {
+      return const Center(child: Text("Everyone's already here"));
+    }
     return ListView(
       children: [
         for (final row in rows)
           _RingRow(
             row: row,
             unreachable: sheet.unreachable.contains(row.userId),
+            busy: sheet.busy,
             onPressed: () {
               if (row.action == RingRowAction.cancel) {
                 controller.cancel(row.userId);
@@ -125,11 +148,13 @@ class _RingRow extends ConsumerWidget {
   const _RingRow({
     required this.row,
     required this.unreachable,
+    required this.busy,
     required this.onPressed,
   });
 
   final RingSheetRow row;
   final bool unreachable;
+  final bool busy;
   final VoidCallback onPressed;
 
   @override
@@ -163,7 +188,7 @@ class _RingRow extends ConsumerWidget {
             ),
       trailing: TextButton(
         key: Key('ring-action-${row.userId.value}'),
-        onPressed: row.enabled ? onPressed : null,
+        onPressed: busy || !row.enabled ? null : onPressed,
         child: Text(row.action == RingRowAction.cancel ? 'Cancel' : 'Ring'),
       ),
     );

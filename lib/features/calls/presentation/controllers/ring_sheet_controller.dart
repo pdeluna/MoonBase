@@ -27,6 +27,7 @@ class RingSheetState {
     this.members = const AsyncValue<List<BaseMember>>.loading(),
     this.rings = const AsyncValue<List<MemberRing>>.loading(),
     this.unreachable = const <UserId>{},
+    this.busy = false,
     this.failure,
   });
 
@@ -39,7 +40,11 @@ class RingSheetState {
   /// People whose last `ringing` result named zero devices.
   final Set<UserId> unreachable;
 
+  /// True while a ring or cancel request is in flight.
+  final bool busy;
+
   /// Sheet-level failure. A swallowed [NotARingTargetFailure] is never stored.
+  /// Cleared when the next action starts, and five seconds after it is set.
   final Failure? failure;
 
   RingSheetState copyWith({
@@ -47,6 +52,7 @@ class RingSheetState {
     AsyncValue<List<BaseMember>>? members,
     AsyncValue<List<MemberRing>>? rings,
     Set<UserId>? unreachable,
+    bool? busy,
     Object? failure = _unchanged,
   }) {
     return RingSheetState(
@@ -54,6 +60,7 @@ class RingSheetState {
       members: members ?? this.members,
       rings: rings ?? this.rings,
       unreachable: unreachable ?? this.unreachable,
+      busy: busy ?? this.busy,
       failure:
           identical(failure, _unchanged) ? this.failure : failure as Failure?,
     );
@@ -68,7 +75,9 @@ class RingSheetState {
 ///
 /// [NotARingTargetFailure] is ignored: that person joined before the request
 /// landed, and the participant list drops their row. Any other failure is
-/// kept for the sheet, including [RingAllCooldownFailure].
+/// kept for the sheet, including [RingAllCooldownFailure]. The next action
+/// clears it, and it clears itself five seconds after it was set.
+/// [RingSheetState.busy] is true while a request is in flight.
 class RingSheetController extends StateNotifier<RingSheetState> {
   RingSheetController({
     required RingScope scope,
@@ -100,11 +109,13 @@ class RingSheetController extends StateNotifier<RingSheetState> {
 
   StreamSubscription<List<MemberRing>>? _ringsSub;
   Timer? _expiry;
+  Timer? _failureClear;
   var _busy = false;
 
   @override
   void dispose() {
     _expiry?.cancel();
+    _failureClear?.cancel();
     _ringsSub?.cancel();
     super.dispose();
   }
@@ -191,19 +202,35 @@ class RingSheetController extends StateNotifier<RingSheetState> {
   ) async {
     if (_busy) return;
     _busy = true;
+    _failureClear?.cancel();
+    _failureClear = null;
+    state = state.copyWith(busy: true, failure: null);
     final result = await action();
     if (!mounted) return;
     _busy = false;
     switch (result) {
       case Left(:final value):
-        if (value is NotARingTargetFailure) return;
-        state = state.copyWith(failure: value);
+        if (value is NotARingTargetFailure) {
+          state = state.copyWith(busy: false);
+          return;
+        }
+        _showFailure(value);
       case Right(:final value):
         state = state.copyWith(
+          busy: false,
           failure: null,
           unreachable: _unreachableAfter(value),
         );
     }
+  }
+
+  void _showFailure(Failure failure) {
+    _failureClear?.cancel();
+    state = state.copyWith(busy: false, failure: failure);
+    _failureClear = Timer(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      state = state.copyWith(failure: null);
+    });
   }
 
   Set<UserId> _unreachableAfter(List<RingTargetResult> results) {

@@ -60,7 +60,8 @@ class RingSheetRow {
   int get hashCode => Object.hash(userId, nickname, status, action, enabled);
 }
 
-/// Members who are not in [participantIds], sorted by nickname.
+/// Members other than [signedInUserId] who are not in [participantIds],
+/// sorted by nickname.
 ///
 /// A ring is still ringing only while `expiresAt` is strictly after [now].
 /// At that moment, or after it, `status` stays `ringing` and the row is
@@ -69,6 +70,7 @@ class RingSheetRow {
 List<RingSheetRow> ringSheetRows({
   required List<RingSheetMember> members,
   required Set<UserId> participantIds,
+  required UserId? signedInUserId,
   required List<MemberRing> rings,
   required DateTime now,
 }) {
@@ -78,6 +80,7 @@ List<RingSheetRow> ringSheetRows({
   final listed = <RingSheetMember>[];
   final seen = <UserId>{};
   for (final member in members) {
+    if (member.userId == signedInUserId) continue;
     if (participantIds.contains(member.userId)) continue;
     if (!seen.add(member.userId)) continue;
     listed.add(member);

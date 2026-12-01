@@ -48,6 +48,7 @@ import 'package:moonbase_skeleton/features/calls/data/datasources/ring_functions
 import 'package:moonbase_skeleton/features/calls/data/repositories/call_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calls/data/repositories/ring_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_sheet_providers.dart';
 
 import 'package:moonbase_skeleton/features/notifications/data/datasources/member_call_settings_firestore_data_source.dart';
@@ -63,7 +64,6 @@ import 'package:moonbase_skeleton/features/notifications/presentation/providers/
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/member_call_settings_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/unregister_current_device.dart';
 import 'package:moonbase_skeleton/ring_push.dart';
-import 'package:moonbase_skeleton/call_notification_binding.dart';
 
 import 'package:moonbase_skeleton/features/bases/data/datasources/base_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/bases/data/repositories/base_repository_impl.dart';

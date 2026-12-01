@@ -13,6 +13,7 @@ import 'package:moonbase_skeleton/features/calls/domain/repositories/ring_presen
 import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/decide_call_open.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
@@ -85,11 +86,8 @@ void _applyPendingCallOpen(Ref ref) {
 }
 
 /// Accept recorded by the ring plugin, held until sign-in and the base list settle.
-final pendingRingAcceptProvider = StateProvider<PendingRingAccept?>((ref) => null);
-
-final ringPresenterProvider = Provider<RingPresenter>((ref) {
-  throw UnimplementedError('Provide RingPresenter in main.dart');
-});
+final pendingRingAcceptProvider =
+    StateProvider<PendingRingAccept?>((ref) => null);
 
 /// Foreground rings, and Accept / missed-call launches, for the life of the app.
 final ringBindingProvider = Provider<void>((ref) {
@@ -136,7 +134,8 @@ Future<void> _deliverForegroundRing(
 Future<void> _pullRingLaunches(Ref ref) async {
   final RingPresenter presenter = ref.read(ringPresenterProvider);
   try {
-    final PendingRingAccept? accept = await presenter.readAndClearPendingAccept();
+    final PendingRingAccept? accept =
+        await presenter.readAndClearPendingAccept();
     final String? baseId = await presenter.readAndClearPendingBaseOpen();
     if (accept != null) {
       ref.read(pendingRingAcceptProvider.notifier).state = accept;

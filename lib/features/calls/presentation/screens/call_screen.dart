@@ -21,8 +21,9 @@ import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_sheet
 /// The route is pushed before the callable returns. "Connecting…" covers
 /// both [CallState.isJoining] and [CallSessionState.connecting]. The route
 /// pops when [CallState.isJoining] is false and the session is idle: a
-/// join that never started, a failed join, a leave, or a remote end. A
-/// join that does start sets [CallState.isJoining] before the push.
+/// join that never started, a failed join, a leave, or a remote end. An
+/// open ring sheet is popped with it. A join that does start sets
+/// [CallState.isJoining] before the push.
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({super.key, required this.baseId});
 
@@ -131,10 +132,15 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (state.isJoining || state.session != CallSessionState.idle) return;
     _popScheduled = true;
     // Back uses the navigator. Pop the same way, after this frame, so a
-    // failure that lands during build does not pop mid-build.
+    // failure that lands during build does not pop mid-build. Pop back to
+    // this route first so an open ring sheet goes with the call screen.
     final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (route != null) {
+        navigator.popUntil((candidate) => candidate == route);
+      }
       if (navigator.canPop()) navigator.pop();
     });
   }

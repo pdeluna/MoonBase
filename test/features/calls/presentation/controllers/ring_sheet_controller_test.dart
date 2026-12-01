@@ -75,8 +75,7 @@ void main() {
     controller.dispose();
   });
 
-  test('ring everyone on cooldown is a sheet failure until a ring succeeds',
-      () async {
+  test('a sheet failure clears when the next action starts', () async {
     final repo = _Repo();
     final controller = start(repo);
     await Future<void>.delayed(Duration.zero);
@@ -86,16 +85,53 @@ void main() {
     expect(controller.state.failure, isA<RingAllCooldownFailure>());
     expect(controller.state.failure!.message, 'Wait a couple of minutes');
 
-    repo.memberResult = const Left(NotARingTargetFailure());
-    await controller.ringMember(cara);
-    expect(controller.state.failure, isA<RingAllCooldownFailure>());
-
-    repo.memberResult = const Right([
-      RingTargetResult(userId: cara, outcome: RingOutcome.ringing, devices: 1),
-    ]);
-    await controller.ringMember(cara);
+    final gate = Completer<Either<Failure, List<RingTargetResult>>>();
+    repo.memberResult = gate.future;
+    final pending = controller.ringMember(cara);
     expect(controller.state.failure, isNull);
+    expect(controller.state.busy, isTrue);
+
+    gate.complete(const Left(NotARingTargetFailure()));
+    await pending;
+    expect(controller.state.failure, isNull);
+    expect(controller.state.busy, isFalse);
     controller.dispose();
+  });
+
+  test('a sheet failure clears 5 seconds after it is set', () {
+    fakeAsync((async) {
+      final repo = _Repo();
+      final controller = start(repo);
+      async.flushMicrotasks();
+
+      repo.everyoneResult = const Left(RingAllCooldownFailure());
+      controller.ringEveryone();
+      async.flushMicrotasks();
+      expect(controller.state.failure, isA<RingAllCooldownFailure>());
+      expect(controller.state.busy, isFalse);
+
+      async.elapse(const Duration(seconds: 5));
+      expect(controller.state.failure, isNull);
+
+      repo.everyoneResult = const Left(RingAllCooldownFailure());
+      controller.ringEveryone();
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 4));
+      expect(controller.state.failure, isA<RingAllCooldownFailure>());
+
+      repo.memberResult = const Left(CallConnectFailure());
+      controller.ringMember(cara);
+      async.flushMicrotasks();
+      expect(controller.state.failure, isA<CallConnectFailure>());
+
+      async.elapse(const Duration(seconds: 4));
+      expect(controller.state.failure, isA<CallConnectFailure>());
+      async.elapse(const Duration(seconds: 1));
+      expect(controller.state.failure, isNull);
+
+      controller.dispose();
+      async.elapse(const Duration(seconds: 10));
+    });
   });
 
   test('a second tap while one request is running does not send', () async {
@@ -106,11 +142,13 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     final first = controller.ringMember(cara);
+    expect(controller.state.busy, isTrue);
     final second = controller.ringMember(cara);
     gate.complete(const Right(<RingTargetResult>[]));
     await Future.wait([first, second]);
 
     expect(repo.memberCalls, 1);
+    expect(controller.state.busy, isFalse);
     controller.dispose();
   });
 
@@ -140,6 +178,7 @@ void main() {
             RingSheetMember(userId: UserId('grace'), nickname: 'Grace'),
           ],
           participantIds: const {},
+          signedInUserId: null,
           rings: [later],
           now: controller.state.now,
         ).single.status,
@@ -155,6 +194,7 @@ void main() {
           RingSheetMember(userId: UserId('grace'), nickname: 'Grace'),
         ],
         participantIds: const {},
+        signedInUserId: null,
         rings: [soon, later],
         now: controller.state.now,
       );
