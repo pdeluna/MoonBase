@@ -164,12 +164,13 @@ describe("ringCall", () => {
     expect((await db.doc(ringPath(BOB)).get()).exists).toBe(false);
   });
 
-  test("a non-member is refused", async () => {
+  test("a non-member is refused before LiveKit is asked", async () => {
     await seedBase([ALICE, BOB]);
     const roomName = await seedCall();
+    const rooms = roomsWith(roomName, [CARA]);
     const error = await catchError(() =>
       ringCall(deps({
-        rooms: roomsWith(roomName, [CARA]),
+        rooms,
         sender: new FakeSender(),
         uid: CARA,
         input: ringInput({ kind: "member", uid: BOB }),
@@ -177,6 +178,7 @@ describe("ringCall", () => {
     );
 
     expect(error.code).toBe("permission-denied");
+    expect(rooms.participantChecks).toEqual([]);
     expect((await db.doc(ringPath(BOB)).get()).exists).toBe(false);
   });
 

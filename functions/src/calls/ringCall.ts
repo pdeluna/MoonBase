@@ -5,6 +5,7 @@ import {
   type Firestore,
 } from "firebase-admin/firestore";
 import { logger } from "firebase-functions/logger";
+import { isSegment } from "./ids";
 import { CallError } from "./joinCall";
 import type { RoomGateway } from "./roomGateway";
 import { sendToDevices, type DeviceSender } from "../notifications/sendToDevices";
@@ -117,6 +118,14 @@ export async function ringCall(deps: RingCallDeps): Promise<RingCallResult> {
     deps.db.doc(`bases/${parsed.baseId}`).get(),
     callRef.get(),
   ]);
+  const base: BaseView = {
+    memberUids: baseSnap.get("memberUids"),
+    name: baseSnap.get("name"),
+  };
+  const members = base.memberUids;
+  if (!Array.isArray(members) || !members.includes(callerUid)) {
+    throw new CallError("permission-denied", "permission-denied");
+  }
   if (!callSnap.exists || callSnap.get("status") !== "live") {
     throw new CallError("failed-precondition", "call-ended");
   }
@@ -125,10 +134,6 @@ export async function ringCall(deps: RingCallDeps): Promise<RingCallResult> {
     throw new CallError("internal", "live-call-missing-room");
   }
   const participants = await deps.rooms.listParticipantIdentities(roomName);
-  const base: BaseView = {
-    memberUids: baseSnap.get("memberUids"),
-    name: baseSnap.get("name"),
-  };
   if (!canRing(base, callerUid, participants)) {
     throw new CallError("permission-denied", "permission-denied");
   }
@@ -365,6 +370,3 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isSegment(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && !value.includes(":");
-}

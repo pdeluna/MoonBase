@@ -68,6 +68,13 @@ describe("parseJoinCallInput", () => {
       parseJoinCallInput({ scope: { type: "base", id: "base1" }, callId: 1 }),
     ).toBeNull();
   });
+
+  test("rejects a slash in a base id or call id", () => {
+    expect(parseJoinCallInput({ scope: { type: "base", id: "a/b" } })).toBeNull();
+    expect(
+      parseJoinCallInput({ scope: { type: "base", id: "base1" }, callId: "a/b" }),
+    ).toBeNull();
+  });
 });
 
 describe("joinCall input errors", () => {

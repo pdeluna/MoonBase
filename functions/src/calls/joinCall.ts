@@ -6,6 +6,7 @@ import {
   type QueryDocumentSnapshot,
 } from "firebase-admin/firestore";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
+import { isSegment } from "./ids";
 import type { RoomGateway } from "./roomGateway";
 import { buildRoomName } from "./roomName";
 
@@ -230,8 +231,4 @@ async function mintToken(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isSegment(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && !value.includes(":");
 }
