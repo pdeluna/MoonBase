@@ -124,7 +124,6 @@ Future<void> _deliverForegroundRing(
     await deliverRingPush(
       data: ringPushData(message.data),
       presenter: presenter,
-      now: DateTime.now(),
     );
   } catch (error, stackTrace) {
     debugPrint('ring push failed: $error\n$stackTrace');

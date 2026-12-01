@@ -14,6 +14,7 @@ internal data class RingRecord(
     val baseId: String,
     val callId: String,
     val expiresAtMs: Long,
+    val deadlineMs: Long,
     val callerName: String,
     val title: String,
     val body: String,
@@ -24,6 +25,7 @@ internal data class PendingAccept(
     val baseId: String,
     val callId: String,
     val expiresAtMs: Long,
+    val acceptedAtMs: Long,
 )
 
 /**
@@ -39,6 +41,7 @@ internal object RingRecords {
     private const val PENDING_ACCEPT_BASE = "pending_accept_base"
     private const val PENDING_ACCEPT_CALL = "pending_accept_call"
     private const val PENDING_ACCEPT_EXPIRES = "pending_accept_expires"
+    private const val PENDING_ACCEPT_AT = "pending_accept_at"
     private const val PENDING_BASE_OPEN = "pending_base_open"
     private const val APPEARANCE_STORED = "appearance_stored"
     private const val APPEARANCE_MODE = "appearance_mode"
@@ -80,14 +83,14 @@ internal object RingRecords {
         dispatch(baseId, callId)
     }
 
-    /** Drops ring records whose expiry is more than 10 minutes ago. */
+    /** Drops ring records whose deadline is more than 10 minutes ago. */
     fun pruneExpired(context: Context, nowMs: Long) {
         val cutoff = nowMs - PRUNE_AFTER_MS
         val stale = mutableListOf<RingRecord>()
         for ((key, value) in prefs(context).all) {
             if (!key.startsWith("ring/")) continue
             val record = (value as? String)?.let { decode(it) } ?: continue
-            if (record.expiresAtMs < cutoff) stale.add(record)
+            if (record.deadlineMs < cutoff) stale.add(record)
         }
         for (record in stale) {
             remove(context, record.baseId, record.callId)
@@ -99,6 +102,7 @@ internal object RingRecords {
             .putString(PENDING_ACCEPT_BASE, accept.baseId)
             .putString(PENDING_ACCEPT_CALL, accept.callId)
             .putLong(PENDING_ACCEPT_EXPIRES, accept.expiresAtMs)
+            .putLong(PENDING_ACCEPT_AT, accept.acceptedAtMs)
             .commit()
     }
 
@@ -110,12 +114,14 @@ internal object RingRecords {
             return null
         }
         val expiresAtMs = store.getLong(PENDING_ACCEPT_EXPIRES, 0L)
+        val acceptedAtMs = store.getLong(PENDING_ACCEPT_AT, 0L)
         store.edit()
             .remove(PENDING_ACCEPT_BASE)
             .remove(PENDING_ACCEPT_CALL)
             .remove(PENDING_ACCEPT_EXPIRES)
+            .remove(PENDING_ACCEPT_AT)
             .commit()
-        return PendingAccept(baseId, callId, expiresAtMs)
+        return PendingAccept(baseId, callId, expiresAtMs, acceptedAtMs)
     }
 
     fun setPendingBaseOpen(context: Context, baseId: String) {
@@ -179,6 +185,7 @@ internal object RingRecords {
             .put("baseId", record.baseId)
             .put("callId", record.callId)
             .put("expiresAtMs", record.expiresAtMs)
+            .put("deadlineMs", record.deadlineMs)
             .put("callerName", record.callerName)
             .put("title", record.title)
             .put("body", record.body)
@@ -192,10 +199,12 @@ internal object RingRecords {
             val baseId = json.getString("baseId")
             val callId = json.getString("callId")
             if (baseId.isEmpty() || callId.isEmpty()) return null
+            val expiresAtMs = json.getLong("expiresAtMs")
             RingRecord(
                 baseId = baseId,
                 callId = callId,
-                expiresAtMs = json.getLong("expiresAtMs"),
+                expiresAtMs = expiresAtMs,
+                deadlineMs = if (json.has("deadlineMs")) json.getLong("deadlineMs") else expiresAtMs,
                 callerName = json.optString("callerName"),
                 title = json.optString("title"),
                 body = json.optString("body"),

@@ -2,23 +2,41 @@ package com.deluna.moonbase.ring
 
 import android.content.Context
 
+internal const val RING_WINDOW_MIN_MS = 10_000L
+internal const val RING_WINDOW_MAX_MS = 30_000L
+
+/**
+ * Device-clock deadline for one ring. [expiresAtMs] is server time and only
+ * identifies the ring. Same clamp as `ringDeadlineMs` in ring_message.dart.
+ */
+internal fun ringDeadlineMs(nowMs: Long, expiresAtMs: Long): Long {
+    val remaining = (expiresAtMs - nowMs).coerceIn(RING_WINDOW_MIN_MS, RING_WINDOW_MAX_MS)
+    return nowMs + remaining
+}
+
 internal object RingActions {
     fun show(context: Context, record: RingRecord) {
-        RingRecords.pruneExpired(context, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        RingRecords.pruneExpired(context, now)
         val stored = RingRecords.get(context, record.baseId, record.callId)
         if (stored != null && stored.expiresAtMs >= record.expiresAtMs) return
-        val ringing = record.copy(phase = PHASE_RINGING)
+        // A duplicate returned above, so this deadline is written once.
+        val ringing = record.copy(
+            phase = PHASE_RINGING,
+            deadlineMs = ringDeadlineMs(now, record.expiresAtMs),
+        )
         RingRecords.put(context, ringing)
         RingNotifier.show(context, ringing)
     }
 
     fun cancel(context: Context, fields: RingFields, reason: String? = null) {
+        val now = System.currentTimeMillis()
         val record = RingRecords.get(context, fields.baseId, fields.callId)
         if (record != null && record.expiresAtMs > fields.expiresAtMs) return
         if (record != null && record.expiresAtMs == fields.expiresAtMs) {
             if (!matchesRinging(record, fields)) return
             RingRecords.put(context, record.copy(phase = PHASE_CANCELLED))
-            RingNotifier.cancelTimeout(context, fields)
+            RingNotifier.cancelTimeout(context, storedFields(record))
             RingNotifier.cancelNotification(context, fields.baseId, fields.callId)
             if (postsMissed(reason)) {
                 RingNotifier.showMissed(
@@ -32,18 +50,13 @@ internal object RingActions {
         }
         // No record, or an older one. The tombstone makes a late ring a no-op.
         if (record != null && record.phase == PHASE_RINGING) {
-            val previous = RingFields(
-                record.baseId,
-                record.callId,
-                record.expiresAtMs,
-                record.callerName,
-            )
-            RingRecords.put(context, cancelledRecord(fields))
+            val previous = storedFields(record)
+            RingRecords.put(context, cancelledRecord(fields, now))
             RingNotifier.cancelTimeout(context, previous)
             RingNotifier.cancelNotification(context, record.baseId, record.callId)
             return
         }
-        RingRecords.put(context, cancelledRecord(fields))
+        RingRecords.put(context, cancelledRecord(fields, now))
     }
 
     fun decline(context: Context, fields: RingFields) {
@@ -60,7 +73,7 @@ internal object RingActions {
 
     fun delete(context: Context, fields: RingFields) {
         // setTimeoutAfter clears the notification and delivers this delete intent.
-        if (System.currentTimeMillis() >= fields.expiresAtMs - 2_000L) {
+        if (System.currentTimeMillis() >= fields.deadlineMs - 2_000L) {
             timeout(context, fields)
             return
         }
@@ -99,7 +112,12 @@ internal object RingActions {
         }
         RingRecords.setPendingAccept(
             context,
-            PendingAccept(fields.baseId, fields.callId, fields.expiresAtMs),
+            PendingAccept(
+                fields.baseId,
+                fields.callId,
+                fields.expiresAtMs,
+                System.currentTimeMillis(),
+            ),
         )
     }
 
@@ -107,11 +125,22 @@ internal object RingActions {
         return reason == "cancelled" || reason == "call_ended"
     }
 
-    private fun cancelledRecord(fields: RingFields): RingRecord {
+    private fun storedFields(record: RingRecord): RingFields {
+        return RingFields(
+            record.baseId,
+            record.callId,
+            record.expiresAtMs,
+            record.callerName,
+            record.deadlineMs,
+        )
+    }
+
+    private fun cancelledRecord(fields: RingFields, nowMs: Long): RingRecord {
         return RingRecord(
             baseId = fields.baseId,
             callId = fields.callId,
             expiresAtMs = fields.expiresAtMs,
+            deadlineMs = nowMs + RING_WINDOW_MAX_MS,
             callerName = "",
             title = "",
             body = "",

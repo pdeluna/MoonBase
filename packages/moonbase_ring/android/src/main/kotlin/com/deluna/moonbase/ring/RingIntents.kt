@@ -9,6 +9,7 @@ internal const val EXTRA_KIND = "moonbase_ring_kind"
 internal const val EXTRA_BASE_ID = "moonbase_ring_base_id"
 internal const val EXTRA_CALL_ID = "moonbase_ring_call_id"
 internal const val EXTRA_EXPIRES_AT = "moonbase_ring_expires_at"
+internal const val EXTRA_DEADLINE = "moonbase_ring_deadline"
 internal const val EXTRA_CALLER_NAME = "moonbase_ring_caller_name"
 internal const val EXTRA_TITLE = "moonbase_ring_title"
 internal const val EXTRA_BODY = "moonbase_ring_body"
@@ -33,6 +34,7 @@ internal data class RingFields(
     val callId: String,
     val expiresAtMs: Long,
     val callerName: String,
+    val deadlineMs: Long,
 )
 
 internal fun Intent.putRingFields(fields: RingFields): Intent {
@@ -40,6 +42,7 @@ internal fun Intent.putRingFields(fields: RingFields): Intent {
     putExtra(EXTRA_CALL_ID, fields.callId)
     putExtra(EXTRA_EXPIRES_AT, fields.expiresAtMs)
     putExtra(EXTRA_CALLER_NAME, fields.callerName)
+    putExtra(EXTRA_DEADLINE, fields.deadlineMs)
     return this
 }
 
@@ -47,11 +50,18 @@ internal fun Intent.ringFields(): RingFields? {
     val baseId = getStringExtra(EXTRA_BASE_ID)?.takeIf { it.isNotEmpty() } ?: return null
     val callId = getStringExtra(EXTRA_CALL_ID)?.takeIf { it.isNotEmpty() } ?: return null
     if (!hasExtra(EXTRA_EXPIRES_AT)) return null
+    val expiresAtMs = getLongExtra(EXTRA_EXPIRES_AT, 0L)
+    val deadlineMs = if (hasExtra(EXTRA_DEADLINE)) {
+        getLongExtra(EXTRA_DEADLINE, expiresAtMs)
+    } else {
+        expiresAtMs
+    }
     return RingFields(
         baseId = baseId,
         callId = callId,
-        expiresAtMs = getLongExtra(EXTRA_EXPIRES_AT, 0L),
+        expiresAtMs = expiresAtMs,
         callerName = getStringExtra(EXTRA_CALLER_NAME) ?: "",
+        deadlineMs = deadlineMs,
     )
 }
 
@@ -94,7 +104,13 @@ internal fun fullScreenIntent(context: Context, record: RingRecord): Intent {
     return Intent(context, RingFullScreenActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         putRingFields(
-            RingFields(record.baseId, record.callId, record.expiresAtMs, record.callerName),
+            RingFields(
+                record.baseId,
+                record.callId,
+                record.expiresAtMs,
+                record.callerName,
+                record.deadlineMs,
+            ),
         )
         putExtra(EXTRA_TITLE, record.title)
         putExtra(EXTRA_BODY, record.body)

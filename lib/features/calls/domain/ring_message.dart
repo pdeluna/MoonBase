@@ -3,8 +3,22 @@ import 'package:flutter/foundation.dart';
 /// Shown when a ring name arrives blank.
 const String ringFallbackName = 'MoonBase';
 
-/// An accept this long after expiry is a replay of an old launch intent.
+/// An accept recorded more than this long ago is a replay of an old launch.
 const int pendingAcceptReplayGraceMs = 120000;
+
+const int ringWindowMinMs = 10000;
+const int ringWindowMaxMs = 30000;
+
+/// Device-clock deadline for one ring, epoch ms.
+///
+/// [expiresAtMs] is server time and only identifies the ring. A fast clock
+/// gets [ringWindowMinMs], a slow clock [ringWindowMaxMs], and an accurate
+/// clock the time left. `ringDeadlineMs` in RingActions.kt is this same clamp.
+int ringDeadlineMs(int nowMs, int expiresAtMs) {
+  final int remaining =
+      (expiresAtMs - nowMs).clamp(ringWindowMinMs, ringWindowMaxMs).toInt();
+  return nowMs + remaining;
+}
 
 /// A blank or missing name is [ringFallbackName].
 String ringDisplayName(String raw) {
@@ -118,11 +132,15 @@ class PendingRingAccept {
     required this.baseId,
     required this.callId,
     required this.expiresAtMs,
+    required this.acceptedAtMs,
   });
 
   final String baseId;
   final String callId;
   final int expiresAtMs;
+
+  /// Device time when the phone recorded the accept.
+  final int acceptedAtMs;
 }
 
 sealed class ParsedRingPush {
@@ -172,15 +190,16 @@ ParsedRingPush? parseRingPush(Map<String, String> data) {
   );
 }
 
-/// A ring still ahead of [now], and strictly newer than [shown] when one is stored.
-bool shouldShowRing(RingPayload ring, DateTime now, ShownRing? shown) {
-  if (ring.expiresAtMs <= now.millisecondsSinceEpoch) return false;
+/// Nothing stored, or [ring] strictly newer than [shown].
+/// [RingPayload.expiresAtMs] identifies the ring and is not read as a clock.
+bool shouldShowRing(RingPayload ring, ShownRing? shown) {
   if (shown == null) return true;
   return ring.expiresAtMs > shown.expiresAtMs;
 }
 
 bool isPendingAcceptReplay(PendingRingAccept accept, DateTime now) {
-  return now.millisecondsSinceEpoch > accept.expiresAtMs + pendingAcceptReplayGraceMs;
+  return now.millisecondsSinceEpoch - accept.acceptedAtMs >
+      pendingAcceptReplayGraceMs;
 }
 
 /// True only while the shown ring is still ringing and all three fields match.

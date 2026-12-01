@@ -29,8 +29,14 @@ internal object RingNotifier {
         val app = context.applicationContext
         ensureRingChannel(app)
         val manager = manager(app) ?: return
-        val remaining = record.expiresAtMs - System.currentTimeMillis()
-        val fields = RingFields(record.baseId, record.callId, record.expiresAtMs, record.callerName)
+        val now = System.currentTimeMillis()
+        val fields = RingFields(
+            record.baseId,
+            record.callId,
+            record.expiresAtMs,
+            record.callerName,
+            record.deadlineMs,
+        )
         val notification = NotificationCompat.Builder(app, RING_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_ring_notification)
             .setContentTitle(record.title)
@@ -40,7 +46,7 @@ internal object RingNotifier {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setTimeoutAfter(remaining.coerceAtLeast(0L))
+            .setTimeoutAfter(record.deadlineMs - now)
             .setContentIntent(contentIntent(app, record))
             .setDeleteIntent(deleteIntent(app, fields))
             .addAction(declineAction(app, fields))
@@ -95,7 +101,8 @@ internal object RingNotifier {
             RingActions.timeout(context, fields)
         }
         timeoutRunnables[key] = runnable
-        val delay = fields.expiresAtMs - System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        val delay = fields.deadlineMs - now
         if (delay <= 0L) {
             handler.post(runnable)
         } else {
@@ -104,7 +111,7 @@ internal object RingNotifier {
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
         alarm.setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
-            fields.expiresAtMs,
+            fields.deadlineMs,
             timeoutPendingIntent(context, fields),
         )
     }

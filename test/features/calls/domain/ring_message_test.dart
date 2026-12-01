@@ -34,7 +34,8 @@ void main() {
         'callId': 'call1',
         'expiresAt': '1700000030000',
       };
-      expect(parseRingPush(<String, String>{...cancel}..remove('baseId')), isNull);
+      expect(
+          parseRingPush(<String, String>{...cancel}..remove('baseId')), isNull);
       expect(parseRingPush(cancel), isA<ParsedRingCancel>());
       expect(parseRingPush(<String, String>{'type': 'call_started'}), isNull);
     });
@@ -54,39 +55,17 @@ void main() {
   });
 
   group('shouldShowRing', () {
-    test('an expiresAt that is now or earlier is not shown', () {
+    test('a ring whose expiresAt is already in the past is still shown', () {
       final RingPayload payload = (parseRingPush(ring)! as ParsedRing).ring;
       expect(
-        shouldShowRing(
-          payload,
-          DateTime.fromMillisecondsSinceEpoch(payload.expiresAtMs),
-          null,
-        ),
-        isFalse,
+        payload.expiresAtMs,
+        lessThan(DateTime.now().millisecondsSinceEpoch),
       );
-      expect(
-        shouldShowRing(
-          payload,
-          DateTime.fromMillisecondsSinceEpoch(payload.expiresAtMs + 1),
-          null,
-        ),
-        isFalse,
-      );
-      expect(
-        shouldShowRing(
-          payload,
-          DateTime.fromMillisecondsSinceEpoch(payload.expiresAtMs - 1),
-          null,
-        ),
-        isTrue,
-      );
+      expect(shouldShowRing(payload, null), isTrue);
     });
 
     test('a stored ring at the same expiresAt is not shown again', () {
       final RingPayload payload = (parseRingPush(ring)! as ParsedRing).ring;
-      final DateTime now = DateTime.fromMillisecondsSinceEpoch(
-        payload.expiresAtMs - 1,
-      );
       for (final ShownRingPhase phase in <ShownRingPhase>[
         ShownRingPhase.accepted,
         ShownRingPhase.declined,
@@ -95,7 +74,6 @@ void main() {
         expect(
           shouldShowRing(
             payload,
-            now,
             ShownRing(
               baseId: payload.baseId,
               callId: payload.callId,
@@ -110,13 +88,9 @@ void main() {
 
     test('an older expiresAt is not shown and a newer one is', () {
       final RingPayload payload = (parseRingPush(ring)! as ParsedRing).ring;
-      final DateTime now = DateTime.fromMillisecondsSinceEpoch(
-        payload.expiresAtMs - 1,
-      );
       expect(
         shouldShowRing(
           payload,
-          now,
           ShownRing(
             baseId: payload.baseId,
             callId: payload.callId,
@@ -129,7 +103,6 @@ void main() {
       expect(
         shouldShowRing(
           payload,
-          now,
           ShownRing(
             baseId: payload.baseId,
             callId: payload.callId,
@@ -142,32 +115,46 @@ void main() {
     });
   });
 
-  group('isPendingAcceptReplay', () {
-    const PendingRingAccept accept = PendingRingAccept(
-      baseId: 'base1',
-      callId: 'call1',
-      expiresAtMs: 1700000030000,
-    );
+  group('ringDeadlineMs', () {
+    const int now = 1700000000000;
 
-    test('drops once now is past expiry plus two minutes', () {
-      expect(
-        isPendingAcceptReplay(
-          accept,
-          DateTime.fromMillisecondsSinceEpoch(
-            accept.expiresAtMs + pendingAcceptReplayGraceMs,
-          ),
-        ),
-        isFalse,
+    test(
+        'a fast clock gets 10 seconds, a slow clock 30, an accurate clock the time left',
+        () {
+      expect(ringDeadlineMs(now, now - 60000) - now, 10000);
+      expect(ringDeadlineMs(now, now + 60000) - now, 30000);
+      expect(ringDeadlineMs(now, now + 17000) - now, 17000);
+    });
+  });
+
+  group('isPendingAcceptReplay', () {
+    const int acceptedAtMs = 1700000000000;
+
+    test(
+        'keeps an accept for 119 seconds and drops it after 121, whatever expiresAtMs is',
+        () {
+      const PendingRingAccept pastExpiry = PendingRingAccept(
+        baseId: 'base1',
+        callId: 'call1',
+        expiresAtMs: 1,
+        acceptedAtMs: acceptedAtMs,
       );
-      expect(
-        isPendingAcceptReplay(
-          accept,
-          DateTime.fromMillisecondsSinceEpoch(
-            accept.expiresAtMs + pendingAcceptReplayGraceMs + 1,
-          ),
-        ),
-        isTrue,
+      const PendingRingAccept futureExpiry = PendingRingAccept(
+        baseId: 'base1',
+        callId: 'call1',
+        expiresAtMs: acceptedAtMs + 86400000,
+        acceptedAtMs: acceptedAtMs,
       );
+      final DateTime kept = DateTime.fromMillisecondsSinceEpoch(
+        acceptedAtMs + 119000,
+      );
+      final DateTime dropped = DateTime.fromMillisecondsSinceEpoch(
+        acceptedAtMs + 121000,
+      );
+      expect(isPendingAcceptReplay(pastExpiry, kept), isFalse);
+      expect(isPendingAcceptReplay(futureExpiry, kept), isFalse);
+      expect(isPendingAcceptReplay(pastExpiry, dropped), isTrue);
+      expect(isPendingAcceptReplay(futureExpiry, dropped), isTrue);
     });
   });
 
@@ -187,27 +174,33 @@ void main() {
     test('matches only when base, call, and expiresAt all match', () {
       expect(shouldCancelRing(ringing, cancel), isTrue);
       expect(
-        shouldCancelRing(ringing, const RingCancelPayload(
-          baseId: 'other',
-          callId: 'call1',
-          expiresAtMs: 1700000030000,
-        )),
+        shouldCancelRing(
+            ringing,
+            const RingCancelPayload(
+              baseId: 'other',
+              callId: 'call1',
+              expiresAtMs: 1700000030000,
+            )),
         isFalse,
       );
       expect(
-        shouldCancelRing(ringing, const RingCancelPayload(
-          baseId: 'base1',
-          callId: 'other',
-          expiresAtMs: 1700000030000,
-        )),
+        shouldCancelRing(
+            ringing,
+            const RingCancelPayload(
+              baseId: 'base1',
+              callId: 'other',
+              expiresAtMs: 1700000030000,
+            )),
         isFalse,
       );
       expect(
-        shouldCancelRing(ringing, const RingCancelPayload(
-          baseId: 'base1',
-          callId: 'call1',
-          expiresAtMs: 1700000030001,
-        )),
+        shouldCancelRing(
+            ringing,
+            const RingCancelPayload(
+              baseId: 'base1',
+              callId: 'call1',
+              expiresAtMs: 1700000030001,
+            )),
         isFalse,
       );
     });

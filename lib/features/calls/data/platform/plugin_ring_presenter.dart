@@ -88,22 +88,30 @@ class PluginRingPresenter implements RingPresenter {
     final String? baseId = raw['baseId'] as String?;
     final String? callId = raw['callId'] as String?;
     final Object? expires = raw['expiresAtMs'];
+    final Object? accepted = raw['acceptedAtMs'];
     final int? expiresAtMs = expires is int
         ? expires
         : expires is num
             ? expires.toInt()
             : null;
+    final int? acceptedAtMs = accepted is int
+        ? accepted
+        : accepted is num
+            ? accepted.toInt()
+            : null;
     if (baseId == null ||
         baseId.isEmpty ||
         callId == null ||
         callId.isEmpty ||
-        expiresAtMs == null) {
+        expiresAtMs == null ||
+        acceptedAtMs == null) {
       return null;
     }
     return PendingRingAccept(
       baseId: baseId,
       callId: callId,
       expiresAtMs: expiresAtMs,
+      acceptedAtMs: acceptedAtMs,
     );
   }
 

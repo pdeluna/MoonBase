@@ -25,6 +25,7 @@ class RingFullScreenActivity : Activity() {
     private var baseId: String = ""
     private var callId: String = ""
     private var expiresAtMs: Long = 0L
+    private var deadlineMs: Long = 0L
     private var callerName: String = ""
     private var listening = false
     private var dismissingKeyguard = false
@@ -136,7 +137,7 @@ class RingFullScreenActivity : Activity() {
     }
 
     private fun fields(): RingFields {
-        return RingFields(baseId, callId, expiresAtMs, callerName)
+        return RingFields(baseId, callId, expiresAtMs, callerName, deadlineMs)
     }
 
     private fun readIntent(intent: android.content.Intent?): Boolean {
@@ -144,6 +145,7 @@ class RingFullScreenActivity : Activity() {
         baseId = fields.baseId
         callId = fields.callId
         expiresAtMs = fields.expiresAtMs
+        deadlineMs = fields.deadlineMs
         callerName = fields.callerName
         return true
     }

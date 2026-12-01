@@ -60,7 +60,7 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
         when (intent.getStringExtra(EXTRA_ACTION)) {
             ACTION_ACCEPT -> {
                 val fields = intent.ringFields() ?: return
-                if (System.currentTimeMillis() > fields.expiresAtMs + ACCEPT_REPLAY_GRACE_MS) return
+                if (System.currentTimeMillis() > fields.deadlineMs + ACCEPT_REPLAY_GRACE_MS) return
                 intent.removeExtra(EXTRA_ACTION)
                 RingActions.accept(activity, fields)
                 nudge()
@@ -125,6 +125,7 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
                                 "baseId" to it.baseId,
                                 "callId" to it.callId,
                                 "expiresAtMs" to it.expiresAtMs,
+                                "acceptedAtMs" to it.acceptedAtMs,
                             )
                         },
                     )
@@ -156,6 +157,7 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
             baseId = fields.baseId,
             callId = fields.callId,
             expiresAtMs = fields.expiresAtMs,
+            deadlineMs = fields.deadlineMs,
             callerName = call.argument<String>("callerName") ?: "",
             title = title,
             body = body,
@@ -174,6 +176,7 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
             callId = callId,
             expiresAtMs = expiresAtMs,
             callerName = args["callerName"] as? String ?: "",
+            deadlineMs = expiresAtMs,
         )
     }
 

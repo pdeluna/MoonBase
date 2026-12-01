@@ -8,25 +8,26 @@ import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
 
 /// Foreground and background messages share this path.
 ///
-/// Anything other than `ring` or `ring_cancel` is ignored. An expired ring,
-/// or one that is not newer than the stored record, is not shown. A cancel
-/// is sent on only when it matches the ringing record. The missed notice
-/// is posted from that claim, and only for `cancelled` or `call_ended`.
+/// Anything other than `ring` or `ring_cancel` is ignored. A duplicate or
+/// older ring is not shown. A cancel is sent on only when it matches the
+/// ringing record. The missed notice is posted from that claim, and only
+/// for `cancelled` or `call_ended`.
 Future<void> deliverRingPush({
   required Map<String, String> data,
   required RingPresenter presenter,
-  required DateTime now,
 }) async {
   final ParsedRingPush? parsed = parseRingPush(data);
   switch (parsed) {
     case null:
       return;
     case ParsedRing(:final ring):
-      final ShownRing? shown = await presenter.current(ring.baseId, ring.callId);
-      if (!shouldShowRing(ring, now, shown)) return;
+      final ShownRing? shown =
+          await presenter.current(ring.baseId, ring.callId);
+      if (!shouldShowRing(ring, shown)) return;
       await presenter.show(ring);
     case ParsedRingCancel(:final cancel):
-      final ShownRing? shown = await presenter.current(cancel.baseId, cancel.callId);
+      final ShownRing? shown =
+          await presenter.current(cancel.baseId, cancel.callId);
       if (!shouldCancelRing(shown, cancel)) return;
       await presenter.cancel(cancel);
   }
@@ -57,7 +58,6 @@ Future<void> firebaseRingBackgroundHandler(RemoteMessage message) async {
     await deliverRingPush(
       data: ringPushData(message.data),
       presenter: ringPresenterForPlatform(),
-      now: DateTime.now(),
     );
   } catch (error, stackTrace) {
     debugPrint('ring push failed: $error\n$stackTrace');
