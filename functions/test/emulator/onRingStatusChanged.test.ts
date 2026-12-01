@@ -38,11 +38,20 @@ async function seedDevice(deviceId: string, token: string, platform = "android")
   });
 }
 
-function cancelMessage(token: string, deviceId: string): RingCancelMessage {
+function stillRinging(): Timestamp {
+  return Timestamp.fromMillis(Date.now() + 30_000);
+}
+
+function cancelMessage(token: string, deviceId: string, expiresAtMs: number): RingCancelMessage {
   return {
     token,
     devicePath: devicePath(deviceId),
-    data: { type: "ring_cancel", baseId: BASE, callId: CALL },
+    data: {
+      type: "ring_cancel",
+      baseId: BASE,
+      callId: CALL,
+      expiresAt: String(expiresAtMs),
+    },
     android: { priority: "high", ttl: 30000 },
   };
 }
@@ -57,35 +66,69 @@ describe("onRingStatusChanged", () => {
     await seedDevice("tablet", "token-tablet");
     await seedDevice("ios", "token-ios", "ios");
     const sender = new FakeSender();
+    const expiresAt = stillRinging();
 
-    await onRingStatusChanged(db, sender, BASE, CALL, BOB, "ringing", "accepted");
+    await onRingStatusChanged(
+      db, sender, BASE, CALL, BOB, "ringing", "accepted", expiresAt,
+    );
 
     expect(sender.calls).toHaveLength(1);
     expect(sender.messages).toHaveLength(2);
     expect(sender.messages).toEqual(
       expect.arrayContaining([
-        cancelMessage("token-phone", "phone"),
-        cancelMessage("token-tablet", "tablet"),
+        cancelMessage("token-phone", "phone", expiresAt.toMillis()),
+        cancelMessage("token-tablet", "tablet", expiresAt.toMillis()),
       ]),
     );
   });
 
-  test("ringing to cancelled sends ring_cancel", async () => {
+  test("ringing to cancelled sends the before expiresAt", async () => {
+    await seedDevice("phone", "token-phone");
+    const sender = new FakeSender();
+    const expiresAt = stillRinging();
+
+    await onRingStatusChanged(
+      db, sender, BASE, CALL, BOB, "ringing", "cancelled", expiresAt,
+    );
+
+    expect(sender.messages).toEqual([
+      cancelMessage("token-phone", "phone", expiresAt.toMillis()),
+    ]);
+    expect(sender.messages[0].data.expiresAt).toBe(String(expiresAt.toMillis()));
+  });
+
+  test("changing an expired ringing doc to cancelled sends nothing", async () => {
     await seedDevice("phone", "token-phone");
     const sender = new FakeSender();
 
-    await onRingStatusChanged(db, sender, BASE, CALL, BOB, "ringing", "cancelled");
+    await onRingStatusChanged(
+      db,
+      sender,
+      BASE,
+      CALL,
+      BOB,
+      "ringing",
+      "cancelled",
+      Timestamp.fromMillis(Date.now() - 1),
+    );
 
-    expect(sender.messages).toEqual([cancelMessage("token-phone", "phone")]);
+    expect(sender.calls).toEqual([]);
   });
 
   test("other updates send nothing", async () => {
     await seedDevice("phone", "token-phone");
     const sender = new FakeSender();
+    const expiresAt = stillRinging();
 
-    await onRingStatusChanged(db, sender, BASE, CALL, BOB, "ringing", "ringing");
-    await onRingStatusChanged(db, sender, BASE, CALL, BOB, "accepted", "cancelled");
-    await onRingStatusChanged(db, sender, BASE, CALL, BOB, "cancelled", "accepted");
+    await onRingStatusChanged(
+      db, sender, BASE, CALL, BOB, "ringing", "ringing", expiresAt,
+    );
+    await onRingStatusChanged(
+      db, sender, BASE, CALL, BOB, "accepted", "cancelled", expiresAt,
+    );
+    await onRingStatusChanged(
+      db, sender, BASE, CALL, BOB, "cancelled", "accepted", expiresAt,
+    );
 
     expect(sender.calls).toEqual([]);
   });

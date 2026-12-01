@@ -1,4 +1,4 @@
-import type { Firestore } from "firebase-admin/firestore";
+import { Timestamp, type Firestore } from "firebase-admin/firestore";
 import { sendToDevices, type DeviceSender } from "../notifications/sendToDevices";
 
 export const RING_CANCEL_TTL_MS = 30_000;
@@ -11,6 +11,7 @@ export interface RingCancelMessage {
     type: "ring_cancel";
     baseId: string;
     callId: string;
+    expiresAt: string;
   };
   android: {
     priority: "high";
@@ -18,8 +19,9 @@ export interface RingCancelMessage {
   };
 }
 
-// Sends ring_cancel when a ring leaves status ringing. Any other update,
-// including ringing to ringing, sends nothing.
+// Sends ring_cancel when a ring leaves status ringing and its expiresAt is
+// still ahead of now. The payload carries that expiresAt, so a late cancel
+// names the ring it ends. A missing or already-due expiresAt sends nothing.
 export async function onRingStatusChanged(
   db: Firestore,
   sender: DeviceSender<RingCancelMessage>,
@@ -28,8 +30,11 @@ export async function onRingStatusChanged(
   targetUid: string,
   beforeStatus: unknown,
   afterStatus: unknown,
+  beforeExpiresAt: unknown,
 ): Promise<void> {
   if (beforeStatus !== "ringing" || afterStatus === "ringing") return;
+  const expiresAtMs = beforeExpiresAt instanceof Timestamp ? beforeExpiresAt.toMillis() : null;
+  if (expiresAtMs == null || expiresAtMs <= Date.now()) return;
   const devices = await db
     .collection(`users/${targetUid}/devices`)
     .where("platform", "==", "android")
@@ -41,7 +46,12 @@ export async function onRingStatusChanged(
     messages.push({
       token,
       devicePath: device.ref.path,
-      data: { type: "ring_cancel", baseId, callId },
+      data: {
+        type: "ring_cancel",
+        baseId,
+        callId,
+        expiresAt: String(expiresAtMs),
+      },
       android: { priority: "high", ttl: RING_CANCEL_TTL_MS },
     });
   }

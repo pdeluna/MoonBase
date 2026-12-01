@@ -147,6 +147,7 @@ export const onRingStatusChanged = onDocumentUpdated(
       uid,
       change.before.get("status"),
       change.after.get("status"),
+      change.before.get("expiresAt"),
     );
   },
 );

@@ -54,11 +54,16 @@ describe("AdminRingSender", () => {
     ]);
   });
 
-  test("a ring cancel is data-only and names the base and the call", async () => {
+  test("a ring cancel is data-only and passes expiresAt through", async () => {
     const cancel: RingCancelMessage = {
       token: "token-bob",
       devicePath: "users/bob/devices/phone",
-      data: { type: "ring_cancel", baseId: "base1", callId: "call1" },
+      data: {
+        type: "ring_cancel",
+        baseId: "base1",
+        callId: "call1",
+        expiresAt: "1700000030000",
+      },
       android: { priority: "high", ttl: 30000 },
     };
     const sent: unknown[] = [];

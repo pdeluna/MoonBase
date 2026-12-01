@@ -401,7 +401,7 @@ While `status` is `ringing` and `expiresAt` is still in the future, the ring is 
 
 Accept and cancel write `status` and `updatedAt` only. They leave `ringCount`, `ringerUid`, `createdAt`, and `expiresAt` as they were.
 
-**What ends a ring.** Three writes take `status` off `ringing`. `onRingStatusChanged` is the only function that sends `ring_cancel`, and it sends only when `status` leaves `ringing`.
+**What ends a ring.** Three writes take `status` off `ringing`. `onRingStatusChanged` is the only function that sends `ring_cancel`, and it sends only when `status` leaves `ringing`. `ring_cancel` carries the ended ring's `expiresAt`. A phone stops a ring only when it matches. Nothing is sent for a ring that has already expired.
 
 1. **Joining the call.** After `joinCall` has created the room and minted the token, it sets this member's doc to `accepted` when the status is `ringing`. The join result does not depend on that write.
 2. **Cancelling.** `ringCall` with action `cancel` sets `cancelled`. A member target updates that one doc. A base target updates every doc whose status is `ringing`. An `accepted` doc stays `accepted`.
@@ -412,7 +412,7 @@ Accept and cancel write `status` and `updatedAt` only. They leave `ringCount`, `
 | Deploy name | Kind | This slice |
 |-------------|------|------------|
 | `ringCall` | Public callable (`invoker: "public"`, LiveKit secrets) | New. Rings a member or the whole base, and cancels rings |
-| `onRingStatusChanged` | Private trigger on `bases/{baseId}/calls/{callId}/rings/{uid}` (no invoker, no secrets) | New. Sends `ring_cancel` when `status` leaves `ringing` |
+| `onRingStatusChanged` | Private trigger on `bases/{baseId}/calls/{callId}/rings/{uid}` (no invoker, no secrets) | New. Sends `ring_cancel` when `status` leaves `ringing` and that ring's `expiresAt` is still ahead |
 | `joinCall` | Public callable (`invoker: "public"`, LiveKit secrets) | Changed. Marks the joiner's `ringing` doc `accepted` |
 | `livekitWebhook` | Public HTTP request (`invoker: "public"`, LiveKit secrets) | Changed. On `room_finished`, cancels docs that are still `ringing` |
 
