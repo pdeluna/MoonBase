@@ -17,6 +17,7 @@ export type CallErrorCode =
   | "invalid-argument"
   | "permission-denied"
   | "failed-precondition"
+  | "resource-exhausted"
   | "internal";
 
 // Thrown by the plain function. The onCall wrapper maps this to HttpsError.

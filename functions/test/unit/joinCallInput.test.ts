@@ -22,6 +22,9 @@ const rooms: RoomGateway = {
   createRoom: async () => {
     throw new Error("LiveKit should not be used");
   },
+  listParticipantIdentities: async () => {
+    throw new Error("LiveKit should not be used");
+  },
 };
 
 function deps(uid: string | null, input: unknown): JoinCallDeps {

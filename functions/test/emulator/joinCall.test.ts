@@ -359,6 +359,9 @@ describe("joinCall", () => {
         return false;
       },
       async createRoom() {},
+      async listParticipantIdentities() {
+        return [];
+      },
     };
     const result = await joinCall(deps({
       rooms,

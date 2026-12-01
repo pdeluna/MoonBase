@@ -12,7 +12,9 @@ import {
 } from "./calls/joinCall";
 import { handleLivekitWebhook } from "./calls/livekitWebhook";
 import { LivekitRoomGateway } from "./calls/roomGateway";
+import { ringCall as performRingCall } from "./calls/ringCall";
 import { AdminCallNotificationSender } from "./notifications/callNotificationSender";
+import { AdminRingSender } from "./notifications/ringSender";
 import {
   dedupeDeviceToken as dedupeStoredTokens,
   readFcmToken,
@@ -45,6 +47,33 @@ export const joinCall = onCall(
           url,
           ttlSeconds: TOKEN_TTL_SECONDS,
         },
+        uid: request.auth?.uid ?? null,
+        input: request.data,
+      });
+    } catch (err) {
+      if (err instanceof CallError) {
+        throw new HttpsError(err.code, err.message);
+      }
+      throw err;
+    }
+  },
+);
+
+export const ringCall = onCall(
+  {
+    region,
+    invoker: "public",
+    secrets: [livekitUrl, livekitApiKey, livekitApiSecret],
+  },
+  async (request) => {
+    const url = livekitUrl.value();
+    const apiKey = livekitApiKey.value();
+    const apiSecret = livekitApiSecret.value();
+    try {
+      return await performRingCall({
+        db: getFirestore(),
+        rooms: new LivekitRoomGateway(new RoomServiceClient(url, apiKey, apiSecret)),
+        sender: new AdminRingSender(getMessaging()),
         uid: request.auth?.uid ?? null,
         input: request.data,
       });
