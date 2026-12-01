@@ -1,4 +1,4 @@
-import type { RoomServiceClient } from "livekit-server-sdk";
+import { TwirpError, type ParticipantInfo, type RoomServiceClient } from "livekit-server-sdk";
 import {
   LivekitRoomGateway,
   ROOM_DEPARTURE_TIMEOUT_SECONDS,
@@ -34,5 +34,22 @@ describe("LivekitRoomGateway", () => {
     expect(ROOM_EMPTY_TIMEOUT_SECONDS).toBe(60);
     expect(ROOM_DEPARTURE_TIMEOUT_SECONDS).toBe(60);
     expect(ROOM_MAX_PARTICIPANTS).toBe(8);
+  });
+
+  test("listParticipants returns identities, and a missing room is empty", async () => {
+    const client = {
+      listParticipants: async (room: string) => {
+        if (room === "missing") {
+          throw new TwirpError("not_found", "requested room does not exist", 404, "not_found");
+        }
+        if (room === "down") throw new Error("livekit down");
+        return [{ identity: "ada" }, { identity: "" }, { identity: "bob" }] as ParticipantInfo[];
+      },
+    } as unknown as RoomServiceClient;
+    const gateway = new LivekitRoomGateway(client);
+
+    await expect(gateway.listParticipantIdentities("base:b:c")).resolves.toEqual(["ada", "bob"]);
+    await expect(gateway.listParticipantIdentities("missing")).resolves.toEqual([]);
+    await expect(gateway.listParticipantIdentities("down")).rejects.toThrow("livekit down");
   });
 });

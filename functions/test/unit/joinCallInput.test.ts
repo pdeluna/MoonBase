@@ -22,6 +22,9 @@ const rooms: RoomGateway = {
   createRoom: async () => {
     throw new Error("LiveKit should not be used");
   },
+  listParticipantIdentities: async () => {
+    throw new Error("LiveKit should not be used");
+  },
 };
 
 function deps(uid: string | null, input: unknown): JoinCallDeps {
@@ -63,6 +66,13 @@ describe("parseJoinCallInput", () => {
     ).toBeNull();
     expect(
       parseJoinCallInput({ scope: { type: "base", id: "base1" }, callId: 1 }),
+    ).toBeNull();
+  });
+
+  test("rejects a slash in a base id or call id", () => {
+    expect(parseJoinCallInput({ scope: { type: "base", id: "a/b" } })).toBeNull();
+    expect(
+      parseJoinCallInput({ scope: { type: "base", id: "base1" }, callId: "a/b" }),
     ).toBeNull();
   });
 });

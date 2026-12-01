@@ -5,7 +5,9 @@ import {
   type Query,
   type QueryDocumentSnapshot,
 } from "firebase-admin/firestore";
+import { logger } from "firebase-functions/logger";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
+import { isSegment } from "./ids";
 import type { RoomGateway } from "./roomGateway";
 import { buildRoomName } from "./roomName";
 
@@ -17,6 +19,7 @@ export type CallErrorCode =
   | "invalid-argument"
   | "permission-denied"
   | "failed-precondition"
+  | "resource-exhausted"
   | "internal";
 
 // Thrown by the plain function. The onCall wrapper maps this to HttpsError.
@@ -91,7 +94,31 @@ export async function joinCall(deps: JoinCallDeps): Promise<JoinCallResult> {
     : await getOrCreateLiveCall(deps, parsed.baseId, uid, now);
   await rooms.createRoom(chosen.roomName);
   const token = await mintToken(db, tokens, uid, chosen.roomName);
+  // One write, after the join has succeeded. A failure is logged and does
+  // not change the result. The status trigger sends ring_cancel.
+  try {
+    await acceptRing(db, parsed.baseId, chosen.callId, uid);
+  } catch {
+    logger.error("joinCall ring accept failed");
+  }
   return { callId: chosen.callId, url: tokens.url, token };
+}
+
+async function acceptRing(
+  db: Firestore,
+  baseId: string,
+  callId: string,
+  uid: string,
+): Promise<void> {
+  const ref = db.doc(`bases/${baseId}/calls/${callId}/rings/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("status") !== "ringing") return;
+    tx.update(ref, {
+      status: "accepted",
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
 }
 
 async function assertMember(db: Firestore, baseId: string, uid: string): Promise<void> {
@@ -231,6 +258,3 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isSegment(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && !value.includes(":");
-}

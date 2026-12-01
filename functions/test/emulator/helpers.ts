@@ -33,10 +33,16 @@ export async function clearFirestore(): Promise<void> {
 export class FakeRooms implements RoomGateway {
   readonly existsChecks: string[] = [];
   readonly createCalls: string[] = [];
+  readonly participantChecks: string[] = [];
   private readonly live = new Set<string>();
+  private readonly identities = new Map<string, string[]>();
 
   constructor(initiallyLive: readonly string[] = []) {
     for (const name of initiallyLive) this.live.add(name);
+  }
+
+  setParticipants(roomName: string, identities: readonly string[]): void {
+    this.identities.set(roomName, [...identities]);
   }
 
   async roomExists(roomName: string): Promise<boolean> {
@@ -47,6 +53,11 @@ export class FakeRooms implements RoomGateway {
   async createRoom(roomName: string): Promise<void> {
     this.createCalls.push(roomName);
     this.live.add(roomName);
+  }
+
+  async listParticipantIdentities(roomName: string): Promise<string[]> {
+    this.participantChecks.push(roomName);
+    return this.identities.get(roomName) ?? [];
   }
 }
 

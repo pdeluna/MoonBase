@@ -1,4 +1,5 @@
-import { Timestamp } from "firebase-admin/firestore";
+import { Timestamp, type Firestore } from "firebase-admin/firestore";
+import { logger } from "firebase-functions/logger";
 import { TokenVerifier } from "livekit-server-sdk";
 import {
   CallError,
@@ -57,9 +58,10 @@ function deps(options: {
   input: unknown;
   now?: Date;
   beforeTransaction?: () => Promise<void>;
+  db?: Firestore;
 }): JoinCallDeps {
   return {
-    db,
+    db: options.db ?? db,
     rooms: options.rooms,
     tokens: {
       apiKey: API_KEY,
@@ -359,6 +361,9 @@ describe("joinCall", () => {
         return false;
       },
       async createRoom() {},
+      async listParticipantIdentities() {
+        return [];
+      },
     };
     const result = await joinCall(deps({
       rooms,
@@ -456,4 +461,90 @@ describe("joinCall", () => {
     const lock = await db.doc(`bases/${BASE}/locks/call`).get();
     expect(lock.exists).toBe(false);
   });
+
+  test("joining accepts a ringing ring", async () => {
+    await seedBase([ALICE]);
+    const roomName = await seedLiveCall(Date.now(), "call-ring");
+    await db.doc(`bases/${BASE}/calls/call-ring/rings/${ALICE}`).set({
+      ringerUid: BOB,
+      status: "ringing",
+      ringCount: 2,
+      createdAt: Timestamp.fromMillis(1_700_000_000_000),
+      expiresAt: Timestamp.fromMillis(1_700_000_030_000),
+      updatedAt: Timestamp.fromMillis(1_700_000_000_000),
+      schemaVersion: 1,
+    });
+
+    const result = await joinCall(deps({
+      rooms: new FakeRooms(),
+      uid: ALICE,
+      input: { scope: { type: "base", id: BASE }, callId: "call-ring" },
+    }));
+
+    expect(result.callId).toBe("call-ring");
+    await expectToken(result, ALICE, roomName, "");
+    const ring = await db.doc(`bases/${BASE}/calls/call-ring/rings/${ALICE}`).get();
+    expect(ring.get("status")).toBe("accepted");
+    expect(ring.get("ringCount")).toBe(2);
+    expect(ring.get("ringerUid")).toBe(BOB);
+    expect(ring.get("schemaVersion")).toBe(1);
+  });
+
+  test("joining with no ring doc does not write one", async () => {
+    await seedBase([ALICE]);
+    const roomName = await seedLiveCall(Date.now(), "call-none");
+
+    const result = await joinCall(deps({
+      rooms: new FakeRooms(),
+      uid: ALICE,
+      input: { scope: { type: "base", id: BASE }, callId: "call-none" },
+    }));
+
+    expect(result.callId).toBe("call-none");
+    await expectToken(result, ALICE, roomName, "");
+    expect((await db.doc(`bases/${BASE}/calls/call-none/rings/${ALICE}`).get()).exists).toBe(false);
+  });
+
+  test("a failing ring accept still returns the join", async () => {
+    await seedBase([ALICE]);
+    const roomName = await seedLiveCall(Date.now(), "call-fail");
+    const ringRef = db.doc(`bases/${BASE}/calls/call-fail/rings/${ALICE}`);
+    await ringRef.set({
+      ringerUid: BOB,
+      status: "ringing",
+      ringCount: 1,
+      createdAt: Timestamp.fromMillis(1_700_000_000_000),
+      expiresAt: Timestamp.fromMillis(1_700_000_030_000),
+      updatedAt: Timestamp.fromMillis(1_700_000_000_000),
+      schemaVersion: 1,
+    });
+    const errorSpy = jest.spyOn(logger, "error").mockImplementation(() => undefined);
+    try {
+      const result = await joinCall(deps({
+        db: dbWithFailingTransaction(db),
+        rooms: new FakeRooms(),
+        uid: ALICE,
+        input: { scope: { type: "base", id: BASE }, callId: "call-fail" },
+      }));
+
+      expect(result.callId).toBe("call-fail");
+      await expectToken(result, ALICE, roomName, "");
+      expect(errorSpy).toHaveBeenCalledWith("joinCall ring accept failed");
+      expect((await ringRef.get()).get("status")).toBe("ringing");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });
+
+function dbWithFailingTransaction(real: Firestore): Firestore {
+  return new Proxy(real, {
+    get(target, prop, receiver) {
+      if (prop === "runTransaction") {
+        return () => Promise.reject(new Error("ring write failed"));
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  }) as Firestore;
+}

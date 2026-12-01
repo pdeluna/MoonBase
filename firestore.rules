@@ -566,6 +566,16 @@ service cloud.firestore {
         match /private/{docId} {
           allow read, write: if false;
         }
+
+        // -------------------------------------------------------------------
+        // bases/{baseId}/calls/{callId}/rings/{uid}
+        // One ring per target per call. Server-written. Members read.
+        // A ring left at status ringing after expiresAt was not answered.
+        // -------------------------------------------------------------------
+        match /rings/{uid} {
+          allow read: if isMember(baseId);
+          allow write: if false;
+        }
       }
 
       // -----------------------------------------------------------------------

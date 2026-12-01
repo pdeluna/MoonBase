@@ -1,6 +1,6 @@
 # Firestore Schema — Week 3
 
-**Status:** Profiles, bases/members/invites/leave, chat messages, and calendar (events + per-base `settings/calendar`) → Firestore. Voice-call docs (`calls`, `locks/call`) are server-written; see Voice calls below. Per-member call alerts live in `memberSettings/{uid}`. Last-accessed is device-local SharedPreferences (keyed by uid).
+**Status:** Profiles, bases/members/invites/leave, chat messages, and calendar (events + per-base `settings/calendar`) → Firestore. Voice-call docs (`calls`, `rings`, `locks/call`) are server-written; see Voice calls below. Per-member call alerts live in `memberSettings/{uid}`. Last-accessed is device-local SharedPreferences (keyed by uid).
 
 **Source of truth for document shape:** this file + checked-in [`firestore.rules`](../firestore.rules).  
 **Current schema version:** `1` on every product document.
@@ -351,12 +351,15 @@ One live call per base. The doc id is a Firestore auto-id. Clients may read a ca
 | `createdAt` | timestamp | `serverTimestamp()` on create |
 | `endedAt` | timestamp \| null | `null` while live. `serverTimestamp()` when the call ends |
 | `endedReason` | string \| null | `null` while live. `'room_finished'` from the webhook, or `'reconciled'` when join finds a stale room |
+| `lastRingAllAt` | timestamp | Absent until the first ring-everyone. `ringCall` writes that request's time. A direct ring of one member does not write it |
 
 **Room name:** `base:{baseId}:{callId}`. The webhook splits that string to find this doc, so it needs no extra lookup. A later scope uses its own prefix (for example `conversation:{id}:{callId}`); this slice only parses `base`. Base ids and call ids are Firestore auto-ids (`A–Z`, `a–z`, `0–9`, 20 characters), which cannot contain `:`, so three segments are unambiguous. LiveKit treats a room name as any unique string and only limits length (default 256). This name is about 46 characters.
 
 **Live query:** `calls` where `status == 'live'` limit 1. Single-field equality. No composite index.
 
 **Reserved:** `bases/{baseId}/calls/{callId}/private/{doc}` — read and write denied for everyone, including members. Nothing is stored there yet.
+
+**Ring-everyone cooldown:** `lastRingAllAt` is under 2 minutes old when `now - lastRingAllAt < 120000`. That request is refused. A gap of exactly 2 minutes is allowed. Ringing everyone writes `lastRingAllAt` before any ring doc, including when nobody is eligible.
 
 **Example**
 
@@ -369,6 +372,63 @@ One live call per base. The doc id is a Firestore auto-id. Clients may read a ca
   "createdAt": "<timestamp>",
   "endedAt": null,
   "endedReason": null
+}
+```
+
+---
+
+### `bases/{baseId}/calls/{callId}/rings/{targetUid}` — ring
+
+One doc per person rung on this call. `{targetUid}` is that member's Auth uid. A base member may read it. The server is the only writer (Admin SDK). Client create, update, and delete are denied.
+
+| Field | Type | Notes |
+|-------|------|--------|
+| `ringerUid` | string | Auth uid of the member who last rang this person |
+| `status` | string | `ringing` \| `accepted` \| `cancelled` |
+| `ringCount` | number | How many times this doc was set to `ringing`. A skipped ring does not increment it |
+| `createdAt` | timestamp | `serverTimestamp()` when the doc is first created. A later ring keeps that value |
+| `expiresAt` | timestamp | Written with `status: ringing`. That request's time plus 30 seconds |
+| `updatedAt` | timestamp | `serverTimestamp()` whenever the server writes the doc |
+| `schemaVersion` | number | `1` |
+
+While `status` is `ringing` and `expiresAt` is still in the future, the ring is still ringing. After `expiresAt`, including when it equals now, the status stays `ringing`. A reader treats that doc as not answered. The server does not time the doc out.
+
+**Limits, per call:**
+
+- **30 seconds.** `expiresAt` is 30 seconds after the ring. That is how long the ring counts as still ringing.
+- **2 minutes.** Ringing everyone is refused while `lastRingAllAt` on the call doc is under 2 minutes old. See the call doc above.
+- **3 rings.** `ringCount` stops at 3. A fourth ring of the same target does not write. An expired `ringing` doc can be rung again, and that ring counts toward the 3.
+
+Accept and cancel write `status` and `updatedAt` only. They leave `ringCount`, `ringerUid`, `createdAt`, and `expiresAt` as they were.
+
+**What ends a ring.** Three writes take `status` off `ringing`. `onRingStatusChanged` is the only function that sends `ring_cancel`, and it sends only when `status` leaves `ringing`. `ring_cancel` carries the ended ring's `expiresAt`. A phone stops a ring only when it matches. Nothing is sent for a ring that has already expired.
+
+1. **Joining the call.** After `joinCall` has created the room and minted the token, it sets this member's doc to `accepted` when the status is `ringing`. The join result does not depend on that write.
+2. **Cancelling.** `ringCall` with action `cancel` sets `cancelled`. A member target updates that one doc. A base target updates every doc whose status is `ringing`. An `accepted` doc stays `accepted`.
+3. **The call ending.** `livekitWebhook` on `room_finished` sets every `ringing` doc to `cancelled` after it ends the call. The same query runs when the call is already ended, so a later delivery can finish a cancel that stopped after the call write. If a room with that name exists again, the webhook returns before either write.
+
+**Functions** (codebase `default`, region `us-central1`):
+
+| Deploy name | Kind | This slice |
+|-------------|------|------------|
+| `ringCall` | Public callable (`invoker: "public"`, LiveKit secrets) | New. Rings a member or the whole base, and cancels rings |
+| `onRingStatusChanged` | Private trigger on `bases/{baseId}/calls/{callId}/rings/{uid}` (no invoker, no secrets) | New. Sends `ring_cancel` when `status` leaves `ringing` and that ring's `expiresAt` is still ahead |
+| `joinCall` | Public callable (`invoker: "public"`, LiveKit secrets) | Changed. Marks the joiner's `ringing` doc `accepted` |
+| `livekitWebhook` | Public HTTP request (`invoker: "public"`, LiveKit secrets) | Changed. On `room_finished`, cancels docs that are still `ringing` |
+
+**Ringing query:** `rings` where `status == 'ringing'`. Single-field equality. No composite index.
+
+**Example**
+
+```json
+{
+  "ringerUid": "uid_alice",
+  "status": "ringing",
+  "ringCount": 1,
+  "createdAt": "<timestamp>",
+  "expiresAt": "<timestamp>",
+  "updatedAt": "<timestamp>",
+  "schemaVersion": 1
 }
 ```
 
@@ -441,6 +501,7 @@ bases/{baseId}/events/{eventId}
 bases/{baseId}/settings/calendar
 bases/{baseId}/reactions/{targetKind}:{targetId}:{uid}
 bases/{baseId}/calls/{callId}
+bases/{baseId}/calls/{callId}/rings/{targetUid}
 bases/{baseId}/memberSettings/{uid}
 bases/{baseId}/locks/call
 // bases/{baseId}/calls/{callId}/private/{doc} — reserved
@@ -483,6 +544,7 @@ Full rules: [`firestore.rules`](../firestore.rules) (draft for review).
 | `settings/{settingId}` | base member | create/update: owner, `settingId == 'calendar'` only, 0–365 window, `eventCreation in ['members','owner']`; delete: owner (`deleteBase` sweep) |
 | `reactions/{targetKind}:{targetId}:{uid}` | base member | create/update as self only, id must equal `targetKind:targetId:uid`, `kind` in the six, `targetKind` shipped, target `exists()`; delete: self or owner |
 | `calls/{callId}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
+| `calls/{callId}/rings/{uid}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
 | `memberSettings/{uid}` | that member, while a member (`isSelf` and `isMember`) | create/update: `canWriteMemberSettings` — that member only, while `uid` is in `memberUids`, keys `callStartedMuted`, `updatedBy`, `updatedAt`, `schemaVersion` only, `schemaVersion == 1`, `callStartedMuted` a bool, `updatedBy == request.auth.uid`, `updatedAt == request.time`. Delete denied. An owner branch can be added inside `canWriteMemberSettings` later |
 | `calls/{callId}/private/{doc}` | denied | denied. Reserved |
 | `locks/{lockId}` | denied | denied. `locks/call` is the get-or-create anchor; Admin SDK only |
@@ -629,7 +691,7 @@ Client-side compress/resize before upload is required in MediaRepository (Week 5
 
 A call belongs to one scope. This slice implements `{ type: 'base', id }` only. One live call per base. `joinCall` is idempotent: two members who start at the same moment land in the same call.
 
-- **Server-only writes.** Clients read `bases/{baseId}/calls/{callId}` and cannot write it. `locks/call` and `calls/{callId}/private/*` are unreadable and unwritable by clients. `private` is reserved and empty.
+- **Server-only writes.** Clients read `bases/{baseId}/calls/{callId}` and `calls/{callId}/rings/{targetUid}` and cannot write them. `locks/call` and `calls/{callId}/private/*` are unreadable and unwritable by clients. `private` is reserved and empty. What ends a ring, and the function deploy names, are in the rings section above.
 - **No participant list in Firestore.** LiveKit decides who is in the room. The call doc does not store participants, tokens, or audio.
 - **Reconcile on join.** When `joinCall` finds a live doc older than 2 minutes whose LiveKit room is gone, it sets `ended` / `endedReason: 'reconciled'` and starts a new call. A younger live doc is trusted as-is, so a second person joining in the gap between the doc write and room creation does not end the new call. `room_finished` from the webhook sets `endedReason: 'room_finished'` and does not rewrite a call that has already ended. livekitWebhook skips room_finished when a room with the same name exists again (a call recreated inside the reconcile grace period); the next reconcile or room_finished ends it.
 - **`locks/call` holds no call state.** It exists only to serialize get-or-create: every get-or-create transaction reads and writes that one doc. The `callId` path does not take the lock.
@@ -668,6 +730,7 @@ Firestorestore message docs store those paths in `mediaPaths` (never bytes, neve
 | Calendar window | `events` range (`>=`, `<`) + orderBy on `startAt` under a base — **single-field auto index**; no composite entry |
 | Reactions for a chat screen | Composite: `reactions` `targetKind` **ASC** + `createdAt` **DESC** — checked in [`firestore.indexes.json`](../firestore.indexes.json); **manual deploy by Philip**, wait for **Enabled** before the reactions device gate |
 | Live call for a base | `calls` where `status == 'live'` limit 1 — **single-field auto index**; no composite entry |
+| Ringing docs on a call | `rings` where `status == 'ringing'` — **single-field auto index**; no composite entry |
 
 Deploy indexes with: `firebase deploy --only firestore:indexes --project moonbase-aaff7`
 

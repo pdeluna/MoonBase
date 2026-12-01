@@ -12,6 +12,8 @@ import {
 } from "./helpers";
 
 const ALICE = "alice";
+const BOB = "bob";
+const CARA = "cara";
 const BASE = "base1";
 const CALL = "call1";
 
@@ -29,6 +31,18 @@ async function seedLiveCall(): Promise<string> {
     endedReason: null,
   });
   return roomName;
+}
+
+function ringDoc(status: string) {
+  return {
+    ringerUid: ALICE,
+    status,
+    ringCount: 1,
+    createdAt: Timestamp.fromMillis(1_700_000_000_000),
+    expiresAt: Timestamp.fromMillis(1_700_000_030_000),
+    updatedAt: Timestamp.fromMillis(1_700_000_000_000),
+    schemaVersion: 1,
+  };
 }
 
 function eventBody(event: string, roomName: string): string {
@@ -96,7 +110,10 @@ describe("livekitWebhook", () => {
 
   test("room_finished while the room exists again does not write", async () => {
     const roomName = await seedLiveCall();
+    const ringRef = db.doc(`bases/${BASE}/calls/${CALL}/rings/bob`);
+    await ringRef.set(ringDoc("ringing"));
     const before = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    const ringBefore = await ringRef.get();
     const rooms = new FakeRooms([roomName]);
     const body = eventBody("room_finished", roomName);
     const result = await post(body, rooms, await signBody(body));
@@ -106,6 +123,7 @@ describe("livekitWebhook", () => {
     expect(rooms.existsChecks).toEqual([roomName]);
     expect(after.get("status")).toBe("live");
     expectSameWrite(before, after);
+    expectSameWrite(ringBefore, await ringRef.get());
   });
 
   test("a repeated room_finished changes nothing", async () => {
@@ -207,5 +225,52 @@ describe("livekitWebhook", () => {
     expect(result.status).toBe(200);
     const call = await db.doc("bases/missing-base/calls/missing-call").get();
     expect(call.exists).toBe(false);
+  });
+
+  test("room_finished cancels ringing rings and leaves accepted ones", async () => {
+    const roomName = await seedLiveCall();
+    await db.doc(`bases/${BASE}/calls/${CALL}/rings/${BOB}`).set(ringDoc("ringing"));
+    await db.doc(`bases/${BASE}/calls/${CALL}/rings/${CARA}`).set(ringDoc("accepted"));
+    const caraBefore = (await db.doc(`bases/${BASE}/calls/${CALL}/rings/${CARA}`).get()).data();
+    const rooms = new FakeRooms();
+    const body = eventBody("room_finished", roomName);
+
+    const result = await post(body, rooms, await signBody(body));
+
+    expect(result.status).toBe(200);
+    const call = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    expect(call.get("status")).toBe("ended");
+    expect(call.get("endedReason")).toBe("room_finished");
+    const bob = await db.doc(`bases/${BASE}/calls/${CALL}/rings/${BOB}`).get();
+    expect(bob.get("status")).toBe("cancelled");
+    expect(bob.get("ringCount")).toBe(1);
+    expect(bob.get("ringerUid")).toBe(ALICE);
+    expect((await db.doc(`bases/${BASE}/calls/${CALL}/rings/${CARA}`).get()).data()).toEqual(caraBefore);
+  });
+
+  test("a repeated room_finished cancels a ringing ring left behind", async () => {
+    const roomName = buildRoomName("base", BASE, CALL);
+    await db.doc(`bases/${BASE}/calls/${CALL}`).set({
+      schemaVersion: 1,
+      status: "ended",
+      roomName,
+      createdBy: ALICE,
+      createdAt: Timestamp.fromMillis(1_700_000_000_000),
+      endedAt: Timestamp.fromMillis(1_700_000_100_000),
+      endedReason: "room_finished",
+    });
+    const before = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+    await db.doc(`bases/${BASE}/calls/${CALL}/rings/${BOB}`).set(ringDoc("ringing"));
+    const rooms = new FakeRooms();
+    const body = eventBody("room_finished", roomName);
+
+    const result = await post(body, rooms, await signBody(body));
+    const after = await db.doc(`bases/${BASE}/calls/${CALL}`).get();
+
+    expect(result.status).toBe(200);
+    expectSameWrite(before, after);
+    expect((await db.doc(`bases/${BASE}/calls/${CALL}/rings/${BOB}`).get()).get("status")).toBe(
+      "cancelled",
+    );
   });
 });
