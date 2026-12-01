@@ -6,27 +6,50 @@ import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * Synthesised MoonBase chime. 16-bit mono PCM at 44.1 kHz.
  *
- * Join is C6 then G6. Leave is G6 then C6. Each note is 90 ms with a
- * 10 ms linear fade in and out, and the notes are 20 ms apart. Peak
- * amplitude is 0.35 of full scale. Playback uses the voice-communication
- * route and does not request audio focus, so it follows the call.
+ * Join is A4 then E5. Leave is E5 then A4. The second note starts
+ * during the first note's decay. Each note is a detuned sine pair plus
+ * a quiet triangle, with a short attack and an exponential decay, then
+ * one low-pass over the mix. Peak amplitude is 0.35 of full scale.
+ * Playback uses the voice-communication route and does not request
+ * audio focus, so it follows the call.
  */
 private const val sampleRate = 44100
-private const val noteSamples = sampleRate * 90 / 1000
-private const val gapSamples = sampleRate * 20 / 1000
-private const val fadeSamples = sampleRate * 10 / 1000
-private const val peak = 0.35
 private const val fullScale = 32767.0
+
+/** A4 (440.0 Hz) then E5 (659.26 Hz). */
+private val JOIN_NOTES = doubleArrayOf(440.0, 659.26)
+
+/** E5 (659.26 Hz) then A4 (440.0 Hz). */
+private val LEAVE_NOTES = doubleArrayOf(659.26, 440.0)
+
+private const val NOTE_MS = 170
+private const val NOTE_OFFSET_MS = 110
+private const val ATTACK_MS = 15
+private const val DETUNE_CENTS = 7
+private const val TRIANGLE_MIX = 0.25
+private const val LOW_PASS_HZ = 2500.0
+private const val PEAK = 0.35
+
+private const val noteSamples = sampleRate * NOTE_MS / 1000
+private const val noteOffsetSamples = sampleRate * NOTE_OFFSET_MS / 1000
+private const val attackSamples = sampleRate * ATTACK_MS / 1000
+private const val chimeSamples = noteOffsetSamples + noteSamples
 
 internal fun playCallChime(id: String) {
     val pcm = when (id) {
-        "join" -> callChimePcm(1046.5, 1568.0)
-        "leave" -> callChimePcm(1568.0, 1046.5)
+        "join" -> callChimePcm(JOIN_NOTES)
+        "leave" -> callChimePcm(LEAVE_NOTES)
         else -> throw IllegalArgumentException("Unknown call sound")
     }
     val track = newTrack(pcm.size)
@@ -59,25 +82,65 @@ internal fun playCallChime(id: String) {
     }, releaseAfterMs)
 }
 
-internal fun callChimePcm(firstHz: Double, secondHz: Double): ShortArray {
-    val pcm = ShortArray(noteSamples * 2 + gapSamples)
-    writeNote(pcm, 0, firstHz)
-    writeNote(pcm, noteSamples + gapSamples, secondHz)
-    return pcm
+internal fun callChimePcm(notes: DoubleArray): ShortArray {
+    val mix = DoubleArray(chimeSamples)
+    renderNote(mix, 0, notes[0])
+    renderNote(mix, noteOffsetSamples, notes[1])
+    lowPass(mix)
+    return toPcm(mix)
 }
 
-private fun writeNote(pcm: ShortArray, start: Int, hz: Double) {
-    val omega = 2.0 * PI * hz / sampleRate
-    val fadeOutStart = noteSamples - fadeSamples
+private fun renderNote(buffer: DoubleArray, start: Int, hz: Double) {
+    val detune = 2.0.pow(DETUNE_CENTS / 1200.0) - 1.0
+    val up = hz * (1.0 + detune)
+    val down = hz * (1.0 - detune)
+    val decaySamples = (noteSamples - attackSamples).toDouble()
     for (i in 0 until noteSamples) {
-        val envelope = when {
-            i < fadeSamples -> i.toDouble() / fadeSamples
-            i >= fadeOutStart -> (noteSamples - i).toDouble() / fadeSamples
-            else -> 1.0
+        val t = i.toDouble() / sampleRate
+        val osc = 0.5 * sin(2.0 * PI * up * t) +
+            0.5 * sin(2.0 * PI * down * t) +
+            TRIANGLE_MIX * triangle(hz * t)
+        // Linear attack, then exponential decay to about 1% at NOTE_MS.
+        val envelope = if (i < attackSamples) {
+            i.toDouble() / attackSamples
+        } else {
+            exp(ln(0.01) * (i - attackSamples) / decaySamples)
         }
-        val sample = sin(omega * i) * peak * envelope
-        pcm[start + i] = (sample * fullScale).toInt().coerceIn(-32767, 32767).toShort()
+        buffer[start + i] += osc * envelope
     }
+}
+
+/** Unit triangle in [-1, 1]. [cycles] is the phase in cycles. */
+private fun triangle(cycles: Double): Double {
+    val phase = cycles - floor(cycles)
+    return 1.0 - 4.0 * abs(phase - 0.5)
+}
+
+/** One forward pass of a one-pole low-pass. */
+private fun lowPass(buffer: DoubleArray) {
+    val coefficient = 1.0 - exp(-2.0 * PI * LOW_PASS_HZ / sampleRate)
+    var previous = 0.0
+    for (i in buffer.indices) {
+        previous += coefficient * (buffer[i] - previous)
+        buffer[i] = previous
+    }
+}
+
+private fun toPcm(buffer: DoubleArray): ShortArray {
+    var loudest = 0.0
+    for (sample in buffer) {
+        val magnitude = abs(sample)
+        if (magnitude > loudest) loudest = magnitude
+    }
+    val gain = if (loudest == 0.0) 0.0 else PEAK / loudest
+    val pcm = ShortArray(buffer.size)
+    for (i in buffer.indices) {
+        pcm[i] = (buffer[i] * gain * fullScale)
+            .roundToInt()
+            .coerceIn(-32768, 32767)
+            .toShort()
+    }
+    return pcm
 }
 
 private fun newTrack(sampleCount: Int): AudioTrack {
