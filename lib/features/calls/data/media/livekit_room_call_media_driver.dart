@@ -123,7 +123,13 @@ class LiveKitRoomCallMediaDriver implements CallMediaDriver {
         (_) => ifCurrent(() => _events.add(const CallMediaReconnecting())),
       )
       ..on<RoomReconnectedEvent>(
-        (_) => ifCurrent(() => _events.add(const CallMediaReconnected())),
+        (_) => ifCurrent(() {
+          // Sync broadcast: the session is connected before the roster
+          // event. The fresh read has to follow reconnected, or the
+          // reconnect roster is consumed while cues are still suppressed.
+          _events.add(const CallMediaReconnected());
+          _refresh(room);
+        }),
       )
       ..on<RoomDisconnectedEvent>(
         (_) => ifCurrent(() => _events.add(const CallMediaDisconnected())),

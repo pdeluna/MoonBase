@@ -89,6 +89,23 @@ service cloud.firestore {
         && baseData(baseId).ownerUid == request.auth.uid;
     }
 
+    // bases/{baseId}/memberSettings/{uid}. The member writes their own doc
+    // while they are in memberUids. A later owner-controls feature adds an
+    // owner branch in this function; updatedBy stays the caller.
+    function canWriteMemberSettings(baseId, uid) {
+      return isSignedIn()
+        && request.auth.uid == uid
+        && baseExists(baseId)
+        && uid in baseData(baseId).memberUids
+        && hasSchemaV1()
+        && request.resource.data.keys().hasOnly([
+          'callStartedMuted', 'updatedBy', 'updatedAt', 'schemaVersion'
+        ])
+        && request.resource.data.callStartedMuted is bool
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+    }
+
     function isValidThemeMode(mode) {
       return mode in ['light', 'dark'];
     }
@@ -498,6 +515,20 @@ service cloud.firestore {
 
         // Owner-only delete so the deleteBase sweep can clear the subcollection.
         allow delete: if isOwner(baseId);
+      }
+
+      // -----------------------------------------------------------------------
+      // bases/{baseId}/memberSettings/{uid}
+      // Per-member call alerts. Missing doc means not muted. The member
+      // reads and writes only their own doc, and only while a member.
+      // Delete is denied. Owner writes belong in canWriteMemberSettings.
+      // -----------------------------------------------------------------------
+      match /memberSettings/{uid} {
+        allow read: if isSelf(uid) && isMember(baseId);
+
+        allow create, update: if canWriteMemberSettings(baseId, uid);
+
+        allow delete: if false;
       }
 
       // -----------------------------------------------------------------------

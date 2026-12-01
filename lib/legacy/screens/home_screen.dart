@@ -11,6 +11,7 @@ import 'package:moonbase_skeleton/features/bases/presentation/widgets/refactored
 import 'package:moonbase_skeleton/features/calendar/presentation/providers/calendar_home_vm_provider.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calendar_home_actions.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calendar_home_view.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_notification_permission_prompt.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -29,7 +30,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // ref.listen does not replay the current value, and this screen may
+    // mount after a tap already stored the chats tab.
+    final int? pending = ref.read(pendingHomeTabProvider);
+    if (pending != null && pending >= 0 && pending < pages.length) {
+      _tab = pending;
+    }
+    if (pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(pendingHomeTabProvider.notifier).state = null;
+      });
+    }
+  }
+
+  void _showPendingTab(int tab) {
+    if (!mounted) return;
+    if (tab >= 0 && tab < pages.length && _tab != tab) {
+      setState(() => _tab = tab);
+    }
+    ref.read(pendingHomeTabProvider.notifier).state = null;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<int?>(pendingHomeTabProvider, (int? previous, int? next) {
+      if (next == null) return;
+      _showPendingTab(next);
+    });
     final user = ref.watch(currentUserProvider).valueOrNull;
     final selectedBase = ref.watch(refactored.effectiveSelectedBaseProvider);
     final calendarVm = ref.watch(calendarHomeVmProvider);

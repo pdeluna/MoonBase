@@ -1,6 +1,6 @@
 # Firestore Schema — Week 3
 
-**Status:** Profiles, bases/members/invites/leave, chat messages, and calendar (events + per-base `settings/calendar`) → Firestore. Voice-call docs (`calls`, `locks/call`) are server-written; see Voice calls below. Last-accessed is device-local SharedPreferences (keyed by uid).
+**Status:** Profiles, bases/members/invites/leave, chat messages, and calendar (events + per-base `settings/calendar`) → Firestore. Voice-call docs (`calls`, `locks/call`) are server-written; see Voice calls below. Per-member call alerts live in `memberSettings/{uid}`. Last-accessed is device-local SharedPreferences (keyed by uid).
 
 **Source of truth for document shape:** this file + checked-in [`firestore.rules`](../firestore.rules).  
 **Current schema version:** `1` on every product document.
@@ -374,6 +374,36 @@ One live call per base. The doc id is a Firestore auto-id. Clients may read a ca
 
 ---
 
+### `bases/{baseId}/memberSettings/{uid}` — per-member call alerts
+
+One doc per member who has set a preference. `{uid}` is that member's Auth UID. A missing doc means call alerts are on (`callStartedMuted` is not true).
+
+| Field | Type | Notes |
+|-------|------|--------|
+| `callStartedMuted` | bool | `true` means this member does not get a "started a call" alert for this base |
+| `updatedBy` | string | Auth UID of the caller who wrote the doc. Today that is the member |
+| `updatedAt` | timestamp | `serverTimestamp()`. Rules require `updatedAt == request.time` |
+| `schemaVersion` | number | `1` |
+
+`hasOnly(['callStartedMuted', 'updatedBy', 'updatedAt', 'schemaVersion'])`. Read: that member, while they are in `memberUids`. Create and update: `canWriteMemberSettings(baseId, uid)` — the member themself, while `uid` is in `memberUids`, `schemaVersion == 1`, `callStartedMuted` a bool, `updatedBy == request.auth.uid`, `updatedAt == request.time`. Delete: denied.
+
+**Planned owner branch (not built):** owner call controls will let the owner write another member's doc. That change is an extra branch inside `canWriteMemberSettings`, so it lands in one place. `updatedBy` stays the caller's uid, which is how an owner write will be distinguished from a member write. No mute lock and no owner write in this slice.
+
+This is not `settings/notifications`. That doc stays reserved for a later base-level notification policy. `deleteBase` does not sweep `memberSettings`; delete is denied, so a removed base can leave these docs behind. They are unreadable once the base doc is gone (`isMember` requires it). A member who leaves and rejoins keeps the doc, and the mute still applies.
+
+**Example**
+
+```json
+{
+  "callStartedMuted": true,
+  "updatedBy": "uid_bob",
+  "updatedAt": "<timestamp>",
+  "schemaVersion": 1
+}
+```
+
+---
+
 ### `bases/{baseId}/locks/call` — get-or-create lock
 
 One document, id `call`. Server-only. It holds no call state: no `callId`, no room name, no participants, no token.
@@ -411,6 +441,7 @@ bases/{baseId}/events/{eventId}
 bases/{baseId}/settings/calendar
 bases/{baseId}/reactions/{targetKind}:{targetId}:{uid}
 bases/{baseId}/calls/{callId}
+bases/{baseId}/memberSettings/{uid}
 bases/{baseId}/locks/call
 // bases/{baseId}/calls/{callId}/private/{doc} — reserved
 // bases/{baseId}/settings/notifications — reserved (deferred)
@@ -452,6 +483,7 @@ Full rules: [`firestore.rules`](../firestore.rules) (draft for review).
 | `settings/{settingId}` | base member | create/update: owner, `settingId == 'calendar'` only, 0–365 window, `eventCreation in ['members','owner']`; delete: owner (`deleteBase` sweep) |
 | `reactions/{targetKind}:{targetId}:{uid}` | base member | create/update as self only, id must equal `targetKind:targetId:uid`, `kind` in the six, `targetKind` shipped, target `exists()`; delete: self or owner |
 | `calls/{callId}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
+| `memberSettings/{uid}` | that member, while a member (`isSelf` and `isMember`) | create/update: `canWriteMemberSettings` — that member only, while `uid` is in `memberUids`, keys `callStartedMuted`, `updatedBy`, `updatedAt`, `schemaVersion` only, `schemaVersion == 1`, `callStartedMuted` a bool, `updatedBy == request.auth.uid`, `updatedAt == request.time`. Delete denied. An owner branch can be added inside `canWriteMemberSettings` later |
 | `calls/{callId}/private/{doc}` | denied | denied. Reserved |
 | `locks/{lockId}` | denied | denied. `locks/call` is the get-or-create anchor; Admin SDK only |
 | stories | — | not ruled / not shipped |

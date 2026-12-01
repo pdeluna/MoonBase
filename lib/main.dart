@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -31,21 +32,30 @@ import 'package:moonbase_skeleton/features/calendar/data/datasources/calendar_fi
 import 'package:moonbase_skeleton/features/calendar/data/repositories/calendar_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/providers/calendar_providers.dart';
 
+import 'package:moonbase_skeleton/features/calls/data/call_sound_cues.dart';
+import 'package:moonbase_skeleton/features/calls/data/call_sound_prefs.dart';
 import 'package:moonbase_skeleton/features/calls/data/datasources/call_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/platform/call_keep_alive.dart';
 import 'package:moonbase_skeleton/features/calls/data/platform/method_channel_call_foreground_service.dart';
+import 'package:moonbase_skeleton/features/calls/data/platform/method_channel_call_sound_player.dart';
+import 'package:moonbase_skeleton/features/calls/domain/call_sound_choices.dart';
 import 'package:moonbase_skeleton/features/calls/data/datasources/call_functions_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_call_media_session.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_room_call_media_driver.dart';
 import 'package:moonbase_skeleton/features/calls/data/repositories/call_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
 
+import 'package:moonbase_skeleton/features/notifications/data/datasources/member_call_settings_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firebase_notification_permission.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firestore_device_registration_store.dart';
+import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_push_message_opens.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_push_messaging.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/push_platform.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/device_registration_repository_impl.dart';
+import 'package:moonbase_skeleton/features/notifications/data/repositories/member_call_settings_repository_impl.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/member_call_settings_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/unregister_current_device.dart';
 
 import 'package:moonbase_skeleton/features/bases/data/datasources/base_firestore_data_source.dart';
@@ -138,6 +148,14 @@ void main() async {
     session: callMediaSession,
     service: const MethodChannelCallForegroundService(),
   );
+  // The session retains this listener for the process lifetime. The
+  // switch is read when a chime is about to play. Android only.
+  CallSoundCues(
+    session: callMediaSession,
+    choices: const NoBaseCallSoundChoices(),
+    player: callSoundPlayerFor(defaultTargetPlatform),
+    soundsEnabled: () => callSoundsEnabled(prefs),
+  );
 
   final overrides = <Override>[
     sharedPrefsProvider.overrideWithValue(prefs),
@@ -204,6 +222,12 @@ void main() async {
     notificationPermissionProvider.overrideWithValue(
       FirebaseNotificationPermission(prefs: prefs),
     ),
+    memberCallSettingsRepositoryProvider.overrideWithValue(
+      MemberCallSettingsRepositoryImpl(
+        source: MemberCallSettingsFirestoreDataSource(),
+      ),
+    ),
+    pushMessageOpensProvider.overrideWithValue(FirebasePushMessageOpens()),
     signedInUserIdProvider.overrideWith((ref) {
       return ref.watch(currentUserProvider).when(
             data: (user) => AsyncData<UserId?>(user?.id),
@@ -215,8 +239,7 @@ void main() async {
     beforeSignOutCallbacksProvider.overrideWith((ref) {
       return <Future<void> Function()>[
         () => unregisterCurrentDevice(
-              readUserId: () =>
-                  ref.read(currentUserProvider).asData?.value?.id,
+              readUserId: () => ref.read(currentUserProvider).asData?.value?.id,
               unregister: ref.read(unregisterDeviceProvider),
             ),
       ];

@@ -1,0 +1,35 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/entities/opened_push_message.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/repositories/push_message_opens.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/call_notification_opens.dart';
+
+/// Base id from a tapped `call_started` notification.
+///
+/// Held until the signed-in base list can select that base or drop the tap.
+final pendingCallBaseIdProvider = StateProvider<String?>((ref) => null);
+
+/// Chats tab on the home screen. The home screen applies this once mounted.
+const int chatsHomeTab = 1;
+
+/// Home tab requested before the home screen is mounted. Cleared once applied.
+final pendingHomeTabProvider = StateProvider<int?>((ref) => null);
+
+final pushMessageOpensProvider = Provider<PushMessageOpens>((ref) {
+  throw UnimplementedError('Provide PushMessageOpens in main.dart');
+});
+
+/// Watched once from the app. Sets [pendingCallBaseIdProvider] for a
+/// `call_started` tap and ignores every other message.
+final callNotificationOpensProvider = Provider<void>((ref) {
+  final CallNotificationOpens opens = CallNotificationOpens(
+    messages: ref.watch(pushMessageOpensProvider),
+    onCallStarted: (String baseId) {
+      ref.read(pendingCallBaseIdProvider.notifier).state = baseId;
+    },
+  );
+  final StreamSubscription<OpenedPushMessage> subscription = opens.listen();
+  unawaited(opens.deliverInitial());
+  ref.onDispose(subscription.cancel);
+});

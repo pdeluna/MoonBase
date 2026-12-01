@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { getMessaging } from "firebase-admin/messaging";
+import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { RoomServiceClient } from "livekit-server-sdk";
 import { livekitApiKey, livekitApiSecret, livekitUrl } from "./config/secrets";
@@ -11,10 +12,12 @@ import {
 } from "./calls/joinCall";
 import { handleLivekitWebhook } from "./calls/livekitWebhook";
 import { LivekitRoomGateway } from "./calls/roomGateway";
+import { AdminCallNotificationSender } from "./notifications/callNotificationSender";
 import {
   dedupeDeviceToken as dedupeStoredTokens,
   readFcmToken,
 } from "./notifications/dedupeDeviceToken";
+import { notifyCallStarted as sendCallStartedNotifications } from "./notifications/notifyCallStarted";
 
 if (getApps().length === 0) {
   initializeApp();
@@ -92,6 +95,23 @@ export const dedupeDeviceToken = onDocumentWritten(
       `users/${uid}/devices/${deviceId}`,
       readFcmToken(change.before),
       readFcmToken(change.after),
+    );
+  },
+);
+
+// Private (default auth): invoker is omitted. joinCall does not wait for this.
+export const notifyCallStarted = onDocumentCreated(
+  {
+    document: "bases/{baseId}/calls/{callId}",
+    region,
+  },
+  async (event) => {
+    const { baseId, callId } = event.params;
+    await sendCallStartedNotifications(
+      getFirestore(),
+      new AdminCallNotificationSender(getMessaging()),
+      baseId,
+      callId,
     );
   },
 );

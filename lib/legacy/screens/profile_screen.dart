@@ -9,6 +9,8 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_prov
     show currentUserProvider;
 import 'package:moonbase_skeleton/features/auth/presentation/providers/user_color_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_sounds_switch.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_alerts_switch.dart';
 import 'package:moonbase_skeleton/features/theme/presentation/providers/theme_providers.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -42,6 +44,7 @@ class ProfileScreen extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final user = ref.watch(currentUserProvider).valueOrNull;
+    final bases = ref.watch(basesListProvider).asData?.value;
     final userColor = ref.watch(currentUserColorProvider);
     final userTextColor = ref.watch(currentUserTextColorProvider);
 
@@ -108,6 +111,21 @@ class ProfileScreen extends ConsumerWidget {
                   );
             },
           ),
+          const CallSoundsSwitch(),
+          if (bases != null && bases.isNotEmpty) ...[
+            const ListTile(
+              title: Text(
+                'Call alerts',
+                key: Key('call-alerts-section'),
+              ),
+              subtitle: Text('When someone starts a call'),
+            ),
+            for (final base in bases)
+              CallAlertsSwitch(
+                baseId: base.id,
+                baseName: base.name,
+              ),
+          ],
           ListTile(
             leading: const Icon(Icons.logout),
             title: const Text('Log out'),
