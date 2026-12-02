@@ -200,6 +200,161 @@ void main() {
     );
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+      'a locked accept whose leave fails ends the mode and goes home',
+      (tester) async {
+    final CallWidgetHarness harness = CallWidgetHarness();
+    addTearDown(harness.close);
+    final _OrderPresenter presenter = _OrderPresenter(
+      claim: const LockedCall(baseId: 'base-2', callId: 'new-call'),
+    );
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: CallId('old-call'),
+    );
+    when(() => harness.leave(any())).thenAnswer((_) async {
+      presenter.record('leave');
+      return const Left(NetworkFailure('offline'));
+    });
+    when(() => harness.join(any())).thenAnswer((_) async {
+      presenter.record('join');
+      return const Right(
+        CallTicket(callId: 'new-call', url: 'wss://example', token: 't'),
+      );
+    });
+    harness.start();
+
+    final GoRouter router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        GoRoute(
+          path: '/home',
+          builder: (_, __) => const Scaffold(body: Text('home')),
+        ),
+        GoRoute(
+          path: callRoutePath,
+          builder: (_, state) => CallScreen(
+            baseId: state.pathParameters['baseId']!,
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...harness.overrides,
+          ringPresenterProvider.overrideWithValue(presenter),
+          leaveCallUseCaseProvider.overrideWithValue(harness.leave),
+          callMediaSessionProvider.overrideWithValue(harness.media),
+          routerProvider.overrideWithValue(router),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+
+    final ProviderContainer container = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+    );
+    await openAndJoinRingAccept(
+      container,
+      PendingRingAccept(
+        baseId: 'base-2',
+        callId: 'new-call',
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 60000,
+        acceptedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(presenter.order, contains('endLockedCall'));
+    expect(presenter.order, isNot(contains('join')));
+    expect(container.read(lockedCallModeProvider), isNull);
+    expect(router.state.uri.path, '/home');
+  });
+
+  testWidgets(
+      'an unlocked accept whose leave fails does not push the call route',
+      (tester) async {
+    final CallWidgetHarness harness = CallWidgetHarness(baseId: 'base-2');
+    addTearDown(harness.close);
+    final _OrderPresenter presenter = _OrderPresenter(claim: null);
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: CallId('old-call'),
+    );
+    when(() => harness.leave(any())).thenAnswer((_) async {
+      presenter.record('leave');
+      return const Left(NetworkFailure('offline'));
+    });
+    when(() => harness.join(any())).thenAnswer((_) async {
+      presenter.record('join');
+      return const Right(
+        CallTicket(callId: 'new-call', url: 'wss://example', token: 't'),
+      );
+    });
+    harness.start();
+
+    final GoRouter router = GoRouter(
+      initialLocation: '/profile',
+      routes: [
+        GoRoute(
+          path: '/home',
+          builder: (_, __) => const Scaffold(body: Text('home')),
+        ),
+        GoRoute(
+          path: '/profile',
+          builder: (_, __) => const Scaffold(body: Text('profile')),
+        ),
+        GoRoute(
+          path: callRoutePath,
+          builder: (_, state) => CallScreen(
+            baseId: state.pathParameters['baseId']!,
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...harness.overrides,
+          ringPresenterProvider.overrideWithValue(presenter),
+          leaveCallUseCaseProvider.overrideWithValue(harness.leave),
+          callMediaSessionProvider.overrideWithValue(harness.media),
+          routerProvider.overrideWithValue(router),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+
+    final ProviderContainer container = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+    );
+    await openAndJoinRingAccept(
+      container,
+      PendingRingAccept(
+        baseId: 'base-2',
+        callId: 'new-call',
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 60000,
+        acceptedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+
+    expect(router.state.uri.path, '/home');
+    await tester.pump();
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(presenter.order, <String>['readLockedCall', 'leave']);
+    expect(presenter.order, isNot(contains('join')));
+    expect(router.state.uri.path, '/home');
+  });
 }
 
 class _OrderPresenter implements RingPresenter {

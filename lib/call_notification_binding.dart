@@ -211,7 +211,17 @@ Future<void> openAndJoinRingAccept(
     if (router.state.uri.path != location) {
       router.go(location);
     }
-    await _leaveAndJoin(container, accept);
+    final bool joined = await _leaveAndJoin(container, accept);
+    if (!joined) {
+      try {
+        await presenter.endLockedCall();
+        container.read(lockedCallModeProvider.notifier).state =
+            await presenter.readLockedCall();
+      } catch (error, stackTrace) {
+        debugPrint('end locked call failed: $error\n$stackTrace');
+      }
+      container.read(routerProvider).go('/home');
+    }
     return;
   }
 
@@ -233,7 +243,8 @@ Future<void> _leaveJoinAndPush(
   ProviderContainer container,
   PendingRingAccept accept,
 ) async {
-  await _leaveAndJoin(container, accept);
+  final bool joined = await _leaveAndJoin(container, accept);
+  if (!joined) return;
   final String location = callLocation(accept.baseId);
   final router = container.read(routerProvider);
   if (router.state.uri.path != location) {
@@ -241,7 +252,7 @@ Future<void> _leaveJoinAndPush(
   }
 }
 
-Future<void> _leaveAndJoin(
+Future<bool> _leaveAndJoin(
   ProviderContainer container,
   PendingRingAccept accept,
 ) async {
@@ -255,7 +266,7 @@ Future<void> _leaveAndJoin(
         await container.read(leaveCallUseCaseProvider)(const NoParams());
     if (left.isLeft) {
       debugPrint('ring accept could not leave the current call');
-      return;
+      return false;
     }
   }
   final CallScope scope = CallScope.base(BaseId(accept.baseId));
@@ -266,4 +277,5 @@ Future<void> _leaveAndJoin(
           ),
     );
   }
+  return true;
 }
