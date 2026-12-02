@@ -14,6 +14,7 @@ internal const val EXTRA_CALLER_NAME = "moonbase_ring_caller_name"
 internal const val EXTRA_TITLE = "moonbase_ring_title"
 internal const val EXTRA_BODY = "moonbase_ring_body"
 internal const val EXTRA_LOCKED_CALL = "moonbase_ring_locked_call"
+internal const val EXTRA_AUTO_ACCEPT = "moonbase_ring_auto_accept"
 
 internal const val ACTION_ACCEPT = "accept"
 internal const val ACTION_OPEN_BASE = "open_base"
@@ -96,6 +97,15 @@ internal fun acceptActivityIntent(
         putExtra(EXTRA_ACTION, ACTION_ACCEPT)
         putRingFields(fields)
         if (lockedCall) putExtra(EXTRA_LOCKED_CALL, true)
+    }
+}
+
+/** Notification Answer: opens the ring screen and accepts without a drag. */
+internal fun autoAcceptIntent(context: Context, fields: RingFields): Intent {
+    return Intent(context, RingFullScreenActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        putRingFields(fields)
+        putExtra(EXTRA_AUTO_ACCEPT, true)
     }
 }
 

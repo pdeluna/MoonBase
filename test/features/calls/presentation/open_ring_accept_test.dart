@@ -30,7 +30,8 @@ import 'call_widget_harness.dart';
 void main() {
   setUpAll(registerCallWidgetFallbacks);
 
-  testWidgets('the accept path reads the claim before leaving the old call',
+  testWidgets(
+      'a locked claim for this base goes to the call before leaving the old call',
       (tester) async {
     final CallWidgetHarness harness = CallWidgetHarness();
     addTearDown(harness.close);
@@ -107,12 +108,97 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-        presenter.order.take(2).toList(), <String>['readLockedCall', 'leave']);
+      presenter.order.take(2).toList(),
+      <String>['readLockedCall', 'leave'],
+    );
     expect(
       container.read(lockedCallModeProvider),
       const LockedCall(baseId: 'base-2', callId: 'new-call'),
     );
     expect(router.state.uri.path, '/call/base-2');
+  });
+
+  testWidgets('with no claim, home mounts before join and the call is pushed',
+      (tester) async {
+    final CallWidgetHarness harness = CallWidgetHarness(baseId: 'base-2');
+    addTearDown(harness.close);
+    final _OrderPresenter presenter = _OrderPresenter(claim: null);
+    final Completer<Either<Failure, CallTicket>> gate =
+        Completer<Either<Failure, CallTicket>>();
+    harness.media.current =
+        const CallSessionSnapshot(state: CallSessionState.idle);
+    when(() => harness.join(any())).thenAnswer((invocation) async {
+      presenter.record('join');
+      return gate.future;
+    });
+    harness.start();
+
+    final GoRouter router = GoRouter(
+      initialLocation: '/profile',
+      routes: [
+        GoRoute(
+          path: '/home',
+          builder: (_, __) => const Scaffold(body: Text('home')),
+        ),
+        GoRoute(
+          path: '/profile',
+          builder: (_, __) => const Scaffold(body: Text('profile')),
+        ),
+        GoRoute(
+          path: callRoutePath,
+          builder: (_, state) => CallScreen(
+            baseId: state.pathParameters['baseId']!,
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...harness.overrides,
+          ringPresenterProvider.overrideWithValue(presenter),
+          leaveCallUseCaseProvider.overrideWithValue(harness.leave),
+          callMediaSessionProvider.overrideWithValue(harness.media),
+          routerProvider.overrideWithValue(router),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+    expect(router.state.uri.path, '/profile');
+
+    final ProviderContainer container = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+    );
+    await openAndJoinRingAccept(
+      container,
+      PendingRingAccept(
+        baseId: 'base-2',
+        callId: 'new-call',
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 60000,
+        acceptedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+
+    expect(router.state.uri.path, '/home');
+    expect(presenter.order, <String>['readLockedCall']);
+
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+
+    expect(presenter.order, <String>['readLockedCall', 'join']);
+    expect(router.state.uri.path, '/call/base-2');
+    expect(container.read(lockedCallModeProvider), isNull);
+
+    gate.complete(
+      const Right(
+        CallTicket(callId: 'new-call', url: 'wss://example', token: 't'),
+      ),
+    );
+    await tester.pumpAndSettle();
   });
 }
 

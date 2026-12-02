@@ -194,7 +194,8 @@ Future<void> _endLockedCallQuietly(Ref ref) async {
 }
 
 /// Joins a pending Accept. Reads the locked-call claim before leaving any
-/// current call, then replaces the route with the call screen.
+/// current call. A locked claim for this base goes straight to the call
+/// screen; otherwise home mounts first so chat can hear a join failure.
 Future<void> openAndJoinRingAccept(
   ProviderContainer container,
   PendingRingAccept accept,
@@ -203,12 +204,47 @@ Future<void> openAndJoinRingAccept(
   final LockedCall? claim = await presenter.readLockedCall();
   container.read(lockedCallModeProvider.notifier).state = claim;
 
+  final bool lockedForAccept = claim != null && claim.baseId == accept.baseId;
+  if (lockedForAccept) {
+    final String location = callLocation(accept.baseId);
+    final router = container.read(routerProvider);
+    if (router.state.uri.path != location) {
+      router.go(location);
+    }
+    await _leaveAndJoin(container, accept);
+    return;
+  }
+
+  final router = container.read(routerProvider);
+  if (router.state.uri.path != '/home') {
+    router.go('/home');
+  }
+  // Home builds the Chats tab on the next frame. Join on the frame after
+  // that, so the chat screen is listening for a call-ended failure.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_leaveJoinAndPush(container, accept));
+    });
+  });
+  WidgetsBinding.instance.ensureVisualUpdate();
+}
+
+Future<void> _leaveJoinAndPush(
+  ProviderContainer container,
+  PendingRingAccept accept,
+) async {
+  await _leaveAndJoin(container, accept);
   final String location = callLocation(accept.baseId);
   final router = container.read(routerProvider);
   if (router.state.uri.path != location) {
-    router.go(location);
+    unawaited(router.push(location));
   }
+}
 
+Future<void> _leaveAndJoin(
+  ProviderContainer container,
+  PendingRingAccept accept,
+) async {
   final snapshot = container.read(callMediaSessionProvider).current;
   final bool busy = snapshot.state == CallSessionState.connecting ||
       snapshot.state == CallSessionState.connected ||

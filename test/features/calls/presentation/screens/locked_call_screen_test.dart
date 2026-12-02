@@ -154,7 +154,7 @@ void main() {
   });
 
   testWidgets(
-      'with a claim for this base, finishing calls endLockedCall and does not pop',
+      'with a claim for this base, finishing calls endLockedCall then /home',
       (tester) async {
     const callId = CallId('call-1');
     harness.media.current = const CallSessionSnapshot(
@@ -188,8 +188,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(presenter.endCalls, 1);
-    expect(router.state.uri.path, callLocation(harness.scope.id));
-    expect(find.text('Leave'), findsOneWidget);
+    expect(router.state.uri.path, '/home');
+    expect(find.text('home'), findsOneWidget);
   });
 
   testWidgets(

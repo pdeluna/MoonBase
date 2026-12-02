@@ -44,12 +44,33 @@ class CallScreen extends ConsumerStatefulWidget {
 class _CallScreenState extends ConsumerState<CallScreen> {
   var _popScheduled = false;
 
+  /// False until this screen has been active for the current claim (or for
+  /// an unlocked call). Stops a locked handoff from ending the claim when
+  /// leave makes the session idle before join sets [CallState.isJoining].
+  var _sawActiveSession = false;
+  String? _trackedClaimCallId;
+
   CallScope get _scope => CallScope.base(BaseId(widget.baseId));
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(callControllerProvider(_scope));
     final LockedCall? claim = ref.watch(lockedCallModeProvider);
+    if (claim?.callId != _trackedClaimCallId) {
+      _trackedClaimCallId = claim?.callId;
+      // A new claim (handoff) starts fresh. Clearing the claim after
+      // endLockedCall must not reopen the unlocked pop path.
+      if (claim != null) {
+        _sawActiveSession = false;
+        _popScheduled = false;
+      }
+    }
+    final bool activeForClaim = state.isJoining ||
+        (claim != null &&
+            state.callId?.value == claim.callId &&
+            state.session != CallSessionState.idle) ||
+        (claim == null && state.session != CallSessionState.idle);
+    if (activeForClaim) _sawActiveSession = true;
     ref.listen<CallState>(callControllerProvider(_scope), (_, next) {
       _popIfFinished(next);
     });
@@ -163,13 +184,23 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   void _popIfFinished(CallState state) {
     if (_popScheduled) return;
     if (state.isJoining || state.session != CallSessionState.idle) return;
-    _popScheduled = true;
     final LockedCall? claim = ref.read(lockedCallModeProvider);
+    // A locked handoff can idle before join. Wait until this claim has been
+    // active. Unlocked finishes still pop on the first idle.
+    if (claim != null && !_sawActiveSession) return;
+    _popScheduled = true;
     if (claim != null) {
       if (claim.baseId == widget.baseId) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
           if (!mounted) return;
-          unawaited(ref.read(ringPresenterProvider).endLockedCall());
+          final presenter = ref.read(ringPresenterProvider);
+          await presenter.endLockedCall();
+          if (!mounted) return;
+          // Converge the projection before leaving, so the redirect allows /home.
+          ref.read(lockedCallModeProvider.notifier).state =
+              await presenter.readLockedCall();
+          if (!mounted) return;
+          context.go('/home');
         });
       }
       return;
