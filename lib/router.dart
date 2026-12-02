@@ -1,16 +1,23 @@
-import 'package:go_router/go_router.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:moonbase_skeleton/core/app_navigator.dart';
 import 'package:moonbase_skeleton/features/auth/domain/entities/user.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_providers.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/locked_call.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/locked_call_redirect.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/screens/call_screen.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/screens/chat_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/splash_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/login_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/signup_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/home_screen.dart';
-import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
-import 'package:moonbase_skeleton/features/calls/presentation/screens/call_screen.dart';
-import 'package:moonbase_skeleton/features/chat/presentation/screens/chat_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/profile_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/base_picker_screen.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/screens/invites_screen.dart';
@@ -37,13 +44,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         'RouterProvider: Auth state changed, refreshing redirect: $next');
     refresh.bump();
   });
+  ref.listen<LockedCall?>(lockedCallModeProvider, (_, __) {
+    refresh.bump();
+  });
 
   debugPrint(
     'RouterProvider: Building router once with auth state: '
     '${ref.read(currentUserProvider)}',
   );
 
-  final router = GoRouter(
+  late final GoRouter router;
+  router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: refresh,
@@ -55,9 +66,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/chat', builder: (_, __) => const ChatScreen()),
       GoRoute(
         path: callRoutePath,
-        builder: (_, state) => CallScreen(
-          baseId: state.pathParameters['baseId']!,
-        ),
+        pageBuilder: (context, state) {
+          final Widget child = CallScreen(
+            baseId: state.pathParameters['baseId']!,
+          );
+          if (ref.read(lockedCallModeProvider) != null) {
+            return NoTransitionPage<void>(
+              key: state.pageKey,
+              child: child,
+            );
+          }
+          return MaterialPage<void>(
+            key: state.pageKey,
+            child: child,
+          );
+        },
       ),
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       GoRoute(
@@ -65,7 +88,28 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/invites', builder: (_, __) => const InvitesScreen()),
     ],
     redirect: (context, state) {
-      final loc = state.uri.toString();
+      final loc = state.uri.path;
+      final LockedCall? claim = ref.read(lockedCallModeProvider);
+      final matches = router.routerDelegate.currentConfiguration;
+      final String currentPath =
+          matches.isEmpty ? '' : matches.uri.path;
+      final String? locked = lockedCallRedirect(
+        claim: claim,
+        requestedPath: loc,
+        currentPath: currentPath,
+        onRequestDismiss: () {
+          unawaited(ref.read(ringPresenterProvider).requestDismissKeyguard());
+        },
+      );
+      if (locked != null) {
+        debugPrint('Router: Locked call redirect to $locked');
+        return locked;
+      }
+      if (claim != null) {
+        debugPrint('Router: Locked call allowing $loc');
+        return null;
+      }
+
       final sessionNow = ref.read(currentUserProvider);
       final user = sessionNow.valueOrNull;
       debugPrint('Router: redirect called with location: $loc, user: $user');

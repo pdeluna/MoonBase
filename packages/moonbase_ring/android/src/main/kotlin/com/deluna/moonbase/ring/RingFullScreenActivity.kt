@@ -92,7 +92,15 @@ class RingFullScreenActivity : Activity() {
     private fun onAccept() {
         if (dismissingKeyguard) return
         val keyguard = getSystemService(KeyguardManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && keyguard?.isKeyguardLocked == true) {
+        val locked = keyguard?.isKeyguardLocked == true
+        if (locked &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+            RingRecords.answerWithoutUnlocking(this)
+        ) {
+            openAccepted(lockedCall = true)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && locked) {
             dismissingKeyguard = true
             keyguard.requestDismissKeyguard(
                 this,
@@ -113,7 +121,7 @@ class RingFullScreenActivity : Activity() {
             )
             return
         }
-        if (keyguard?.isKeyguardLocked == true) {
+        if (locked) {
             springBack()
             return
         }
@@ -143,13 +151,13 @@ class RingFullScreenActivity : Activity() {
         }
     }
 
-    private fun openAccepted() {
+    private fun openAccepted(lockedCall: Boolean = false) {
         if (shouldFinish()) {
             finish()
             return
         }
         val fields = fields()
-        startActivity(acceptActivityIntent(this, fields))
+        startActivity(acceptActivityIntent(this, fields, lockedCall = lockedCall))
         RingActions.accept(this, fields)
     }
 

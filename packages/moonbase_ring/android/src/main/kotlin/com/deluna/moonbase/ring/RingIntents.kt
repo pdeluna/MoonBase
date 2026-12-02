@@ -13,6 +13,7 @@ internal const val EXTRA_DEADLINE = "moonbase_ring_deadline"
 internal const val EXTRA_CALLER_NAME = "moonbase_ring_caller_name"
 internal const val EXTRA_TITLE = "moonbase_ring_title"
 internal const val EXTRA_BODY = "moonbase_ring_body"
+internal const val EXTRA_LOCKED_CALL = "moonbase_ring_locked_call"
 
 internal const val ACTION_ACCEPT = "accept"
 internal const val ACTION_OPEN_BASE = "open_base"
@@ -86,10 +87,15 @@ internal fun launchActivityIntent(context: Context): Intent {
     }
 }
 
-internal fun acceptActivityIntent(context: Context, fields: RingFields): Intent {
+internal fun acceptActivityIntent(
+    context: Context,
+    fields: RingFields,
+    lockedCall: Boolean = false,
+): Intent {
     return launchActivityIntent(context).apply {
         putExtra(EXTRA_ACTION, ACTION_ACCEPT)
         putRingFields(fields)
+        if (lockedCall) putExtra(EXTRA_LOCKED_CALL, true)
     }
 }
 

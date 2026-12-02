@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/debug/firebase_debug_harness.dart';
 import 'package:moonbase_skeleton/call_notification_binding.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_auth_leave.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/answer_without_unlocking_sync.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_appearance_sync.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
@@ -193,6 +194,7 @@ class App extends ConsumerWidget {
     // Opens a tapped call notification once the signed-in base list is ready.
     ref.watch(callNotificationBindingProvider);
     ref.watch(ringBindingProvider);
+    ref.watch(lockedCallBindingProvider);
     final themeMode = ref.watch(themeControllerProvider);
 
     return MaterialApp.router(

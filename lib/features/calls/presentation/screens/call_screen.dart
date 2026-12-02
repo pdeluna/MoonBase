@@ -2,14 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/member_presentation_provider.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_participant.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/locked_call.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/ring_scope.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_controller.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_sheet.dart';
 
 /// The open call for one base.
@@ -24,6 +28,10 @@ import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_sheet
 /// join that never started, a failed join, a leave, or a remote end. An
 /// open ring sheet is popped with it. A join that does start sets
 /// [CallState.isJoining] before the push.
+///
+/// While a locked-call claim is held, Back asks for unlock instead of
+/// leaving, Ring is hidden, and a finish for this base ends the claim
+/// instead of popping.
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({super.key, required this.baseId});
 
@@ -41,6 +49,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(callControllerProvider(_scope));
+    final LockedCall? claim = ref.watch(lockedCallModeProvider);
     ref.listen<CallState>(callControllerProvider(_scope), (_, next) {
       _popIfFinished(next);
     });
@@ -48,89 +57,123 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
     final showToggles = state.session == CallSessionState.connected ||
         state.session == CallSessionState.reconnecting;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Call'),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              _status(state),
-              style: Theme.of(context).textTheme.titleMedium,
+    final bool canPopNavigator = Navigator.of(context).canPop();
+    return PopScope(
+      canPop: claim == null && canPopNavigator,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        _onBack(claim);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Call'),
+          // Locked accept uses go(), so the stack is empty and implyLeading
+          // would hide Back. Always show it and route through [_onBack].
+          leading: BackButton(onPressed: () => _onBack(claim)),
+        ),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                _status(state),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              children: [
-                for (final participant in state.participants)
-                  _ParticipantRow(participant: participant),
-              ],
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final participant in state.participants)
+                    _ParticipantRow(participant: participant),
+                ],
+              ),
             ),
-          ),
-          if (showToggles) ...[
-            SwitchListTile(
-              title: const Text('Mute'),
-              value: state.isMuted,
-              onChanged: (_) {
-                unawaited(
-                  ref
-                      .read(callControllerProvider(_scope).notifier)
-                      .toggleMute(),
-                );
-              },
-            ),
-            SwitchListTile(
-              title: const Text('Speaker'),
-              value: state.isSpeakerOn,
-              onChanged: (_) {
-                unawaited(
-                  ref
-                      .read(callControllerProvider(_scope).notifier)
-                      .toggleSpeaker(),
-                );
-              },
-            ),
-            if (state.callId != null)
-              ListTile(
-                key: const Key('call-ring'),
-                title: const Text('Ring'),
-                onTap: () {
-                  final callId = state.callId;
-                  if (callId == null) return;
+            if (showToggles) ...[
+              SwitchListTile(
+                title: const Text('Mute'),
+                value: state.isMuted,
+                onChanged: (_) {
                   unawaited(
-                    RingSheet.show(
-                      context,
-                      RingScope(
-                        baseId: BaseId(widget.baseId),
-                        callId: callId,
-                      ),
-                    ),
+                    ref
+                        .read(callControllerProvider(_scope).notifier)
+                        .toggleMute(),
                   );
                 },
               ),
-          ],
-          Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: TextButton(
-              onPressed: () {
-                unawaited(
-                  ref.read(callControllerProvider(_scope).notifier).leave(),
-                );
-              },
-              child: const Text('Leave'),
+              SwitchListTile(
+                title: const Text('Speaker'),
+                value: state.isSpeakerOn,
+                onChanged: (_) {
+                  unawaited(
+                    ref
+                        .read(callControllerProvider(_scope).notifier)
+                        .toggleSpeaker(),
+                  );
+                },
+              ),
+              if (claim == null && state.callId != null)
+                ListTile(
+                  key: const Key('call-ring'),
+                  title: const Text('Ring'),
+                  onTap: () {
+                    final callId = state.callId;
+                    if (callId == null) return;
+                    unawaited(
+                      RingSheet.show(
+                        context,
+                        RingScope(
+                          baseId: BaseId(widget.baseId),
+                          callId: callId,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+            Padding(
+              padding: const EdgeInsets.only(bottom: 24),
+              child: TextButton(
+                onPressed: () {
+                  unawaited(
+                    ref.read(callControllerProvider(_scope).notifier).leave(),
+                  );
+                },
+                child: const Text('Leave'),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  void _onBack(LockedCall? claim) {
+    if (claim != null) {
+      unawaited(ref.read(ringPresenterProvider).requestDismissKeyguard());
+      return;
+    }
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    context.go('/home');
   }
 
   void _popIfFinished(CallState state) {
     if (_popScheduled) return;
     if (state.isJoining || state.session != CallSessionState.idle) return;
     _popScheduled = true;
+    final LockedCall? claim = ref.read(lockedCallModeProvider);
+    if (claim != null) {
+      if (claim.baseId == widget.baseId) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          unawaited(ref.read(ringPresenterProvider).endLockedCall());
+        });
+      }
+      return;
+    }
     // Back uses the navigator. Pop the same way, after this frame, so a
     // failure that lands during build does not pop mid-build. Pop back to
     // this route first so an open ring sheet goes with the call screen.
@@ -141,7 +184,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       if (route != null) {
         navigator.popUntil((candidate) => candidate == route);
       }
-      if (navigator.canPop()) navigator.pop();
+      if (navigator.canPop()) {
+        navigator.pop();
+      } else {
+        context.go('/home');
+      }
     });
   }
 }

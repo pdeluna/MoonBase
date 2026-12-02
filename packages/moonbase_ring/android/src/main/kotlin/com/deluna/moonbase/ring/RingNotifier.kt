@@ -134,7 +134,11 @@ internal object RingNotifier {
         return activityPendingIntent(
             context,
             requestCode(fields.baseId, fields.callId, ACTION_ACCEPT_CODE),
-            acceptActivityIntent(context, fields),
+            acceptActivityIntent(
+                context,
+                fields,
+                lockedCall = RingRecords.answerWithoutUnlocking(context),
+            ),
         )
     }
 
