@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import com.deluna.moonbase.ring.R
 
 internal const val RING_CHANNEL_ID = "ring_default_v1"
@@ -129,22 +130,20 @@ internal object RingNotifier {
         )
     }
 
-    private fun acceptAction(context: Context, fields: RingFields): NotificationCompat.Action {
-        val intent = activityPendingIntent(
+    private fun acceptIntent(context: Context, fields: RingFields): PendingIntent {
+        return activityPendingIntent(
             context,
             requestCode(fields.baseId, fields.callId, ACTION_ACCEPT_CODE),
             acceptActivityIntent(context, fields),
         )
-        return NotificationCompat.Action.Builder(0, "Accept", intent).build()
     }
 
-    private fun declineAction(context: Context, fields: RingFields): NotificationCompat.Action {
-        val intent = broadcastPendingIntent(
+    private fun declineIntent(context: Context, fields: RingFields): PendingIntent {
+        return broadcastPendingIntent(
             context,
             requestCode(fields.baseId, fields.callId, ACTION_DECLINE_CODE),
             broadcastIntent(context, KIND_DECLINE, fields),
         )
-        return NotificationCompat.Action.Builder(0, "Decline", intent).build()
     }
 
     private fun deleteIntent(context: Context, fields: RingFields): PendingIntent {
@@ -184,6 +183,14 @@ internal object RingNotifier {
         insistent: Boolean,
     ): Notification {
         val fields = fieldsOf(record)
+        val fullScreen = fullScreenPending(context, record)
+        // Android rejects CallStyle unless the notification belongs to a
+        // foreground service or carries a full-screen intent. The service
+        // path is a phone-call foreground service, so it always qualifies.
+        // The fallback qualifies only when the full-screen intent is set.
+        val useCallStyle = !insistent || fullScreen != null
+        val decline = declineIntent(context, fields)
+        val accept = acceptIntent(context, fields)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_ring_notification)
             .setContentTitle(record.title)
@@ -195,10 +202,21 @@ internal object RingNotifier {
             .setAutoCancel(false)
             .setContentIntent(contentIntent(context, record))
             .setDeleteIntent(deleteIntent(context, fields))
-            .addAction(declineAction(context, fields))
-            .addAction(acceptAction(context, fields))
             .apply {
-                fullScreenPending(context, record)?.let { setFullScreenIntent(it, true) }
+                if (useCallStyle) {
+                    val caller = Person.Builder()
+                        .setName(record.callerName.ifBlank { "MoonBase" })
+                        .setImportant(true)
+                        .build()
+                    setStyle(
+                        NotificationCompat.CallStyle.forIncomingCall(caller, decline, accept),
+                    )
+                    addPerson(caller)
+                } else {
+                    addAction(NotificationCompat.Action.Builder(0, "Decline", decline).build())
+                    addAction(NotificationCompat.Action.Builder(0, "Accept", accept).build())
+                }
+                fullScreen?.let { setFullScreenIntent(it, true) }
                 if (insistent) {
                     setTimeoutAfter(record.deadlineMs - System.currentTimeMillis())
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
