@@ -15,10 +15,13 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import androidx.core.view.ViewCompat
@@ -31,10 +34,10 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * The moon sits in the centre of a faint orbit. Dragging follows the finger
- * with resistance and grows the moon as it approaches the ring. Releasing
- * downward declines; any other direction that clears the ring, or a fling
- * with some travel, answers. A short release springs home.
+ * The moon sits in the centre of a faint orbit. A drag starts on the moon and
+ * follows the finger from there, with resistance, growing as it approaches
+ * the ring. Releasing downward declines; any other direction that clears the
+ * ring, or a fling with some travel, answers. A tap springs home.
  *
  * The logo bitmap is cached for the process. A launcher-icon fallback belongs
  * to this view and is recycled with it.
@@ -59,6 +62,7 @@ internal class RingMoonControl(
     private val arcRect = RectF()
     private val shaderMatrix = Matrix()
     private val overshoot = OvershootInterpolator(OVERSHOOT)
+    private val decelerate = DecelerateInterpolator()
 
     private val moonImage = MoonImages.acquire(context)
     private var moonShader: BitmapShader? = null
@@ -76,6 +80,8 @@ internal class RingMoonControl(
     private var activePointer = MotionEvent.INVALID_POINTER_ID
     private var downX = 0f
     private var downY = 0f
+    private var startOffsetX = 0f
+    private var startOffsetY = 0f
     private var velocityTracker: VelocityTracker? = null
     private var motion: ValueAnimator? = null
     private var motionToken = 0
@@ -89,6 +95,7 @@ internal class RingMoonControl(
         ViewCompat.addAccessibilityAction(this, "Accept") { _, _ ->
             if (!settled) {
                 abandonGesture()
+                confirmCommit()
                 onAccept()
             }
             true
@@ -96,6 +103,7 @@ internal class RingMoonControl(
         ViewCompat.addAccessibilityAction(this, "Decline") { _, _ ->
             if (!settled) {
                 abandonGesture()
+                confirmCommit()
                 onDecline()
             }
             true
@@ -223,7 +231,13 @@ internal class RingMoonControl(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (settled || dragging) return true
+                if (!grabbedMoon(event.x, event.y)) return false
                 parent?.requestDisallowInterceptTouchEvent(true)
+                val drifting = motion == null && !settled
+                startOffsetX = offsetX + if (drifting) driftX else 0f
+                startOffsetY = offsetY + if (drifting) driftY else 0f
+                offsetX = startOffsetX
+                offsetY = startOffsetY
                 activePointer = event.getPointerId(0)
                 dragging = true
                 crossed = false
@@ -294,7 +308,12 @@ internal class RingMoonControl(
         }
         val drawn = hypot(offsetX, offsetY)
         val travel = hypot(x - downX, y - downY)
-        val fling = hypot(vx, vy) >= dp(FLING_DP_PER_S) &&
+        if (travel < touchSlop()) {
+            springToCenter()
+            return
+        }
+        val speed = hypot(vx, vy)
+        val fling = speed >= dp(FLING_DP_PER_S) &&
             (drawn >= FLING_MIN_DRAWN * radius || travel >= dp(FLING_MIN_TRAVEL_DP))
         if (!fling && drawn < radius) {
             springToCenter()
@@ -302,15 +321,16 @@ internal class RingMoonControl(
         }
         val dx = if (fling) vx else offsetX
         val dy = if (fling) vy else offsetY
-        if (isDecline(dx, dy)) drop() else fly(dx, dy)
+        if (isDecline(dx, dy)) drop(fling, vy.coerceAtLeast(0f)) else fly(dx, dy, fling, speed)
     }
 
-    private fun fly(dx: Float, dy: Float) {
+    private fun fly(dx: Float, dy: Float, fling: Boolean, speed: Float) {
         val length = hypot(dx, dy)
         if (length <= 0f) {
             springToCenter()
             return
         }
+        confirmCommit()
         if (!ValueAnimator.areAnimatorsEnabled()) {
             onAccept()
             return
@@ -326,7 +346,8 @@ internal class RingMoonControl(
         val distance = hypot(width.toFloat(), height.toFloat()).coerceAtLeast(dp(DROP_DP))
         val radius = orbitRadius()
         motion = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = FLY_MS
+            duration = throwDuration(distance, speed, fling)
+            interpolator = decelerate
             addUpdateListener {
                 val t = it.animatedValue as Float
                 offsetX = fromX + stepX * distance * t
@@ -347,7 +368,8 @@ internal class RingMoonControl(
         }
     }
 
-    private fun drop() {
+    private fun drop(fling: Boolean, downwardSpeed: Float) {
+        confirmCommit()
         if (!ValueAnimator.areAnimatorsEnabled()) {
             onDecline()
             return
@@ -358,7 +380,8 @@ internal class RingMoonControl(
         val fromY = offsetY
         val distance = dp(DROP_DP)
         motion = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = DROP_MS
+            duration = throwDuration(distance, downwardSpeed, fling)
+            interpolator = decelerate
             addUpdateListener {
                 val t = it.animatedValue as Float
                 offsetY = fromY + distance * t
@@ -377,10 +400,18 @@ internal class RingMoonControl(
         }
     }
 
+    private fun grabbedMoon(x: Float, y: Float): Boolean {
+        val drifting = motion == null && !settled && !dragging
+        val moonX = width / 2f + offsetX + if (drifting) driftX else 0f
+        val moonY = height / 2f + offsetY + if (drifting) driftY else 0f
+        val reach = moonRadius() * scale + dp(16f)
+        return hypot(x - moonX, y - moonY) <= reach
+    }
+
     private fun moveTo(x: Float, y: Float) {
         val radius = orbitRadius()
-        val dx = x - width / 2f
-        val dy = y - height / 2f
+        val dx = startOffsetX + (x - downX)
+        val dy = startOffsetY + (y - downY)
         val distance = hypot(dx, dy)
         val drawn = resist(distance, radius)
         if (distance > 0f) {
@@ -495,6 +526,25 @@ internal class RingMoonControl(
     private fun moonScale(drawn: Float, radius: Float): Float {
         if (!ValueAnimator.areAnimatorsEnabled() || radius <= 0f) return 1f
         return 1f + 0.4f * (drawn / radius).coerceAtMost(1f)
+    }
+
+    private fun throwDuration(distance: Float, speed: Float, fling: Boolean): Long {
+        if (!fling) return 300L
+        if (speed <= 0f) return 350L
+        return (distance / speed * 1000f).toLong().coerceIn(180L, 350L)
+    }
+
+    private fun confirmCommit() {
+        val kind = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        performHapticFeedback(kind)
+    }
+
+    private fun touchSlop(): Float {
+        return ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     }
 
     private fun resist(distance: Float, radius: Float): Float {
