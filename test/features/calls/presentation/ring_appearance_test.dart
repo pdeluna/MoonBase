@@ -132,6 +132,9 @@ class _RecordingPresenter implements RingPresenter {
   }
 
   @override
+  Future<void> setAnswerWithoutUnlocking(bool enabled) async {}
+
+  @override
   Future<void> show(RingPayload ring) async {}
 
   @override

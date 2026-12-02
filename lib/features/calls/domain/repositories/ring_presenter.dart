@@ -25,4 +25,7 @@ abstract class RingPresenter {
 
   /// Stores the colours the incoming-call screen paints.
   Future<void> setAppearance(RingAppearance appearance);
+
+  /// Stores whether a locked Accept answers without unlocking.
+  Future<void> setAnswerWithoutUnlocking(bool enabled);
 }

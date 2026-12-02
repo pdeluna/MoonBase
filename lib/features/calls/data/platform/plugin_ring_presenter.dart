@@ -136,4 +136,9 @@ class PluginRingPresenter implements RingPresenter {
       decline: appearance.decline,
     );
   }
+
+  @override
+  Future<void> setAnswerWithoutUnlocking(bool enabled) {
+    return _ring.setAnswerWithoutUnlocking(enabled);
+  }
 }

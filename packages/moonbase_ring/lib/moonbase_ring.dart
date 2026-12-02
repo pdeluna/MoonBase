@@ -102,6 +102,14 @@ class MoonbaseRing {
     });
   }
 
+  /// Stores whether a locked Accept answers without unlocking.
+  Future<void> setAnswerWithoutUnlocking(bool enabled) {
+    return _channel.invokeMethod<void>(
+      'setAnswerWithoutUnlocking',
+      <String, Object>{'enabled': enabled},
+    );
+  }
+
   void setPendingChangedHandler(Future<void> Function() onPendingChanged) {
     _channel.setMethodCallHandler((MethodCall call) async {
       if (call.method == 'pendingChanged') {

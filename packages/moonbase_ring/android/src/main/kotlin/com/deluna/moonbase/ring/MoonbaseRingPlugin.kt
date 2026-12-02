@@ -142,6 +142,15 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
                     RingRecords.putAppearance(context, colors.first, colors.second)
                     result.success(null)
                 }
+                "setAnswerWithoutUnlocking" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: return result.error(
+                        "bad_args",
+                        "Missing answer setting",
+                        null,
+                    )
+                    RingRecords.putAnswerWithoutUnlocking(context, enabled)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         } catch (error: Exception) {

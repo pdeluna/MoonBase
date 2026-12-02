@@ -33,4 +33,7 @@ class NoopRingPresenter implements RingPresenter {
 
   @override
   Future<void> setAppearance(RingAppearance appearance) async {}
+
+  @override
+  Future<void> setAnswerWithoutUnlocking(bool enabled) async {}
 }
