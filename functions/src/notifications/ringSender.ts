@@ -45,6 +45,7 @@ export class AdminRingCancelSender implements DeviceSender<RingCancelMessage> {
           baseId: message.data.baseId,
           callId: message.data.callId,
           expiresAt: message.data.expiresAt,
+          ...(message.data.reason ? { reason: message.data.reason } : {}),
         },
         android: {
           priority: message.android.priority,

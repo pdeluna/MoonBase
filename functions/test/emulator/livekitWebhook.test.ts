@@ -243,6 +243,7 @@ describe("livekitWebhook", () => {
     expect(call.get("endedReason")).toBe("room_finished");
     const bob = await db.doc(`bases/${BASE}/calls/${CALL}/rings/${BOB}`).get();
     expect(bob.get("status")).toBe("cancelled");
+    expect(bob.get("endedReason")).toBe("call_ended");
     expect(bob.get("ringCount")).toBe(1);
     expect(bob.get("ringerUid")).toBe(ALICE);
     expect((await db.doc(`bases/${BASE}/calls/${CALL}/rings/${CARA}`).get()).data()).toEqual(caraBefore);
@@ -271,6 +272,9 @@ describe("livekitWebhook", () => {
     expectSameWrite(before, after);
     expect((await db.doc(`bases/${BASE}/calls/${CALL}/rings/${BOB}`).get()).get("status")).toBe(
       "cancelled",
+    );
+    expect((await db.doc(`bases/${BASE}/calls/${CALL}/rings/${BOB}`).get()).get("endedReason")).toBe(
+      "call_ended",
     );
   });
 });

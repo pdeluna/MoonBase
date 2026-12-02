@@ -69,6 +69,7 @@ async function cancelRingingRings(
     for (const ring of chunk) {
       batch.update(ring.ref, {
         status: "cancelled",
+        endedReason: "call_ended",
         updatedAt: FieldValue.serverTimestamp(),
       });
     }

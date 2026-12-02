@@ -116,6 +116,7 @@ async function acceptRing(
     if (!snap.exists || snap.get("status") !== "ringing") return;
     tx.update(ref, {
       status: "accepted",
+      endedReason: "answered",
       updatedAt: FieldValue.serverTimestamp(),
     });
   });

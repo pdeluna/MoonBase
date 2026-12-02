@@ -148,6 +148,7 @@ export const onRingStatusChanged = onDocumentUpdated(
       change.before.get("status"),
       change.after.get("status"),
       change.before.get("expiresAt"),
+      change.after.get("endedReason"),
     );
   },
 );

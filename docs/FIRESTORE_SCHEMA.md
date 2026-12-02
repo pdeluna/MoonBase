@@ -389,6 +389,7 @@ One doc per person rung on this call. `{targetUid}` is that member's Auth uid. A
 | `createdAt` | timestamp | `serverTimestamp()` when the doc is first created. A later ring keeps that value |
 | `expiresAt` | timestamp | Written with `status: ringing`. That request's time plus 30 seconds |
 | `updatedAt` | timestamp | `serverTimestamp()` whenever the server writes the doc |
+| `endedReason` | string | Absent while `status` is `ringing`. Written in the same update that leaves `ringing`: `answered` when `joinCall` accepts, `cancelled` when `ringCall` cancels, `call_ended` when `livekitWebhook` ends the call |
 | `schemaVersion` | number | `1` |
 
 While `status` is `ringing` and `expiresAt` is still in the future, the ring is still ringing. After `expiresAt`, including when it equals now, the status stays `ringing`. A reader treats that doc as not answered. The server does not time the doc out.
@@ -399,20 +400,20 @@ While `status` is `ringing` and `expiresAt` is still in the future, the ring is 
 - **2 minutes.** Ringing everyone is refused while `lastRingAllAt` on the call doc is under 2 minutes old. See the call doc above.
 - **3 rings.** `ringCount` stops at 3. A fourth ring of the same target does not write. An expired `ringing` doc can be rung again, and that ring counts toward the 3.
 
-Accept and cancel write `status` and `updatedAt` only. They leave `ringCount`, `ringerUid`, `createdAt`, and `expiresAt` as they were.
+Accept, cancel, and the call ending write `status`, `endedReason`, and `updatedAt`. They leave `ringCount`, `ringerUid`, `createdAt`, and `expiresAt` as they were.
 
-**What ends a ring.** Three writes take `status` off `ringing`. `onRingStatusChanged` is the only function that sends `ring_cancel`, and it sends only when `status` leaves `ringing`. `ring_cancel` carries the ended ring's `expiresAt`. A phone stops a ring only when it matches. Nothing is sent for a ring that has already expired.
+**What ends a ring.** Three writes take `status` off `ringing` and set `endedReason` in that same update. `onRingStatusChanged` is the only function that sends `ring_cancel`, and it sends only when `status` leaves `ringing`. `ring_cancel` carries the ended ring's `expiresAt`. When the after doc's `endedReason` is `answered`, `cancelled`, or `call_ended`, the payload also carries that string as `reason`. A missing or other `endedReason` still sends `ring_cancel` and omits `reason`. A phone stops a ring only when it matches. Nothing is sent for a ring that has already expired.
 
-1. **Joining the call.** After `joinCall` has created the room and minted the token, it sets this member's doc to `accepted` when the status is `ringing`. The join result does not depend on that write.
-2. **Cancelling.** `ringCall` with action `cancel` sets `cancelled`. A member target updates that one doc. A base target updates every doc whose status is `ringing`. An `accepted` doc stays `accepted`.
-3. **The call ending.** `livekitWebhook` on `room_finished` sets every `ringing` doc to `cancelled` after it ends the call. The same query runs when the call is already ended, so a later delivery can finish a cancel that stopped after the call write. If a room with that name exists again, the webhook returns before either write.
+1. **Joining the call.** After `joinCall` has created the room and minted the token, it sets this member's doc to `accepted` and `endedReason` to `answered` when the status is `ringing`. The join result does not depend on that write.
+2. **Cancelling.** `ringCall` with action `cancel` sets `cancelled` and `endedReason` to `cancelled`. A member target updates that one doc. A base target updates every doc whose status is `ringing`. An `accepted` doc stays `accepted`.
+3. **The call ending.** `livekitWebhook` on `room_finished` sets every `ringing` doc to `cancelled` and `endedReason` to `call_ended` after it ends the call. The call doc's own `endedReason` stays `room_finished`. The same query runs when the call is already ended, so a later delivery can finish a cancel that stopped after the call write. If a room with that name exists again, the webhook returns before either write.
 
 **Functions** (codebase `default`, region `us-central1`):
 
 | Deploy name | Kind | This slice |
 |-------------|------|------------|
 | `ringCall` | Public callable (`invoker: "public"`, LiveKit secrets) | New. Rings a member or the whole base, and cancels rings |
-| `onRingStatusChanged` | Private trigger on `bases/{baseId}/calls/{callId}/rings/{uid}` (no invoker, no secrets) | New. Sends `ring_cancel` when `status` leaves `ringing` and that ring's `expiresAt` is still ahead |
+| `onRingStatusChanged` | Private trigger on `bases/{baseId}/calls/{callId}/rings/{uid}` (no invoker, no secrets) | New. Sends `ring_cancel` when `status` leaves `ringing` and that ring's `expiresAt` is still ahead, with `reason` when `endedReason` is one of the three values |
 | `joinCall` | Public callable (`invoker: "public"`, LiveKit secrets) | Changed. Marks the joiner's `ringing` doc `accepted` |
 | `livekitWebhook` | Public HTTP request (`invoker: "public"`, LiveKit secrets) | Changed. On `room_finished`, cancels docs that are still `ringing` |
 

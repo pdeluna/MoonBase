@@ -23,7 +23,20 @@ class CallConnectFailure extends Failure {
 /// This device is already in a call for a different scope.
 class CallBusyFailure extends Failure {
   const CallBusyFailure([
-    super.message =
-        "You're already in a call in another base. Leave it first.",
+    super.message = "You're already in a call in another base. Leave it first.",
+  ]);
+}
+
+/// Ringing everyone was asked again before the two-minute cooldown elapsed.
+class RingAllCooldownFailure extends Failure {
+  const RingAllCooldownFailure([super.message = 'Wait a couple of minutes']);
+}
+
+/// The person joined the call between the tap and the request.
+///
+/// The sheet controller swallows this. The participant list drops the row.
+class NotARingTargetFailure extends Failure {
+  const NotARingTargetFailure([
+    super.message = 'They are already in the call.',
   ]);
 }

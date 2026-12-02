@@ -485,6 +485,7 @@ describe("joinCall", () => {
     await expectToken(result, ALICE, roomName, "");
     const ring = await db.doc(`bases/${BASE}/calls/call-ring/rings/${ALICE}`).get();
     expect(ring.get("status")).toBe("accepted");
+    expect(ring.get("endedReason")).toBe("answered");
     expect(ring.get("ringCount")).toBe(2);
     expect(ring.get("ringerUid")).toBe(BOB);
     expect(ring.get("schemaVersion")).toBe(1);

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/debug/firebase_debug_harness.dart';
 import 'package:moonbase_skeleton/call_notification_binding.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_auth_leave.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_appearance_sync.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/features/theme/presentation/providers/theme_providers.dart';
 import 'package:moonbase_skeleton/router.dart';
@@ -190,6 +191,7 @@ class App extends ConsumerWidget {
     ref.watch(deviceRegistrationProvider);
     // Opens a tapped call notification once the signed-in base list is ready.
     ref.watch(callNotificationBindingProvider);
+    ref.watch(ringBindingProvider);
     final themeMode = ref.watch(themeControllerProvider);
 
     return MaterialApp.router(
@@ -202,40 +204,42 @@ class App extends ConsumerWidget {
       builder: (context, child) {
         final label = moonbaseNetworkDebugBannerLabel;
         final content = child ?? const SizedBox.shrink();
-        if (label == null) return content;
-        return Column(
-          children: [
-            Material(
-              color:
-                  moonbaseNetworkDebugMode == MoonbaseNetworkDebugMode.conflict
-                      ? const Color(0xFFB71C1C)
-                      : const Color(0xFFE65100),
-              child: SafeArea(
-                bottom: false,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    child: Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        decoration: TextDecoration.none,
+        final Widget page = label == null
+            ? content
+            : Column(
+                children: [
+                  Material(
+                    color: moonbaseNetworkDebugMode ==
+                            MoonbaseNetworkDebugMode.conflict
+                        ? const Color(0xFFB71C1C)
+                        : const Color(0xFFE65100),
+                    child: SafeArea(
+                      bottom: false,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            Expanded(child: content),
-          ],
-        );
+                  Expanded(child: content),
+                ],
+              );
+        return RingAppearanceSync(child: page);
       },
     );
   }

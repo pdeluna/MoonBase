@@ -504,8 +504,10 @@ describe("ringCall", () => {
     });
     const bob = await db.doc(ringPath(BOB)).get();
     expect(bob.get("status")).toBe("cancelled");
+    expect(bob.get("endedReason")).toBe("cancelled");
     expect(bob.get("ringCount")).toBe(1);
     expect(bob.get("ringerUid")).toBe(ALICE);
+    expect((bob.get("expiresAt") as Timestamp).toMillis()).toBe(EXPIRES_MS);
     expect((await db.doc(ringPath(CARA)).get()).data()).toEqual(beforeCara);
     expect(sender.calls).toEqual([]);
   });

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -42,8 +43,13 @@ import 'package:moonbase_skeleton/features/calls/domain/call_sound_choices.dart'
 import 'package:moonbase_skeleton/features/calls/data/datasources/call_functions_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_call_media_session.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_room_call_media_driver.dart';
+import 'package:moonbase_skeleton/features/calls/data/datasources/ring_firestore_data_source.dart';
+import 'package:moonbase_skeleton/features/calls/data/datasources/ring_functions_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/repositories/call_repository_impl.dart';
+import 'package:moonbase_skeleton/features/calls/data/repositories/ring_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_sheet_providers.dart';
 
 import 'package:moonbase_skeleton/features/notifications/data/datasources/member_call_settings_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firebase_notification_permission.dart';
@@ -57,6 +63,7 @@ import 'package:moonbase_skeleton/features/notifications/presentation/providers/
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/member_call_settings_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/unregister_current_device.dart';
+import 'package:moonbase_skeleton/ring_push.dart';
 
 import 'package:moonbase_skeleton/features/bases/data/datasources/base_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/bases/data/repositories/base_repository_impl.dart';
@@ -99,6 +106,7 @@ void main() async {
   // default as an accident. Leave cacheSizeBytes unset (SDK default).
   // Do not introduce a second `settings =` elsewhere.
   if (Firebase.apps.isNotEmpty) {
+    FirebaseMessaging.onBackgroundMessage(firebaseRingBackgroundHandler);
     const canonicalSettings = Settings(persistenceEnabled: true);
     FirebaseFirestore.instance.settings =
         applyFirestoreDebugSettings(canonicalSettings);
@@ -137,6 +145,10 @@ void main() async {
   final callRepository = CallRepositoryImpl(
     watch: CallFirestoreDataSource(),
     join: CallFunctionsDataSource(),
+  );
+  final ringRepository = RingRepositoryImpl(
+    watch: RingFirestoreDataSource(),
+    ring: RingFunctionsDataSource(),
   );
   // One LiveKit session for the app. The driver opens a room only on connect.
   final callMediaSession = LiveKitCallMediaSession(
@@ -209,6 +221,7 @@ void main() async {
     mediaPickerProvider.overrideWithValue(mediaPicker),
 
     callRepositoryProvider.overrideWithValue(callRepository),
+    ringRepositoryProvider.overrideWithValue(ringRepository),
     callMediaSessionProvider.overrideWithValue(callMediaSession),
 
     deviceRegistrationRepositoryProvider.overrideWithValue(
@@ -228,6 +241,7 @@ void main() async {
       ),
     ),
     pushMessageOpensProvider.overrideWithValue(FirebasePushMessageOpens()),
+    ringPresenterProvider.overrideWithValue(ringPresenterForPlatform()),
     signedInUserIdProvider.overrideWith((ref) {
       return ref.watch(currentUserProvider).when(
             data: (user) => AsyncData<UserId?>(user?.id),

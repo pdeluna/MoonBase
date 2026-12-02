@@ -7,8 +7,10 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/member_pr
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_participant.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/ring_scope.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_controller.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_sheet.dart';
 
 /// The open call for one base.
 ///
@@ -19,8 +21,9 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/call_pro
 /// The route is pushed before the callable returns. "Connecting…" covers
 /// both [CallState.isJoining] and [CallSessionState.connecting]. The route
 /// pops when [CallState.isJoining] is false and the session is idle: a
-/// join that never started, a failed join, a leave, or a remote end. A
-/// join that does start sets [CallState.isJoining] before the push.
+/// join that never started, a failed join, a leave, or a remote end. An
+/// open ring sheet is popped with it. A join that does start sets
+/// [CallState.isJoining] before the push.
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({super.key, required this.baseId});
 
@@ -89,6 +92,24 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                 );
               },
             ),
+            if (state.callId != null)
+              ListTile(
+                key: const Key('call-ring'),
+                title: const Text('Ring'),
+                onTap: () {
+                  final callId = state.callId;
+                  if (callId == null) return;
+                  unawaited(
+                    RingSheet.show(
+                      context,
+                      RingScope(
+                        baseId: BaseId(widget.baseId),
+                        callId: callId,
+                      ),
+                    ),
+                  );
+                },
+              ),
           ],
           Padding(
             padding: const EdgeInsets.only(bottom: 24),
@@ -111,10 +132,15 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (state.isJoining || state.session != CallSessionState.idle) return;
     _popScheduled = true;
     // Back uses the navigator. Pop the same way, after this frame, so a
-    // failure that lands during build does not pop mid-build.
+    // failure that lands during build does not pop mid-build. Pop back to
+    // this route first so an open ring sheet goes with the call screen.
     final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (route != null) {
+        navigator.popUntil((candidate) => candidate == route);
+      }
       if (navigator.canPop()) navigator.pop();
     });
   }
