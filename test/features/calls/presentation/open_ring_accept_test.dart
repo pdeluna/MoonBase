@@ -9,7 +9,6 @@ import 'package:moonbase_skeleton/call_notification_binding.dart';
 import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
-import 'package:moonbase_skeleton/core/usecase.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_snapshot.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_ticket.dart';
