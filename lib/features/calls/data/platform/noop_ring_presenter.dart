@@ -1,3 +1,4 @@
+import 'package:moonbase_skeleton/features/calls/domain/entities/locked_call.dart';
 import 'package:moonbase_skeleton/features/calls/domain/repositories/ring_presenter.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_appearance.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
@@ -33,4 +34,20 @@ class NoopRingPresenter implements RingPresenter {
 
   @override
   Future<void> setAppearance(RingAppearance appearance) async {}
+
+  @override
+  Future<void> setAnswerWithoutUnlocking(bool enabled) async {}
+
+  @override
+  Future<LockedCall?> readLockedCall() async => null;
+
+  @override
+  Future<void> endLockedCall() async {}
+
+  @override
+  Future<void> requestDismissKeyguard() async {}
+
+  @override
+  Stream<LockedCall?> get lockedCallChanges =>
+      const Stream<LockedCall?>.empty();
 }

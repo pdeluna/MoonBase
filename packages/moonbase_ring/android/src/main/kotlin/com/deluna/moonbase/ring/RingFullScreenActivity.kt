@@ -3,6 +3,7 @@ package com.deluna.moonbase.ring
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -20,7 +21,9 @@ import androidx.core.view.WindowInsetsControllerCompat
  * lock screen. It finishes when its record leaves ringing.
  *
  * A cancelled or failed keyguard dismiss springs the moon back and leaves
- * the record ringing, so the screen stays up.
+ * the record ringing, so the screen stays up. An auto-accept from the
+ * notification with no moon finishes instead, and the ring continues in
+ * the shade.
  */
 class RingFullScreenActivity : Activity() {
     private var baseId: String = ""
@@ -30,6 +33,7 @@ class RingFullScreenActivity : Activity() {
     private var callerName: String = ""
     private var listening = false
     private var dismissingKeyguard = false
+    private var autoAcceptMode = false
     private var moon: RingMoonControl? = null
     private var screenFade: ValueAnimator? = null
 
@@ -50,17 +54,28 @@ class RingFullScreenActivity : Activity() {
             finish()
             return
         }
+        if (takeAutoAccept(intent)) {
+            autoAcceptMode = true
+            onAccept()
+            return
+        }
         setContentView(buildView())
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         dismissingKeyguard = false
+        autoAcceptMode = false
         screenFade?.cancel()
         window.decorView.alpha = 1f
         if (!readIntent(intent) || shouldFinish()) {
             finish()
+            return
+        }
+        if (takeAutoAccept(intent)) {
+            autoAcceptMode = true
+            onAccept()
             return
         }
         setContentView(buildView())
@@ -92,7 +107,15 @@ class RingFullScreenActivity : Activity() {
     private fun onAccept() {
         if (dismissingKeyguard) return
         val keyguard = getSystemService(KeyguardManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && keyguard?.isKeyguardLocked == true) {
+        val locked = keyguard?.isKeyguardLocked == true
+        if (locked &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+            RingRecords.answerWithoutUnlocking(this)
+        ) {
+            openAccepted(lockedCall = true)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && locked) {
             dismissingKeyguard = true
             keyguard.requestDismissKeyguard(
                 this,
@@ -113,7 +136,7 @@ class RingFullScreenActivity : Activity() {
             )
             return
         }
-        if (keyguard?.isKeyguardLocked == true) {
+        if (locked) {
             springBack()
             return
         }
@@ -123,6 +146,10 @@ class RingFullScreenActivity : Activity() {
     private fun springBack() {
         dismissingKeyguard = false
         if (isFinishing || isDestroyed) return
+        if (autoAcceptMode) {
+            finish()
+            return
+        }
         fadeScreen(1f)
         moon?.springToCenter()
     }
@@ -143,13 +170,13 @@ class RingFullScreenActivity : Activity() {
         }
     }
 
-    private fun openAccepted() {
+    private fun openAccepted(lockedCall: Boolean = false) {
         if (shouldFinish()) {
             finish()
             return
         }
         val fields = fields()
-        startActivity(acceptActivityIntent(this, fields))
+        startActivity(acceptActivityIntent(this, fields, lockedCall = lockedCall))
         RingActions.accept(this, fields)
     }
 
@@ -167,13 +194,25 @@ class RingFullScreenActivity : Activity() {
         return RingFields(baseId, callId, expiresAtMs, callerName, deadlineMs)
     }
 
-    private fun readIntent(intent: android.content.Intent?): Boolean {
+    private fun readIntent(intent: Intent?): Boolean {
         val fields = intent?.ringFields() ?: return false
         baseId = fields.baseId
         callId = fields.callId
         expiresAtMs = fields.expiresAtMs
         deadlineMs = fields.deadlineMs
         callerName = fields.callerName
+        return true
+    }
+
+    /**
+     * True when this launch should answer immediately. Ignores a history
+     * relaunch and an Accept older than the replay window.
+     */
+    private fun takeAutoAccept(intent: Intent?): Boolean {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_AUTO_ACCEPT, false)) return false
+        intent.removeExtra(EXTRA_AUTO_ACCEPT)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+        if (System.currentTimeMillis() > deadlineMs + ACCEPT_REPLAY_GRACE_MS) return false
         return true
     }
 
@@ -273,5 +312,6 @@ class RingFullScreenActivity : Activity() {
 
     private companion object {
         const val SCREEN_FADE_MS = 320L
+        const val ACCEPT_REPLAY_GRACE_MS = 120_000L
     }
 }

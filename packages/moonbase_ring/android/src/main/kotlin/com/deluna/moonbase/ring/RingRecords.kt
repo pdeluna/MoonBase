@@ -52,6 +52,7 @@ internal object RingRecords {
     private const val APPEARANCE_THUMB = "appearance_thumb"
     private const val APPEARANCE_ACCEPT = "appearance_accept"
     private const val APPEARANCE_DECLINE = "appearance_decline"
+    private const val ANSWER_WITHOUT_UNLOCKING = "answer_without_unlocking"
     private const val PRUNE_AFTER_MS = 10 * 60 * 1000L
 
     fun interface Listener {
@@ -148,6 +149,15 @@ internal object RingRecords {
             .putInt(APPEARANCE_ACCEPT, colors.accept)
             .putInt(APPEARANCE_DECLINE, colors.decline)
             .commit()
+    }
+
+    fun putAnswerWithoutUnlocking(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(ANSWER_WITHOUT_UNLOCKING, enabled).commit()
+    }
+
+    /** Missing means a locked Accept answers without unlocking. */
+    fun answerWithoutUnlocking(context: Context): Boolean {
+        return prefs(context).getBoolean(ANSWER_WITHOUT_UNLOCKING, true)
     }
 
     /** Stored colours, or the built-in light set when the app has never sent one. */

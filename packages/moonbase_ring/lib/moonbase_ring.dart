@@ -102,10 +102,47 @@ class MoonbaseRing {
     });
   }
 
-  void setPendingChangedHandler(Future<void> Function() onPendingChanged) {
+  /// Stores whether a locked Accept answers without unlocking.
+  Future<void> setAnswerWithoutUnlocking(bool enabled) {
+    return _channel.invokeMethod<void>(
+      'setAnswerWithoutUnlocking',
+      <String, Object>{'enabled': enabled},
+    );
+  }
+
+  Future<Map<Object?, Object?>?> readLockedCall() async {
+    final Object? raw = await _channel.invokeMethod<Object?>('readLockedCall');
+    if (raw is Map<Object?, Object?>) return raw;
+    if (raw is Map) return Map<Object?, Object?>.from(raw);
+    return null;
+  }
+
+  Future<void> endLockedCall() {
+    return _channel.invokeMethod<void>('endLockedCall');
+  }
+
+  Future<void> requestDismissKeyguard() {
+    return _channel.invokeMethod<void>('requestDismissKeyguard');
+  }
+
+  void setEventHandler({
+    required Future<void> Function() onPendingChanged,
+    required Future<void> Function(Map<Object?, Object?>? lockedCall)
+        onLockedCallChanged,
+  }) {
     _channel.setMethodCallHandler((MethodCall call) async {
-      if (call.method == 'pendingChanged') {
-        await onPendingChanged();
+      switch (call.method) {
+        case 'pendingChanged':
+          await onPendingChanged();
+        case 'lockedCallChanged':
+          final Object? args = call.arguments;
+          if (args is Map<Object?, Object?>) {
+            await onLockedCallChanged(args);
+          } else if (args is Map) {
+            await onLockedCallChanged(Map<Object?, Object?>.from(args));
+          } else {
+            await onLockedCallChanged(null);
+          }
       }
     });
   }

@@ -20,6 +20,8 @@ This folder contains architecture, process, and reference docs. Phase 2 archives
 | [git_alias_cheat_sheet.md](git_alias_cheat_sheet.md) | Optional git shortcuts. |
 | [DIAG_HANG_REVERT_PLAN.md](DIAG_HANG_REVERT_PLAN.md) | **Executed 2026-08-13.** Historical strip procedure. Survivors and naming convention: see the header and [`RESILIENCE_DECISIONS.md`](RESILIENCE_DECISIONS.md). |
 
+- **Calls:** [A1 device test](calls/A1_DEVICE_TEST.md), [Android ringing](calls/RINGING.md), [B2 device test](calls/B2_DEVICE_TEST.md)
+
 ---
 
 ## Follow-ups (not this PR)

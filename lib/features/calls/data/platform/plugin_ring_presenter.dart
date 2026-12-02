@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:moonbase_ring/moonbase_ring.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/locked_call.dart';
 import 'package:moonbase_skeleton/features/calls/domain/repositories/ring_presenter.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_appearance.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
@@ -8,13 +9,20 @@ import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
 /// [RingPresenter] over the Android `moonbase_ring` plugin.
 class PluginRingPresenter implements RingPresenter {
   PluginRingPresenter({MoonbaseRing? ring}) : _ring = ring ?? MoonbaseRing() {
-    _ring.setPendingChangedHandler(() async {
-      if (!_pending.isClosed) _pending.add(null);
-    });
+    _ring.setEventHandler(
+      onPendingChanged: () async {
+        if (!_pending.isClosed) _pending.add(null);
+      },
+      onLockedCallChanged: (Map<Object?, Object?>? raw) async {
+        if (!_locked.isClosed) _locked.add(_parseLockedCall(raw));
+      },
+    );
   }
 
   final MoonbaseRing _ring;
   final StreamController<void> _pending = StreamController<void>.broadcast();
+  final StreamController<LockedCall?> _locked =
+      StreamController<LockedCall?>.broadcast();
 
   @override
   Future<void> show(RingPayload ring) {
@@ -135,5 +143,38 @@ class PluginRingPresenter implements RingPresenter {
       accept: appearance.accept,
       decline: appearance.decline,
     );
+  }
+
+  @override
+  Future<void> setAnswerWithoutUnlocking(bool enabled) {
+    return _ring.setAnswerWithoutUnlocking(enabled);
+  }
+
+  @override
+  Future<LockedCall?> readLockedCall() async {
+    return _parseLockedCall(await _ring.readLockedCall());
+  }
+
+  @override
+  Future<void> endLockedCall() {
+    return _ring.endLockedCall();
+  }
+
+  @override
+  Future<void> requestDismissKeyguard() {
+    return _ring.requestDismissKeyguard();
+  }
+
+  @override
+  Stream<LockedCall?> get lockedCallChanges => _locked.stream;
+
+  LockedCall? _parseLockedCall(Map<Object?, Object?>? raw) {
+    if (raw == null) return null;
+    final String? baseId = raw['baseId'] as String?;
+    final String? callId = raw['callId'] as String?;
+    if (baseId == null || baseId.isEmpty || callId == null || callId.isEmpty) {
+      return null;
+    }
+    return LockedCall(baseId: baseId, callId: callId);
   }
 }

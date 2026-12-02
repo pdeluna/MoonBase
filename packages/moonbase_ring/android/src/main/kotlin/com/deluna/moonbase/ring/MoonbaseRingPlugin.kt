@@ -1,7 +1,11 @@
 package com.deluna.moonbase.ring
 
 import android.app.Activity
+import android.app.Application
+import android.app.KeyguardManager
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -12,18 +16,45 @@ import io.flutter.plugin.common.PluginRegistry
 class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewIntentListener {
     private var channel: MethodChannel? = null
     private var binding: ActivityPluginBinding? = null
+    private var application: Application? = null
+    private var lockedCall: LockedCall? = null
+    private var dismissingKeyguard = false
+    private var lifecycleRegistered = false
+
+    private val lifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+
+        override fun onActivityStarted(activity: Activity) {}
+
+        override fun onActivityResumed(activity: Activity) {
+            if (activity !== binding?.activity) return
+            clearClaimIfUnlocked(activity)
+        }
+
+        override fun onActivityPaused(activity: Activity) {}
+
+        override fun onActivityStopped(activity: Activity) {}
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+
+        override fun onActivityDestroyed(activity: Activity) {}
+    }
 
     override fun onAttachedToEngine(flutterBinding: FlutterPlugin.FlutterPluginBinding) {
         val messenger = MethodChannel(flutterBinding.binaryMessenger, CHANNEL)
         channel = messenger
+        application = flutterBinding.applicationContext as? Application
         messenger.setMethodCallHandler { call, result ->
             handleCall(flutterBinding.applicationContext, call, result)
         }
+        registerLifecycle()
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        unregisterLifecycle()
         channel?.setMethodCallHandler(null)
         channel = null
+        application = null
     }
 
     override fun onAttachedToActivity(activityBinding: ActivityPluginBinding) {
@@ -44,6 +75,7 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
     override fun onDetachedFromActivity() {
         binding?.removeOnNewIntentListener(this)
         binding = null
+        dropClaim()
     }
 
     override fun onNewIntent(intent: Intent): Boolean {
@@ -61,7 +93,12 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
             ACTION_ACCEPT -> {
                 val fields = intent.ringFields() ?: return
                 if (System.currentTimeMillis() > fields.deadlineMs + ACCEPT_REPLAY_GRACE_MS) return
+                val wantLocked = intent.getBooleanExtra(EXTRA_LOCKED_CALL, false)
                 intent.removeExtra(EXTRA_ACTION)
+                intent.removeExtra(EXTRA_LOCKED_CALL)
+                if (wantLocked) {
+                    claimLockedCall(activity, fields)
+                }
                 RingActions.accept(activity, fields)
                 nudge()
             }
@@ -74,12 +111,96 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
         }
     }
 
+    private fun claimLockedCall(activity: Activity, fields: RingFields) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+        if (!RingRecords.answerWithoutUnlocking(activity)) return
+        val keyguard = activity.getSystemService(KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked != true) return
+        activity.setShowWhenLocked(true)
+        activity.setTurnScreenOn(true)
+        lockedCall = LockedCall(fields.baseId, fields.callId)
+        emitLockedCallChanged()
+    }
+
+    private fun endLockedCall(activity: Activity?) {
+        if (lockedCall == null) return
+        clearWindowFlags(activity)
+        activity?.moveTaskToBack(true)
+        lockedCall = null
+        emitLockedCallChanged()
+    }
+
+    private fun clearClaimIfUnlocked(activity: Activity) {
+        if (lockedCall == null) return
+        val keyguard = activity.getSystemService(KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked == true) return
+        clearWindowFlags(activity)
+        lockedCall = null
+        emitLockedCallChanged()
+    }
+
+    private fun dropClaim() {
+        if (lockedCall == null) return
+        lockedCall = null
+        emitLockedCallChanged()
+    }
+
+    private fun clearWindowFlags(activity: Activity?) {
+        if (activity == null) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+        activity.setShowWhenLocked(false)
+        activity.setTurnScreenOn(false)
+    }
+
+    private fun requestDismissKeyguard(activity: Activity, result: MethodChannel.Result) {
+        if (dismissingKeyguard) {
+            result.success(null)
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            result.success(null)
+            return
+        }
+        val keyguard = activity.getSystemService(KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked != true) {
+            clearClaimIfUnlocked(activity)
+            result.success(null)
+            return
+        }
+        dismissingKeyguard = true
+        keyguard.requestDismissKeyguard(
+            activity,
+            object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() {
+                    dismissingKeyguard = false
+                    clearWindowFlags(activity)
+                    lockedCall = null
+                    emitLockedCallChanged()
+                }
+
+                override fun onDismissCancelled() {
+                    dismissingKeyguard = false
+                }
+
+                override fun onDismissError() {
+                    dismissingKeyguard = false
+                }
+            },
+        )
+        result.success(null)
+    }
+
     private fun nudge() {
-        channel?.invokeMethod("pendingChanged", null, object : MethodChannel.Result {
-            override fun success(result: Any?) {}
-            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
-            override fun notImplemented() {}
-        })
+        channel?.invokeMethod("pendingChanged", null, silentResult)
+    }
+
+    private fun emitLockedCallChanged() {
+        channel?.invokeMethod("lockedCallChanged", lockedCallMap(), silentResult)
+    }
+
+    private fun lockedCallMap(): Map<String, String>? {
+        val claim = lockedCall ?: return null
+        return mapOf("baseId" to claim.baseId, "callId" to claim.callId)
     }
 
     private fun handleCall(context: android.content.Context, call: MethodCall, result: MethodChannel.Result) {
@@ -142,11 +263,48 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
                     RingRecords.putAppearance(context, colors.first, colors.second)
                     result.success(null)
                 }
+                "setAnswerWithoutUnlocking" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: return result.error(
+                        "bad_args",
+                        "Missing answer setting",
+                        null,
+                    )
+                    RingRecords.putAnswerWithoutUnlocking(context, enabled)
+                    result.success(null)
+                }
+                "readLockedCall" -> {
+                    result.success(lockedCallMap())
+                }
+                "endLockedCall" -> {
+                    endLockedCall(binding?.activity)
+                    result.success(null)
+                }
+                "requestDismissKeyguard" -> {
+                    val activity = binding?.activity
+                    if (activity == null) {
+                        result.success(null)
+                        return
+                    }
+                    requestDismissKeyguard(activity, result)
+                }
                 else -> result.notImplemented()
             }
         } catch (error: Exception) {
             result.error("ring_failed", error.message, null)
         }
+    }
+
+    private fun registerLifecycle() {
+        if (lifecycleRegistered) return
+        val app = application ?: return
+        app.registerActivityLifecycleCallbacks(lifecycleCallbacks)
+        lifecycleRegistered = true
+    }
+
+    private fun unregisterLifecycle() {
+        if (!lifecycleRegistered) return
+        application?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
+        lifecycleRegistered = false
     }
 
     private fun ringRecord(call: MethodCall): RingRecord? {
@@ -216,5 +374,16 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
     private companion object {
         const val CHANNEL = "moonbase_ring"
         const val ACCEPT_REPLAY_GRACE_MS = 120_000L
+
+        val silentResult = object : MethodChannel.Result {
+            override fun success(result: Any?) {}
+            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
+            override fun notImplemented() {}
+        }
     }
 }
+
+internal data class LockedCall(
+    val baseId: String,
+    val callId: String,
+)

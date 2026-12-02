@@ -36,6 +36,10 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 20 | Event attachments: entity extension point only | Member documents / pictures on events become a product need | `events.attachmentPaths` additive field (rules hasOnly + Storage path family) — no schemaVersion bump |
 | 21 | Calendar feed `limit(200)` client cap | A base's window regularly exceeds 200 events | Pagination in data source — not rules |
 | 22 | **Resolved:** "chat untouched" for reactions; R3 flat collection, `message` only | Fired 2026-09-27 (plan rev 2). Re-fires per new target kind (`story`, `comment`, `post`, `event`) | Rules `isShippedReactionTargetKind` + `reactionTargetExists` branch + emulator cases; **no** index change per kind |
+| 23 | Rings never bypass Do Not Disturb | Owner call controls add the emergency ring (B-12) | Ring service ringer rules + notification policy access |
+| 24 | "Answer without unlocking" is a per-device setting anyone can change | Owner call controls add parent-managed settings | `memberSettings` field + plugin mirror |
+| 25 | Decline is local only | Callers need an instant "declined" state | `ringCall` decline action + `endedReason: declined` + sheet label |
+| 26 | `phoneCall` foreground service type undeclared to Play | Before the first Play Store release | Play Console declaration (no code) |
 
 ---
 

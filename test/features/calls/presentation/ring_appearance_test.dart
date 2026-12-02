@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:moonbase_skeleton/core/di/providers.dart';
 import 'package:moonbase_skeleton/features/auth/domain/entities/user.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_providers.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/locked_call.dart';
 import 'package:moonbase_skeleton/features/calls/domain/repositories/ring_presenter.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_appearance.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
@@ -132,6 +133,9 @@ class _RecordingPresenter implements RingPresenter {
   }
 
   @override
+  Future<void> setAnswerWithoutUnlocking(bool enabled) async {}
+
+  @override
   Future<void> show(RingPayload ring) async {}
 
   @override
@@ -155,4 +159,17 @@ class _RecordingPresenter implements RingPresenter {
 
   @override
   Stream<void> get pendingChanges => const Stream<void>.empty();
+
+  @override
+  Future<LockedCall?> readLockedCall() async => null;
+
+  @override
+  Future<void> endLockedCall() async {}
+
+  @override
+  Future<void> requestDismissKeyguard() async {}
+
+  @override
+  Stream<LockedCall?> get lockedCallChanges =>
+      const Stream<LockedCall?>.empty();
 }
