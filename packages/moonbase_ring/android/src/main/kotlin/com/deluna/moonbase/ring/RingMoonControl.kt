@@ -188,8 +188,8 @@ internal class RingMoonControl(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
+        val cx = centerX()
+        val cy = centerY()
         val radius = orbitRadius()
         if (radius <= 0f) return
         arcPaint.strokeWidth = dp(STROKE_DP)
@@ -402,8 +402,8 @@ internal class RingMoonControl(
 
     private fun grabbedMoon(x: Float, y: Float): Boolean {
         val drifting = motion == null && !settled && !dragging
-        val moonX = width / 2f + offsetX + if (drifting) driftX else 0f
-        val moonY = height / 2f + offsetY + if (drifting) driftY else 0f
+        val moonX = centerX() + offsetX + if (drifting) driftX else 0f
+        val moonY = centerY() + offsetY + if (drifting) driftY else 0f
         val reach = moonRadius() * scale + dp(16f)
         return hypot(x - moonX, y - moonY) <= reach
     }
@@ -511,6 +511,16 @@ internal class RingMoonControl(
         return created
     }
 
+    private fun centerX(): Float = width / 2f
+
+    /** Drops the whole orbit toward the thumb, keeping the labels on screen. */
+    private fun centerY(): Float {
+        val clearance = orbitRadius() + dp(LABEL_GAP_DP) + sp(LABEL_SP)
+        val low = clearance
+        val high = (height - clearance).coerceAtLeast(low)
+        return (height / 2f + dp(ORBIT_LOWER_DP)).coerceIn(low, high)
+    }
+
     private fun orbitRadius(): Float {
         val stroke = dp(STROKE_DP)
         val inset = dp(INSET_DP) + stroke / 2f
@@ -582,6 +592,7 @@ internal class RingMoonControl(
     }
 
     private companion object {
+        const val ORBIT_LOWER_DP = 144f
         const val MOON_DP = 88f
         const val RING_DP = 84f
         const val INSET_DP = 12f
