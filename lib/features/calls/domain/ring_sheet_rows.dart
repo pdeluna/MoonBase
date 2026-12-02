@@ -5,6 +5,9 @@ import 'package:moonbase_skeleton/features/calls/domain/entities/member_ring.dar
 /// Per-person cap. The server refuses a fourth ring; the row shows it.
 const int ringLimit = 3;
 
+/// How long a missed or cancelled ring keeps its label after `expiresAt`.
+const Duration ringSheetRecent = Duration(minutes: 2);
+
 /// A base member the sheet may list. [nickname] is the name it sorts by.
 @immutable
 class RingSheetMember {
@@ -64,9 +67,11 @@ class RingSheetRow {
 /// sorted by nickname.
 ///
 /// A ring is still ringing only while `expiresAt` is strictly after [now].
-/// At that moment, or after it, `status` stays `ringing` and the row is
-/// not answered. An active ring wins over the three-ring cap, so a third
-/// ring that has not expired yet still offers Cancel.
+/// At that moment the row is "No answer" until [ringSheetRecent] later, and
+/// a cancelled ring keeps "Cancelled" for the same stretch. `accepted` is
+/// history and has no label. An active ring wins over the three-ring cap,
+/// so a third ring that has not expired yet still offers Cancel. The cap
+/// still reads "Rung 3 times" after the label window.
 List<RingSheetRow> ringSheetRows({
   required List<RingSheetMember> members,
   required Set<UserId> participantIds,
@@ -119,21 +124,21 @@ RingSheetRow _row(RingSheetMember member, MemberRing? ring, DateTime now) {
   return RingSheetRow(
     userId: member.userId,
     nickname: member.nickname,
-    status: _phase(ring),
+    status: _phase(ring, now),
     action: RingRowAction.ring,
     enabled: true,
   );
 }
 
-String? _phase(MemberRing? ring) {
-  switch (ring?.status) {
-    case null:
-      return null;
+String? _phase(MemberRing? ring, DateTime now) {
+  if (ring == null) return null;
+  final recent = now.isBefore(ring.expiresAt.add(ringSheetRecent));
+  switch (ring.status) {
     case RingStatus.ringing:
-      return 'No answer';
+      return recent ? 'No answer' : null;
     case RingStatus.accepted:
-      return 'Answered';
+      return null;
     case RingStatus.cancelled:
-      return 'Cancelled';
+      return recent ? 'Cancelled' : null;
   }
 }

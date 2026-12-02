@@ -105,10 +105,12 @@ void main() {
   });
 
   test('answered, cancelled, and a missed ring each offer Ring', () {
-    expect(
-      caraRow(rings: [ring(status: RingStatus.accepted, ringCount: 1)]).status,
-      'Answered',
+    final answered = caraRow(
+      rings: [ring(status: RingStatus.accepted, ringCount: 1)],
     );
+    expect(answered.status, isNull);
+    expect(answered.action, RingRowAction.ring);
+    expect(answered.enabled, isTrue);
     expect(
       caraRow(rings: [ring(status: RingStatus.cancelled, ringCount: 2)]).status,
       'Cancelled',
@@ -128,5 +130,55 @@ void main() {
     expect(missed.status, 'No answer');
     expect(missed.action, RingRowAction.ring);
     expect(missed.enabled, isTrue);
+  });
+
+  test('No answer and Cancelled clear at expiresAt plus two minutes', () {
+    final expires = now.subtract(const Duration(seconds: 30));
+    final clearAt = expires.add(ringSheetRecent);
+    final justBefore = clearAt.subtract(const Duration(milliseconds: 1));
+    expect(
+      caraRow(
+        rings: [ring(expiresAt: expires)],
+        at: justBefore,
+      ).status,
+      'No answer',
+    );
+    expect(
+      caraRow(rings: [ring(expiresAt: expires)], at: clearAt).status,
+      isNull,
+    );
+    expect(
+      caraRow(
+        rings: [ring(status: RingStatus.cancelled, expiresAt: expires)],
+        at: justBefore,
+      ).status,
+      'Cancelled',
+    );
+    expect(
+      caraRow(
+        rings: [ring(status: RingStatus.cancelled, expiresAt: expires)],
+        at: clearAt,
+      ).status,
+      isNull,
+    );
+    expect(
+      caraRow(
+        rings: [ring(status: RingStatus.cancelled, expiresAt: expires)],
+        at: clearAt,
+      ).action,
+      RingRowAction.ring,
+    );
+  });
+
+  test('a third ring that ended still says Rung 3 times after two minutes', () {
+    final expires = now.subtract(const Duration(minutes: 3));
+    final listed = caraRow(
+      rings: [ring(ringCount: 3, expiresAt: expires)],
+      at: expires.add(ringSheetRecent),
+    );
+
+    expect(listed.status, 'Rung 3 times');
+    expect(listed.action, RingRowAction.ring);
+    expect(listed.enabled, isFalse);
   });
 }

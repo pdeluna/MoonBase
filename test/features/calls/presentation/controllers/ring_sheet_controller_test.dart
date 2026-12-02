@@ -206,6 +206,57 @@ void main() {
       async.elapse(const Duration(minutes: 1));
     });
   });
+
+  test('the sheet clock picks the earliest future boundary', () {
+    fakeAsync((async) {
+      final opened = DateTime.now();
+      final repo = _Repo();
+      final controller = start(repo, clock: () => DateTime.now());
+      async.flushMicrotasks();
+
+      final cancelled = MemberRing(
+        userId: cara,
+        status: RingStatus.cancelled,
+        ringCount: 1,
+        expiresAt: opened.add(const Duration(minutes: 3)),
+      );
+      final ringing = MemberRing(
+        userId: const UserId('grace'),
+        status: RingStatus.ringing,
+        ringCount: 1,
+        expiresAt: opened.add(const Duration(seconds: 20)),
+      );
+      repo.rings.add([cancelled, ringing]);
+      async.elapse(const Duration(seconds: 20));
+
+      final atExpiry = _rows(controller.state.now, [cancelled, ringing]);
+      expect(atExpiry[0].status, 'Cancelled');
+      expect(atExpiry[1].status, 'No answer');
+
+      async.elapse(ringSheetRecent);
+
+      final atWindow = _rows(controller.state.now, [cancelled, ringing]);
+      expect(atWindow[0].status, 'Cancelled');
+      expect(atWindow[1].status, isNull);
+      expect(atWindow[1].action, RingRowAction.ring);
+
+      controller.dispose();
+      async.elapse(const Duration(minutes: 5));
+    });
+  });
+}
+
+List<RingSheetRow> _rows(DateTime now, List<MemberRing> rings) {
+  return ringSheetRows(
+    members: const [
+      RingSheetMember(userId: UserId('cara'), nickname: 'Cara'),
+      RingSheetMember(userId: UserId('grace'), nickname: 'Grace'),
+    ],
+    participantIds: const {},
+    signedInUserId: null,
+    rings: rings,
+    now: now,
+  );
 }
 
 BaseMember _member(String id) {

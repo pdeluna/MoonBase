@@ -10,6 +10,7 @@ import 'package:moonbase_skeleton/features/calls/domain/entities/member_ring.dar
 import 'package:moonbase_skeleton/features/calls/domain/entities/ring_scope.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/ring_target_result.dart';
 import 'package:moonbase_skeleton/features/calls/domain/failures/call_failures.dart';
+import 'package:moonbase_skeleton/features/calls/domain/ring_sheet_rows.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/cancel_ring.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/ring_everyone.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/ring_member.dart';
@@ -32,7 +33,7 @@ class RingSheetState {
   });
 
   /// The clock the rows compare with `expiresAt`. The controller moves it
-  /// forward when the next ringing doc expires.
+  /// forward at the next ringing expiry or label window.
   final DateTime now;
   final AsyncValue<List<BaseMember>> members;
   final AsyncValue<List<MemberRing>> rings;
@@ -70,8 +71,9 @@ class RingSheetState {
 /// Live rings and the three ring actions for one call.
 ///
 /// Nothing writes the ring doc when it expires, so this schedules a rebuild
-/// at the earliest future `expiresAt` among the ringing docs, then schedules
-/// the next one. [dispose] cancels that timer.
+/// at the earliest future boundary, then schedules the next one. A boundary
+/// is a ringing doc's `expiresAt`, or `expiresAt` plus [ringSheetRecent] for
+/// a ringing or cancelled doc. [dispose] cancels that timer.
 ///
 /// [NotARingTargetFailure] is ignored: that person joined before the request
 /// landed, and the participant list drops their row. Any other failure is
@@ -168,11 +170,11 @@ class RingSheetController extends StateNotifier<RingSheetState> {
     _armExpiry();
   }
 
-  /// Wakes the sheet when the soonest still-ringing doc reaches `expiresAt`.
+  /// Wakes the sheet at the soonest boundary still ahead.
   ///
   /// A doc for someone already in the call can wake it early. The following
   /// arm uses whatever is still in the future, so a visible row still flips
-  /// when its own `expiresAt` arrives.
+  /// when its own boundary arrives.
   void _armExpiry() {
     _expiry?.cancel();
     _expiry = null;
@@ -181,10 +183,17 @@ class RingSheetController extends StateNotifier<RingSheetState> {
     final now = state.now;
     DateTime? earliest;
     for (final ring in rings) {
-      if (ring.status != RingStatus.ringing) continue;
-      if (!ring.expiresAt.isAfter(now)) continue;
-      if (earliest == null || ring.expiresAt.isBefore(earliest)) {
-        earliest = ring.expiresAt;
+      final boundaries = <DateTime>[
+        if (ring.status == RingStatus.ringing) ring.expiresAt,
+        if (ring.status == RingStatus.ringing ||
+            ring.status == RingStatus.cancelled)
+          ring.expiresAt.add(ringSheetRecent),
+      ];
+      for (final boundary in boundaries) {
+        if (!boundary.isAfter(now)) continue;
+        if (earliest == null || boundary.isBefore(earliest)) {
+          earliest = boundary;
+        }
       }
     }
     if (earliest == null) return;
