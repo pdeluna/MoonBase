@@ -128,6 +128,12 @@ class HarnessCallMedia implements CallMediaSession {
   @override
   Future<void> setSpeakerOn(bool on) async {}
 
+  @override
+  Future<void> setCameraEnabled(bool enabled) async {}
+
+  @override
+  Future<void> switchCamera() async {}
+
   Future<void> close() async {
     await snapshotEvents.close();
     await participantEvents.close();

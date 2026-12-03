@@ -168,4 +168,12 @@ class _Session implements CallMediaSession {
   @override
   Future<void> setSpeakerOn(bool on) =>
       throw StateError('cues must not call the session');
+
+  @override
+  Future<void> setCameraEnabled(bool enabled) =>
+      throw StateError('cues must not call the session');
+
+  @override
+  Future<void> switchCamera() =>
+      throw StateError('cues must not call the session');
 }

@@ -105,6 +105,22 @@ class LiveKitCallMediaSession implements CallMediaSession {
   }
 
   @override
+  Future<void> setCameraEnabled(bool enabled) async {
+    _requireInCall();
+    try {
+      await _driver.setCameraEnabled(enabled);
+    } on CameraAccessDeniedException {
+      throw const CameraPermissionFailure();
+    }
+  }
+
+  @override
+  Future<void> switchCamera() {
+    _requireInCall();
+    return _driver.switchCamera();
+  }
+
+  @override
   Future<void> leave() async {
     if (_current.state == CallSessionState.idle ||
         _current.state == CallSessionState.ended) {
@@ -203,6 +219,8 @@ class LiveKitCallMediaSession implements CallMediaSession {
             isLocal: participant.isLocal,
             isSpeaking: participant.isSpeaking,
             isMuted: participant.isMuted,
+            isCameraOn: participant.isCameraOn,
+            isScreenSharing: participant.isScreenSharing,
           ),
     ]);
     _participantEvents.add(_participants);

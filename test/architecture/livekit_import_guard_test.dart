@@ -1,0 +1,40 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final lib = Directory('lib');
+
+  test('only data/media may import livekit_client', () {
+    final offenders = <String>[];
+    for (final file in lib.listSync(recursive: true).whereType<File>()) {
+      if (!file.path.endsWith('.dart')) continue;
+      final relative = file.path.replaceAll(r'\', '/');
+      final contents = file.readAsStringSync();
+      if (!contents.contains('package:livekit_client')) continue;
+      if (relative.contains('/features/calls/data/media/')) continue;
+      offenders.add(relative);
+    }
+    expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
+
+  test(
+    'only livekit_call_video_views.dart may import presentation from data',
+    () {
+      final offenders = <String>[];
+      for (final file in lib.listSync(recursive: true).whereType<File>()) {
+        if (!file.path.endsWith('.dart')) continue;
+        final relative = file.path.replaceAll(r'\', '/');
+        if (!relative.contains('/features/calls/data/')) continue;
+        if (relative.endsWith('/data/media/livekit_call_video_views.dart')) {
+          continue;
+        }
+        final contents = file.readAsStringSync();
+        if (contents.contains('/presentation/')) {
+          offenders.add(relative);
+        }
+      }
+      expect(offenders, isEmpty, reason: offenders.join('\n'));
+    },
+  );
+}

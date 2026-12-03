@@ -401,6 +401,87 @@ void main() {
     expect(driver.operations, contains('mic-off'));
     expect(driver.operations, contains('speaker:true'));
   });
+
+  test('camera and screen-share flags pass through to CallParticipant',
+      () async {
+    driver.participants = const [
+      CallMediaDriverParticipant(
+        identity: 'ada',
+        name: 'Ada',
+        isLocal: true,
+        isSpeaking: false,
+        isMuted: false,
+        isCameraOn: true,
+        isScreenSharing: false,
+      ),
+    ];
+    await session.connect(_ticket);
+
+    expect(
+      session.currentParticipants.single,
+      const CallParticipant(
+        userId: UserId('ada'),
+        displayName: 'Ada',
+        isLocal: true,
+        isSpeaking: false,
+        isMuted: false,
+        isCameraOn: true,
+        isScreenSharing: false,
+      ),
+    );
+  });
+
+  test('setCameraEnabled reaches the driver while connected', () async {
+    await session.connect(_ticket);
+
+    await session.setCameraEnabled(true);
+
+    expect(driver.operations, contains('camera-on'));
+  });
+
+  test('setCameraEnabled throws CallEndedFailure before connect', () async {
+    await expectLater(
+      session.setCameraEnabled(true),
+      throwsA(isA<CallEndedFailure>()),
+    );
+    expect(driver.operations, isNot(contains('camera-on')));
+  });
+
+  test(
+    'CameraAccessDeniedException becomes CameraPermissionFailure',
+    () async {
+      await session.connect(_ticket);
+      driver.cameraError = CameraAccessDeniedException('NotAllowedError');
+
+      await expectLater(
+        session.setCameraEnabled(true),
+        throwsA(isA<CameraPermissionFailure>()),
+      );
+    },
+  );
+
+  test('switchCamera reaches the driver while connected', () async {
+    await session.connect(_ticket);
+
+    await session.switchCamera();
+
+    expect(driver.operations, contains('switch-camera'));
+  });
+
+  test('switchCamera throws CallEndedFailure before connect', () {
+    expect(
+      () => session.switchCamera(),
+      throwsA(isA<CallEndedFailure>()),
+    );
+    expect(driver.operations, isNot(contains('switch-camera')));
+  });
+
+  test('connect never turns the camera on', () async {
+    await session.connect(_ticket);
+
+    expect(driver.operations, ['connect', 'mic-on', 'speaker:false']);
+    expect(driver.operations, isNot(contains('camera-on')));
+  });
 }
 
 class _Driver implements CallMediaDriver {
@@ -459,6 +540,20 @@ class _Driver implements CallMediaDriver {
   @override
   Future<void> setSpeakerOn(bool on) async {
     operations.add(on ? 'speaker:true' : 'speaker:false');
+  }
+
+  Object? cameraError;
+
+  @override
+  Future<void> setCameraEnabled(bool enabled) async {
+    operations.add(enabled ? 'camera-on' : 'camera-off');
+    final error = cameraError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<void> switchCamera() async {
+    operations.add('switch-camera');
   }
 
   void emit(CallMediaDriverEvent event) {
