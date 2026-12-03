@@ -1,0 +1,200 @@
+{
+  "_comment": "Shared chat-game cases. Read by the Flutter, functions and rules test suites. Requests use the callable's wire shape. Change limits in all three implementations together.",
+  "valid": [
+    {
+      "name": "coin, no prompt",
+      "request": {
+        "kind": "coin"
+      }
+    },
+    {
+      "name": "coin, 100-char prompt",
+      "request": {
+        "kind": "coin",
+        "prompt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "name": "1d4",
+      "request": {
+        "kind": "dice",
+        "count": 1,
+        "sides": 4
+      }
+    },
+    {
+      "name": "2d6",
+      "request": {
+        "kind": "dice",
+        "count": 2,
+        "sides": 6
+      }
+    },
+    {
+      "name": "10d20",
+      "request": {
+        "kind": "dice",
+        "count": 10,
+        "sides": 20
+      }
+    },
+    {
+      "name": "pick from 2",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "Tacos",
+          "Pizza"
+        ]
+      }
+    },
+    {
+      "name": "pick from 12",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "Option 1",
+          "Option 2",
+          "Option 3",
+          "Option 4",
+          "Option 5",
+          "Option 6",
+          "Option 7",
+          "Option 8",
+          "Option 9",
+          "Option 10",
+          "Option 11",
+          "Option 12"
+        ]
+      }
+    },
+    {
+      "name": "pick, 50-char option",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "B"
+        ]
+      }
+    },
+    {
+      "name": "pick, padded options are trimmed",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "  Tacos ",
+          "Pizza"
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "unknown kind",
+      "request": {
+        "kind": "spinner"
+      },
+      "wireOnly": true
+    },
+    {
+      "name": "coin, 101-char prompt",
+      "request": {
+        "kind": "coin",
+        "prompt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "name": "0 dice",
+      "request": {
+        "kind": "dice",
+        "count": 0,
+        "sides": 6
+      }
+    },
+    {
+      "name": "11 dice",
+      "request": {
+        "kind": "dice",
+        "count": 11,
+        "sides": 6
+      }
+    },
+    {
+      "name": "d7",
+      "request": {
+        "kind": "dice",
+        "count": 1,
+        "sides": 7
+      }
+    },
+    {
+      "name": "d100",
+      "request": {
+        "kind": "dice",
+        "count": 1,
+        "sides": 100
+      }
+    },
+    {
+      "name": "pick from 1",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "Tacos"
+        ]
+      }
+    },
+    {
+      "name": "pick from 13",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "Option 1",
+          "Option 2",
+          "Option 3",
+          "Option 4",
+          "Option 5",
+          "Option 6",
+          "Option 7",
+          "Option 8",
+          "Option 9",
+          "Option 10",
+          "Option 11",
+          "Option 12",
+          "Option 13"
+        ]
+      }
+    },
+    {
+      "name": "pick, blank option",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "Tacos",
+          "   "
+        ]
+      }
+    },
+    {
+      "name": "pick, case-insensitive duplicate",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "Tacos",
+          "tacos"
+        ]
+      }
+    },
+    {
+      "name": "pick, 51-char option",
+      "request": {
+        "kind": "pick",
+        "options": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "B"
+        ]
+      }
+    }
+  ]
+}
