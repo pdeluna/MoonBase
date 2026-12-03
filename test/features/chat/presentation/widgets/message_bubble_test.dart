@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
 
@@ -83,5 +84,29 @@ void main() {
 
     expect(find.byKey(MessageBubble.discardKey('m1')), findsNothing);
     expect(find.byIcon(Icons.close), findsNothing);
+  });
+
+  testWidgets('game bubble renders from game, never from content',
+      (tester) async {
+    await tester.pumpWidget(_host(MessageBubble(
+      message: Message(
+        id: const MessageId('g1'),
+        baseId: 'b1'.bid,
+        userId: 'u1'.uid,
+        content: 'IGNORED',
+        createdAt: DateTime.utc(2026, 9, 27),
+        syncStatus: SyncStatus.synced,
+        game: const DiceRollGame(
+          source: GameSource.server,
+          sides: 6,
+          rolls: [3, 5],
+        ),
+      ),
+      currentUserId: 'u1',
+      senderNickname: 'kiddo',
+    )));
+
+    expect(find.text('8'), findsOneWidget);
+    expect(find.text('IGNORED'), findsNothing);
   });
 }

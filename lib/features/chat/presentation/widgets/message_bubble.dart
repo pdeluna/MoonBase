@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_card.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_preview.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_tile.dart';
@@ -129,16 +130,24 @@ class MessageBubble extends StatelessWidget {
                         ? Border.all(color: scheme.error, width: 1)
                         : null,
                   ),
-                  child: Text(
-                    message.content,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color:
-                          isMine ? scheme.onPrimaryContainer : scheme.onSurface,
-                      height: 1.35,
-                    ),
-                    softWrap: true,
-                    overflow: TextOverflow.visible,
-                  ),
+                  child: message.game != null
+                      ? GameCard(
+                          game: message.game!,
+                          textColor: isMine
+                              ? scheme.onPrimaryContainer
+                              : scheme.onSurface,
+                        )
+                      : Text(
+                          message.content,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: isMine
+                                ? scheme.onPrimaryContainer
+                                : scheme.onSurface,
+                            height: 1.35,
+                          ),
+                          softWrap: true,
+                          overflow: TextOverflow.visible,
+                        ),
                 ),
             ],
           ),
