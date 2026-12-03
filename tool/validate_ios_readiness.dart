@@ -186,10 +186,10 @@ class IosReadinessValidator {
 
     _expect(
       cameraDescription != null &&
-          cameraDescription.isNotEmpty &&
-          !cameraDescription.toLowerCase().contains('video'),
-      'Camera usage text is photo-only.',
-      'NSCameraUsageDescription must explain photo capture only.',
+          cameraDescription.toLowerCase().contains('photo') &&
+          cameraDescription.toLowerCase().contains('call'),
+      'Camera usage text explains photos and video calls.',
+      'NSCameraUsageDescription must mention photos and calls.',
     );
     _expect(
       photoDescription != null &&
