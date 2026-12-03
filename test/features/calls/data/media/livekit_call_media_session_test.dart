@@ -482,6 +482,55 @@ void main() {
     expect(driver.operations, ['connect', 'mic-on', 'speaker:false']);
     expect(driver.operations, isNot(contains('camera-on')));
   });
+
+  test('a connect that never returns fails after the time limit', () async {
+    driver.hangConnect = true;
+    final timed = LiveKitCallMediaSession(
+      driver: driver,
+      connectTimeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      timed.connect(_ticket),
+      throwsA(isA<CallConnectFailure>()),
+    );
+    expect(timed.current.state, CallSessionState.idle);
+    expect(driver.operations, ['connect', 'disconnect']);
+  });
+
+  test('a mic step that never returns fails after the time limit', () async {
+    driver.micBody = () => Completer<void>().future;
+    final timed = LiveKitCallMediaSession(
+      driver: driver,
+      micTimeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      timed.connect(_ticket),
+      throwsA(isA<CallConnectFailure>()),
+    );
+    expect(timed.current.state, CallSessionState.idle);
+    expect(driver.operations, ['connect', 'mic-on', 'disconnect']);
+  });
+
+  test('a timed-out connect can be retried', () async {
+    driver.hangConnect = true;
+    final timed = LiveKitCallMediaSession(
+      driver: driver,
+      connectTimeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      timed.connect(_ticket),
+      throwsA(isA<CallConnectFailure>()),
+    );
+
+    driver.hangConnect = false;
+    driver.operations.clear();
+    await timed.connect(_ticket);
+
+    expect(timed.current.state, CallSessionState.connected);
+  });
 }
 
 class _Driver implements CallMediaDriver {
@@ -496,6 +545,7 @@ class _Driver implements CallMediaDriver {
   Object? micError;
   Future<void> Function()? micBody;
   Completer<void>? blockConnect;
+  var hangConnect = false;
   void Function()? beforeConnect;
 
   @override
@@ -505,6 +555,7 @@ class _Driver implements CallMediaDriver {
   Future<void> connect({required String url, required String token}) async {
     beforeConnect?.call();
     operations.add('connect');
+    if (hangConnect) await Completer<void>().future; // never completes
     final blocker = blockConnect;
     if (blocker != null) {
       try {

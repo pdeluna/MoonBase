@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/call_media_driver.dart';
+import 'package:moonbase_skeleton/features/calls/data/media/room_releases.dart';
 
 /// [CallMediaDriver] over a LiveKit [Room].
 ///
@@ -11,7 +12,9 @@ import 'package:moonbase_skeleton/features/calls/data/media/call_media_driver.da
 /// previous listener so a late event from an old room cannot end the new
 /// call. [events] is one broadcast stream for this object's whole life.
 /// [disconnect] drops the listener before it touches the room, and does
-/// nothing when there is nothing to release.
+/// nothing when there is nothing to release. Releases are bounded and
+/// tracked, and [connect] waits for any still running before it builds a
+/// new room.
 class LiveKitRoomCallMediaDriver implements CallMediaDriver {
   LiveKitRoomCallMediaDriver({Room Function()? createRoom})
       : _createRoom = createRoom ?? _newRoom;
@@ -37,6 +40,7 @@ class LiveKitRoomCallMediaDriver implements CallMediaDriver {
   final _events = StreamController<CallMediaDriverEvent>.broadcast(sync: true);
 
   Room? _room;
+  final _releases = RoomReleases();
   EventsListener<RoomEvent>? _listener;
   var _bindGeneration = 0;
   List<CallMediaDriverParticipant> _participants = const [];
@@ -54,6 +58,11 @@ class LiveKitRoomCallMediaDriver implements CallMediaDriver {
   @override
   Future<void> connect({required String url, required String token}) async {
     await disconnect();
+    // A room released just before this connect (Leave, then Join right away,
+    // or a remote hang-up) may still be tearing down. Wait for it, up to
+    // kRoomReleaseTimeout, so its late cleanup can't stop this call's camera
+    // or audio session.
+    await _releases.settled;
     _cameraPosition = CameraPosition.front;
     final room = _createRoom();
     final listener = room.createListener();
@@ -65,7 +74,7 @@ class LiveKitRoomCallMediaDriver implements CallMediaDriver {
     if (!identical(_room, room)) {
       // This room was dropped while connect was in flight. connect can still
       // return, and a later disconnect() no-ops because _room is already null.
-      await _releaseRoom(room);
+      await _releases.run(() => _releaseRoom(room));
       return;
     }
     _replaceParticipants(room);
@@ -80,14 +89,27 @@ class LiveKitRoomCallMediaDriver implements CallMediaDriver {
     _bindGeneration++;
     _participants = const [];
     if (listener == null && room == null) return;
-    if (listener != null) {
-      await listener.dispose();
-    }
-    if (room == null) return;
-    await _releaseRoom(room);
+    // Registered before the first await, so a connect that starts while this
+    // release is running waits for it.
+    await _releases.run(() async {
+      await listener?.dispose();
+      if (room != null) await _releaseRoom(room);
+    });
   }
 
   Future<void> _releaseRoom(Room room) async {
+    // Camera off first, while the room is still connected: the same call the
+    // Camera switch makes mid-call. Stopping a camera on Android waits for the
+    // camera to report closed, so this keeps that wait apart from the peer
+    // connection teardown below.
+    final local = room.localParticipant;
+    if (local != null && local.isCameraEnabled()) {
+      try {
+        await local.setCameraEnabled(false);
+      } catch (error, stack) {
+        debugPrint('Call camera off before leaving failed: $error\n$stack');
+      }
+    }
     try {
       await room.disconnect();
     } catch (error, stack) {

@@ -18,5 +18,8 @@ include V3 (video tiles and camera controls).
 | 10 | A on mobile data with the camera on for 2 minutes | The video stays watchable; note data usage in Android settings |
 | 11 | A leaves with the camera on | Android's green camera dot disappears at once; A's tile leaves B's screen |
 | 12 | Ring B and answer from the lock screen | B joins with the camera off; ringing works as before |
+| 13 | A turns the camera on, leaves, and taps Join again within 2 s. Repeat three times | Every rejoin connects within a few seconds, with the camera off and audio both ways. The green camera dot goes off at each leave |
+| 14 | A leaves with the camera on, rejoins, and turns the camera on | B sees A's video again; A's own tile shows the camera |
+| 15 | With the camera on, A presses Home and reopens MoonBase straight away. Repeat three times | A's camera is on again every time |
 
 iOS checks are pending the Mac day.

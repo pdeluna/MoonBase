@@ -10,17 +10,38 @@ import 'package:moonbase_skeleton/features/calls/domain/entities/call_ticket.dar
 import 'package:moonbase_skeleton/features/calls/domain/failures/call_failures.dart';
 import 'package:moonbase_skeleton/features/calls/domain/repositories/call_media_session.dart';
 
+/// Time limits for each connect step, so a stuck SDK call becomes a
+/// [CallConnectFailure] the user can retry, instead of "Connecting…" until
+/// the app is killed.
+///
+/// The connect limit includes the driver's wait for the previous room
+/// (up to 8 s). The mic limit leaves time for the first-call permission
+/// dialog.
+const Duration kCallConnectTimeout = Duration(seconds: 30);
+const Duration kCallMicTimeout = Duration(seconds: 60);
+const Duration kCallSpeakerTimeout = Duration(seconds: 10);
+
 /// [CallMediaSession] over a [CallMediaDriver].
 ///
 /// The driver is the only place that knows about the call SDK.
 class LiveKitCallMediaSession implements CallMediaSession {
-  LiveKitCallMediaSession({required CallMediaDriver driver})
-      : _driver = driver {
+  LiveKitCallMediaSession({
+    required CallMediaDriver driver,
+    Duration connectTimeout = kCallConnectTimeout,
+    Duration micTimeout = kCallMicTimeout,
+    Duration speakerTimeout = kCallSpeakerTimeout,
+  })  : _driver = driver,
+        _connectTimeout = connectTimeout,
+        _micTimeout = micTimeout,
+        _speakerTimeout = speakerTimeout {
     // Held by the driver's stream for this session's life.
     _driver.events.listen(_onDriverEvent);
   }
 
   final CallMediaDriver _driver;
+  final Duration _connectTimeout;
+  final Duration _micTimeout;
+  final Duration _speakerTimeout;
 
   // Sync so [current] is assigned before a listener runs. A listener must
   // not call back into this session synchronously: adding to a sync
@@ -62,12 +83,14 @@ class LiveKitCallMediaSession implements CallMediaSession {
       callId: callId,
     ));
     try {
-      await _driver.connect(url: ticket.url, token: ticket.token);
+      await _driver
+          .connect(url: ticket.url, token: ticket.token)
+          .timeout(_connectTimeout);
       _ensureCurrent(generation);
       _watchSetupDisconnect = true;
-      await _driver.setMicEnabled(true);
+      await _driver.setMicEnabled(true).timeout(_micTimeout);
       _ensureCurrent(generation);
-      await _driver.setSpeakerOn(false);
+      await _driver.setSpeakerOn(false).timeout(_speakerTimeout);
       _ensureCurrent(generation);
       _watchSetupDisconnect = false;
       _setParticipants(_driver.participants);
