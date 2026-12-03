@@ -12,7 +12,13 @@ import 'package:moonbase_skeleton/core/platform_settings.dart';
 import 'package:moonbase_skeleton/features/auth/domain/entities/user.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_participant.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_snapshot.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/call_status.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_ticket.dart';
+import 'package:moonbase_skeleton/features/calls/domain/entities/live_call_feed.dart';
 import 'package:moonbase_skeleton/features/calls/domain/failures/call_failures.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/screens/call_screen.dart';
@@ -182,6 +188,118 @@ void main() {
     expect(find.text('Retry'), findsNothing);
 
     await tester.tap(find.text('Open settings'));
+    await tester.pump();
+    expect(openedSettings, 1);
+  });
+
+  testWidgets(
+      'CameraPermissionFailure shows the Open settings snackbar on chat',
+      (tester) async {
+    var openedSettings = 0;
+    openAppSettingsHandler = () async {
+      openedSettings += 1;
+      return true;
+    };
+    const callId = CallId('call-1');
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [
+      CallParticipant(
+        userId: UserId('alice'),
+        displayName: 'Ada',
+        isLocal: true,
+        isSpeaking: false,
+        isMuted: false,
+      ),
+    ];
+    harness.media.cameraError = const CameraPermissionFailure();
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+
+    final base = Base(
+      id: const BaseId('b1'),
+      name: 'Base 1',
+      ownerUserId: const UserId('u1'),
+      createdAt: DateTime.utc(2026),
+    );
+    final router = GoRouter(
+      initialLocation: '/chat',
+      routes: [
+        GoRoute(path: '/chat', builder: (_, __) => const ChatScreen()),
+        GoRoute(
+          path: callRoutePath,
+          builder: (_, state) => CallScreen(
+            baseId: state.pathParameters['baseId']!,
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...harness.overrides,
+          reactionRepositoryProvider.overrideWithValue(
+            ReactionRepositoryImpl(source: InMemoryReactionDataSource()),
+          ),
+          chatScreenVmProvider.overrideWithValue(ChatScreenVM(
+            selectedBase: base,
+            currentUser: const User(id: UserId('u1'), nickname: 'kiddo'),
+            messages: const [],
+            isLoading: false,
+            error: null,
+            canSendMessage: true,
+          )),
+          chatControllerProvider.overrideWith((ref) => ChatController(
+                SendMessage(
+                  _EmptyChatRepo(),
+                  stagingStorage: _UnusedMediaStorage(),
+                  cloudStorage: _UnusedMediaStorage(),
+                ),
+                StreamMessages(_EmptyChatRepo()),
+                outbox: ChatOutboxRepositoryImpl(
+                  local: InMemoryChatOutboxDataSource(),
+                ),
+              )),
+          effectiveSelectedBaseProvider.overrideWith((ref) => null),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+
+    router.push(callLocation(harness.scope.id));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Connected'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('call-camera')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Chat stays mounted under the call route, so both Scaffolds paint the
+    // same messenger snackbar (finds ≥1). The painted action can sit past
+    // the default test surface; invoke onPressed directly.
+    expect(
+      find.text('MoonBase needs camera access for video.'),
+      findsAtLeastNWidgets(1),
+    );
+    final openSettings = find.widgetWithText(SnackBarAction, 'Open settings');
+    expect(openSettings, findsAtLeastNWidgets(1));
+
+    tester.widget<SnackBarAction>(openSettings.first).onPressed();
     await tester.pump();
     expect(openedSettings, 1);
   });

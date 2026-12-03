@@ -15,8 +15,10 @@ import 'package:moonbase_skeleton/features/calls/domain/failures/call_failures.d
 import 'package:moonbase_skeleton/features/calls/domain/repositories/call_media_session.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/join_call.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/leave_call.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/set_camera_enabled.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/set_muted.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/set_speaker_on.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/switch_camera.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/watch_live_call.dart';
 
 /// One-shot signal that a call action failed. [seq] makes consecutive
@@ -44,6 +46,7 @@ class CallState {
     this.isMuted = false,
     this.isSpeakerOn = false,
     this.isJoining = false,
+    this.isCameraChanging = false,
     this.lastFailure,
     this.connectedSince,
   });
@@ -61,11 +64,18 @@ class CallState {
   /// True from the start of [CallController.join] until the use case
   /// returns, on both success and failure.
   final bool isJoining;
+
+  /// True while [CallController.toggleCamera] is waiting on the use case.
+  final bool isCameraChanging;
   final CallFailureEvent? lastFailure;
 
   /// When this scope's session first became [CallSessionState.connected]
   /// for the current call. Cleared when the session goes idle.
   final DateTime? connectedSince;
+
+  /// Read from the local participant the session publishes, so it can't
+  /// drift from what the room really sends.
+  bool get isCameraOn => participants.any((p) => p.isLocal && p.isCameraOn);
 
   CallState copyWith({
     AsyncValue<LiveCallFeed>? liveCall,
@@ -75,6 +85,7 @@ class CallState {
     bool? isMuted,
     bool? isSpeakerOn,
     bool? isJoining,
+    bool? isCameraChanging,
     CallFailureEvent? lastFailure,
     Object? connectedSince = _keepConnectedSince,
   }) {
@@ -86,6 +97,7 @@ class CallState {
       isMuted: isMuted ?? this.isMuted,
       isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
       isJoining: isJoining ?? this.isJoining,
+      isCameraChanging: isCameraChanging ?? this.isCameraChanging,
       lastFailure: lastFailure ?? this.lastFailure,
       connectedSince: identical(connectedSince, _keepConnectedSince)
           ? this.connectedSince
@@ -122,6 +134,8 @@ class CallController extends StateNotifier<CallState> {
     required LeaveCall leaveCall,
     required SetMuted setMuted,
     required SetSpeakerOn setSpeakerOn,
+    required SetCameraEnabled setCameraEnabled,
+    required SwitchCamera switchCamera,
     required CallMediaSession media,
   })  : _scope = scope,
         _watchLiveCall = watchLiveCall,
@@ -129,6 +143,8 @@ class CallController extends StateNotifier<CallState> {
         _leaveCall = leaveCall,
         _setMuted = setMuted,
         _setSpeakerOn = setSpeakerOn,
+        _setCameraEnabled = setCameraEnabled,
+        _switchCamera = switchCamera,
         _media = media,
         super(const CallState()) {
     _feedSub = _watchLiveCall(_scope).listen(_onFeed, onError: _onFeedError);
@@ -143,6 +159,8 @@ class CallController extends StateNotifier<CallState> {
   final LeaveCall _leaveCall;
   final SetMuted _setMuted;
   final SetSpeakerOn _setSpeakerOn;
+  final SetCameraEnabled _setCameraEnabled;
+  final SwitchCamera _switchCamera;
   final CallMediaSession _media;
 
   StreamSubscription<LiveCallFeed>? _feedSub;
@@ -231,6 +249,26 @@ class CallController extends StateNotifier<CallState> {
     );
   }
 
+  Future<void> toggleCamera() async {
+    if (state.isCameraChanging) return;
+    final enable = !state.isCameraOn;
+    state = state.copyWith(isCameraChanging: true);
+    final result = await _setCameraEnabled(
+      SetCameraEnabledParams(enabled: enable),
+    );
+    if (!mounted) return;
+    state = state.copyWith(isCameraChanging: false);
+    // No local camera flag to set: the session republishes participants
+    // after the change, and isCameraOn reads from them.
+    result.match(_fail, (_) {});
+  }
+
+  Future<void> switchCamera() async {
+    final result = await _switchCamera(const NoParams());
+    if (!mounted) return;
+    result.match(_fail, (_) {});
+  }
+
   void _onFeed(LiveCallFeed feed) {
     if (!mounted) return;
     _liveCallId = feed.call?.id;
@@ -282,6 +320,7 @@ class CallController extends StateNotifier<CallState> {
           state.participants.isEmpty &&
           !state.isMuted &&
           !state.isSpeakerOn &&
+          !state.isCameraChanging &&
           state.connectedSince == null) {
         return;
       }
@@ -313,6 +352,7 @@ class CallController extends StateNotifier<CallState> {
       participants: const [],
       isMuted: resetControls ? false : state.isMuted,
       isSpeakerOn: resetControls ? false : state.isSpeakerOn,
+      isCameraChanging: false,
       connectedSince: null,
     );
   }

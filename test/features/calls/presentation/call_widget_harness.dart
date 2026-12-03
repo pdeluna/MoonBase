@@ -15,8 +15,10 @@ import 'package:moonbase_skeleton/features/calls/domain/repositories/call_media_
 import 'package:moonbase_skeleton/features/calls/domain/repositories/call_repository.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/join_call.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/leave_call.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/set_camera_enabled.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/set_muted.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/set_speaker_on.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/switch_camera.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/watch_live_call.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_controller.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
@@ -32,6 +34,7 @@ void registerCallWidgetFallbacks() {
   registerFallbackValue(const NoParams());
   registerFallbackValue(const SetMutedParams(muted: false));
   registerFallbackValue(const SetSpeakerOnParams(on: false));
+  registerFallbackValue(const SetCameraEnabledParams(enabled: false));
 }
 
 class HarnessJoinCall extends Mock implements JoinCall {}
@@ -128,11 +131,21 @@ class HarnessCallMedia implements CallMediaSession {
   @override
   Future<void> setSpeakerOn(bool on) async {}
 
-  @override
-  Future<void> setCameraEnabled(bool enabled) async {}
+  final cameraCalls = <bool>[];
+  var switchCalls = 0;
+  Object? cameraError;
 
   @override
-  Future<void> switchCamera() async {}
+  Future<void> setCameraEnabled(bool enabled) async {
+    final error = cameraError;
+    if (error != null) throw error;
+    cameraCalls.add(enabled);
+  }
+
+  @override
+  Future<void> switchCamera() async {
+    switchCalls += 1;
+  }
 
   Future<void> close() async {
     await snapshotEvents.close();
@@ -171,6 +184,8 @@ class CallWidgetHarness {
       leaveCall: leave,
       setMuted: mute,
       setSpeakerOn: speaker,
+      setCameraEnabled: SetCameraEnabled(media),
+      switchCamera: SwitchCamera(media),
       media: media,
     );
   }

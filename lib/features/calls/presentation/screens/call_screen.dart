@@ -15,6 +15,7 @@ import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_c
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/video/call_video_views.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_sheet.dart';
 
 /// The open call for one base.
@@ -111,11 +112,40 @@ class _CallScreenState extends ConsumerState<CallScreen> {
               ),
             ),
             Expanded(
-              child: ListView(
-                children: [
-                  for (final participant in state.participants)
-                    _ParticipantRow(participant: participant),
-                ],
+              // Wrap (not GridView): every tile stays in the tree so finders
+              // and TalkBack see off-screen participants. Same 1/2-column
+              // layout and 3/4 aspect as a 2-column grid.
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final count = state.participants.length;
+                  final crossAxisCount = count <= 1 ? 1 : 2;
+                  const padding = 8.0;
+                  const spacing = 8.0;
+                  final usableWidth = constraints.maxWidth -
+                      padding * 2 -
+                      spacing * (crossAxisCount - 1);
+                  final tileWidth = usableWidth / crossAxisCount;
+                  final tileHeight = tileWidth / (3 / 4);
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.all(padding),
+                    child: Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        for (final participant in state.participants)
+                          SizedBox(
+                            width: tileWidth,
+                            height: tileHeight,
+                            child: _ParticipantTile(
+                              key: ValueKey(participant.userId.value),
+                              participant: participant,
+                              scope: _scope,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
             if (showToggles) ...[
@@ -140,6 +170,20 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         .toggleSpeaker(),
                   );
                 },
+              ),
+              SwitchListTile(
+                key: const Key('call-camera'),
+                title: const Text('Camera'),
+                value: state.isCameraOn,
+                onChanged: state.isCameraChanging
+                    ? null
+                    : (_) {
+                        unawaited(
+                          ref
+                              .read(callControllerProvider(_scope).notifier)
+                              .toggleCamera(),
+                        );
+                      },
               ),
               if (claim == null && state.callId != null)
                 ListTile(
@@ -247,10 +291,15 @@ String _status(CallState state) {
   }
 }
 
-class _ParticipantRow extends ConsumerWidget {
-  const _ParticipantRow({required this.participant});
+class _ParticipantTile extends ConsumerWidget {
+  const _ParticipantTile({
+    super.key,
+    required this.participant,
+    required this.scope,
+  });
 
   final CallParticipant participant;
+  final CallScope scope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -258,22 +307,112 @@ class _ParticipantRow extends ConsumerWidget {
       memberPresentationProvider(participant.userId.value),
     );
     final name = _participantName(presentation.nickname, participant);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              name,
-              style: TextStyle(color: presentation.nameColor),
+    final colors = Theme.of(context).colorScheme;
+    final avatar = _Avatar(
+      name: name,
+      background: colors.surfaceContainerHighest,
+      nameColor: presentation.nameColor,
+    );
+    final video = participant.isCameraOn
+        ? ref.watch(callVideoViewsProvider).participantVideo(
+              participant.userId,
+              source: CallVideoSource.camera,
+              isLocal: participant.isLocal,
+              placeholder: avatar,
+            )
+        : avatar;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: participant.isSpeaking
+            ? Border.all(color: colors.primary, width: 3)
+            : null,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            video,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ColoredBox(
+                color: colors.scrim.withValues(alpha: 0.45),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          style: TextStyle(color: presentation.nameColor),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (participant.isLocal) const Text('(you)'),
+                      if (participant.isMuted)
+                        const Icon(Icons.mic_off, semanticLabel: 'Muted'),
+                      if (participant.isSpeaking)
+                        const Icon(
+                          Icons.graphic_eq,
+                          semanticLabel: 'Speaking',
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-          if (participant.isLocal) const Text('(you)'),
-          if (participant.isMuted)
-            const Icon(Icons.mic_off, semanticLabel: 'Muted'),
-          if (participant.isSpeaking)
-            const Icon(Icons.graphic_eq, semanticLabel: 'Speaking'),
-        ],
+            if (participant.isLocal && participant.isCameraOn)
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton.filledTonal(
+                  icon: const Icon(Icons.cameraswitch),
+                  tooltip: 'Flip camera',
+                  onPressed: () {
+                    unawaited(
+                      ref
+                          .read(callControllerProvider(scope).notifier)
+                          .switchCamera(),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({
+    required this.name,
+    required this.background,
+    required this.nameColor,
+  });
+
+  final String name;
+  final Color background;
+  final Color nameColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
+    return ColoredBox(
+      color: background,
+      child: Center(
+        child: CircleAvatar(
+          radius: 32,
+          backgroundColor: nameColor,
+          child: Text(initial),
+        ),
       ),
     );
   }

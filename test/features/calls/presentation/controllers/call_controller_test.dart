@@ -20,8 +20,10 @@ import 'package:moonbase_skeleton/features/calls/domain/repositories/call_media_
 import 'package:moonbase_skeleton/features/calls/domain/repositories/call_repository.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/join_call.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/leave_call.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/set_camera_enabled.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/set_muted.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/set_speaker_on.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/switch_camera.dart';
 import 'package:moonbase_skeleton/features/calls/domain/usecases/watch_live_call.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_controller.dart';
 
@@ -32,6 +34,10 @@ class _MockLeaveCall extends Mock implements LeaveCall {}
 class _MockSetMuted extends Mock implements SetMuted {}
 
 class _MockSetSpeakerOn extends Mock implements SetSpeakerOn {}
+
+class _MockSetCameraEnabled extends Mock implements SetCameraEnabled {}
+
+class _MockSwitchCamera extends Mock implements SwitchCamera {}
 
 class _FeedStream extends Stream<LiveCallFeed> {
   _FeedStream(this.seed, this.events);
@@ -187,6 +193,7 @@ void main() {
     registerFallbackValue(const NoParams());
     registerFallbackValue(const SetMutedParams(muted: false));
     registerFallbackValue(const SetSpeakerOnParams(on: false));
+    registerFallbackValue(const SetCameraEnabledParams(enabled: false));
   });
 
   late _Repo repo;
@@ -195,6 +202,8 @@ void main() {
   late _MockLeaveCall leave;
   late _MockSetMuted mute;
   late _MockSetSpeakerOn speaker;
+  late _MockSetCameraEnabled setCamera;
+  late _MockSwitchCamera flipCamera;
   late CallScope scope;
   CallController? controller;
 
@@ -206,6 +215,8 @@ void main() {
       leaveCall: leave,
       setMuted: mute,
       setSpeakerOn: speaker,
+      setCameraEnabled: setCamera,
+      switchCamera: flipCamera,
       media: media,
     );
     controller = next;
@@ -219,6 +230,8 @@ void main() {
     leave = _MockLeaveCall();
     mute = _MockSetMuted();
     speaker = _MockSetSpeakerOn();
+    setCamera = _MockSetCameraEnabled();
+    flipCamera = _MockSwitchCamera();
     scope = CallScope.base('base-1'.bid);
   });
 
@@ -626,5 +639,142 @@ void main() {
     final DateTime? second = c.state.connectedSince;
     expect(second, isNotNull);
     expect(second, isNot(same(first)));
+  });
+
+  test('isCameraOn reads only the local participant', () {
+    repo.seed = LiveCallFeed(
+      call: _liveCall(scope, const CallId('call-1')),
+      fromCache: false,
+    );
+    final c = build();
+    expect(c.state.isCameraOn, isFalse);
+
+    media.emit(
+      const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: CallId('call-1'),
+      ),
+      participants: const [
+        CallParticipant(
+          userId: UserId('alice'),
+          displayName: 'Ada',
+          isLocal: true,
+          isSpeaking: false,
+          isMuted: false,
+          isCameraOn: true,
+        ),
+      ],
+    );
+    expect(c.state.isCameraOn, isTrue);
+
+    media.emit(
+      const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: CallId('call-1'),
+      ),
+      participants: const [
+        CallParticipant(
+          userId: UserId('alice'),
+          displayName: 'Ada',
+          isLocal: true,
+          isSpeaking: false,
+          isMuted: false,
+        ),
+        CallParticipant(
+          userId: UserId('bob'),
+          displayName: 'Bob',
+          isLocal: false,
+          isSpeaking: false,
+          isMuted: false,
+          isCameraOn: true,
+        ),
+      ],
+    );
+    expect(c.state.isCameraOn, isFalse);
+  });
+
+  test('toggleCamera enables while changing, then clears the flag', () async {
+    final gate = Completer<Either<Failure, Unit>>();
+    when(() => setCamera(any())).thenAnswer((_) => gate.future);
+    repo.seed = LiveCallFeed(
+      call: _liveCall(scope, const CallId('call-1')),
+      fromCache: false,
+    );
+    final c = build();
+    media.emit(
+      const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: CallId('call-1'),
+      ),
+      participants: const [_local],
+    );
+
+    final pending = c.toggleCamera();
+    expect(c.state.isCameraChanging, isTrue);
+    final params = verify(() => setCamera(captureAny())).captured.single
+        as SetCameraEnabledParams;
+    expect(params.enabled, isTrue);
+
+    gate.complete(const Right(Unit.instance));
+    await pending;
+    expect(c.state.isCameraChanging, isFalse);
+  });
+
+  test('a second toggleCamera while changing is ignored', () async {
+    final gate = Completer<Either<Failure, Unit>>();
+    when(() => setCamera(any())).thenAnswer((_) => gate.future);
+    repo.seed = LiveCallFeed(
+      call: _liveCall(scope, const CallId('call-1')),
+      fromCache: false,
+    );
+    final c = build();
+    media.emit(
+      const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: CallId('call-1'),
+      ),
+      participants: const [_local],
+    );
+
+    final pending = c.toggleCamera();
+    await c.toggleCamera();
+    verify(() => setCamera(any())).called(1);
+
+    gate.complete(const Right(Unit.instance));
+    await pending;
+  });
+
+  test('CameraPermissionFailure lands in lastFailure and clears changing',
+      () async {
+    when(() => setCamera(any())).thenAnswer(
+      (_) async => const Left(CameraPermissionFailure()),
+    );
+    repo.seed = LiveCallFeed(
+      call: _liveCall(scope, const CallId('call-1')),
+      fromCache: false,
+    );
+    final c = build();
+    media.emit(
+      const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: CallId('call-1'),
+      ),
+      participants: const [_local],
+    );
+
+    await c.toggleCamera();
+
+    expect(c.state.isCameraChanging, isFalse);
+    expect(c.state.lastFailure?.failure, isA<CameraPermissionFailure>());
+  });
+
+  test('switchCamera reaches the use case', () async {
+    when(() => flipCamera(any()))
+        .thenAnswer((_) async => const Right(Unit.instance));
+    final c = build();
+
+    await c.switchCamera();
+
+    verify(() => flipCamera(any())).called(1);
   });
 }
