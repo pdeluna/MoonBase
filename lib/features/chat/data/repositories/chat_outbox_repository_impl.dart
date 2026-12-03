@@ -31,6 +31,7 @@ class ChatOutboxRepositoryImpl implements ChatOutbox {
             createdAt: message.createdAt,
             media: message.media,
             syncStatus: message.syncStatus,
+            game: message.game,
           ),
         ),
       );

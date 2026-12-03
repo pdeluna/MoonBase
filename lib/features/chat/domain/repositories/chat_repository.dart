@@ -2,6 +2,7 @@ import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 
@@ -23,6 +24,11 @@ abstract class ChatRepository {
     required String content,
     List<MediaRef> media = const [],
     MessageId? messageId,
+
+    /// Chat-game result to store on the message (offline games only; online
+    /// games are written by the `playChatGame` callable). Null for plain
+    /// messages. Validation lives in `SendMessage`.
+    ChatGame? game,
   });
 
   /// Live updates for a base's messages (newest last) plus cache-vs-live.

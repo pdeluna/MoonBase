@@ -11,6 +11,7 @@ import 'package:moonbase_skeleton/features/chat/data/datasources/chat_outbox_loc
 import 'package:moonbase_skeleton/features/chat/data/repositories/chat_outbox_repository_impl.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
@@ -40,8 +41,9 @@ class _ScriptedRepo implements ChatRepository {
     required String content,
     List<MediaRef> media = const [],
     MessageId? messageId,
+    ChatGame? game,
   }) async {
-    calls.add(SendCall(messageId, content, media));
+    calls.add(SendCall(messageId, content, media, game));
     if (gate != null) await gate!.future;
     final next = script.isEmpty ? null : script.removeAt(0);
     if (next is Failure) return Left(next);
@@ -52,6 +54,7 @@ class _ScriptedRepo implements ChatRepository {
       content: content,
       createdAt: DateTime.utc(2026, 9, 27, 12),
       media: media,
+      game: game,
     ));
   }
 
@@ -68,10 +71,11 @@ class _ScriptedRepo implements ChatRepository {
 }
 
 class SendCall {
-  SendCall(this.messageId, this.content, this.media);
+  SendCall(this.messageId, this.content, this.media, this.game);
   final MessageId? messageId;
   final String content;
   final List<MediaRef> media;
+  final ChatGame? game;
 }
 
 /// Text-only sends never touch media storage; fail loudly if they do.
@@ -207,6 +211,41 @@ void main() {
   });
 
   group('retry', () {
+    test('replay of a failed local game keeps the same game', () async {
+      final game = DiceRollGame(
+        source: GameSource.local,
+        sides: 6,
+        rolls: const [3, 5],
+        playedAt: DateTime.utc(2026, 9, 27, 12, 30),
+      );
+      final store = ChatOutboxRepositoryImpl(local: outboxStore);
+      await store.upsert(
+        Message(
+          id: const MessageId('game-1'),
+          baseId: 'b1'.bid,
+          userId: 'u1'.uid,
+          content: '🎲 Rolled 2d6: 3 + 5 = 8 (offline)',
+          createdAt: DateTime.utc(2026, 9, 27, 12, 30),
+          syncStatus: SyncStatus.failed,
+          game: game,
+        ),
+      );
+      repo.script.add(const NetworkFailure('still offline'));
+
+      c = build();
+      await c.load('b1', userId: 'u1');
+      await _settle();
+      expect(c.state.pending.single.isFailed, isTrue);
+      expect(c.state.pending.single.message.game, game);
+
+      await c.retry('game-1');
+      await _settle();
+
+      expect(repo.calls, hasLength(2));
+      expect(repo.calls.map((s) => s.game), everyElement(game));
+      expect(c.state.pending, isEmpty);
+    });
+
     test(
         're-sends the same id and the same staged media; success removes '
         'the entry', () async {

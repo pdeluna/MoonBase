@@ -10,6 +10,7 @@ import 'package:moonbase_skeleton/features/calendar/presentation/providers/stori
 import 'package:moonbase_skeleton/features/calendar/presentation/viewmodels/calendar_home_vm.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
@@ -154,6 +155,7 @@ class _FakeChat implements ChatRepository {
     required String content,
     List<MediaRef> media = const [],
     MessageId? messageId,
+    ChatGame? game,
   }) {
     throw UnimplementedError();
   }

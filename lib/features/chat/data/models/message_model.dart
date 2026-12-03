@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
+import 'package:moonbase_skeleton/features/chat/data/models/game_codec.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/media/data/firebase_storage_path.dart';
 import 'package:moonbase_skeleton/features/media/data/models/media_ref_codec.dart';
@@ -25,6 +27,8 @@ import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart
 /// `mediaPaths: string[]` (Storage paths only — never download URLs).
 /// Local-only MediaRef fields are not persisted on the cloud doc (lossy
 /// round-trip by design).
+/// `game` (optional): chat-game result, see `GameCodec`. Absent for plain
+/// messages; old rows decode to `null`.
 class MessageModel {
   const MessageModel({
     required this.id,
@@ -34,6 +38,7 @@ class MessageModel {
     required this.createdAt,
     this.media = const [],
     this.syncStatus = SyncStatus.synced,
+    this.game,
   });
 
   factory MessageModel.fromMap(Map<String, dynamic> map) => MessageModel(
@@ -44,6 +49,7 @@ class MessageModel {
         createdAt: DateTime.parse(map['createdAt'] as String),
         media: MediaRefCodec.fromMapList(map['media'] as Iterable<dynamic>?),
         syncStatus: _syncStatusOr(map['syncStatus'], SyncStatus.synced),
+        game: GameCodec.fromMap(map['game']),
       );
 
   /// Firestore `bases/{baseId}/messages/{id}` → model.
@@ -77,6 +83,7 @@ class MessageModel {
       createdAt: createdAt,
       media: _mediaFromFirestorePaths(data['mediaPaths'], baseId.bid),
       syncStatus: SyncStatus.synced,
+      game: GameCodec.fromFirestore(data['game']),
     );
   }
 
@@ -90,6 +97,9 @@ class MessageModel {
   final List<MediaRef> media;
   final SyncStatus syncStatus;
 
+  /// Decoded by [GameCodec]; `null` for plain messages or an undecodable map.
+  final ChatGame? game;
+
   Message toEntity() => Message(
         id: id.mid,
         baseId: baseId.bid,
@@ -98,6 +108,7 @@ class MessageModel {
         createdAt: createdAt,
         media: media,
         syncStatus: syncStatus,
+        game: game,
       );
 
   Map<String, dynamic> toMap() => <String, dynamic>{
@@ -108,6 +119,7 @@ class MessageModel {
         'createdAt': createdAt.toIso8601String(),
         if (media.isNotEmpty) 'media': MediaRefCodec.toMapList(media),
         'syncStatus': syncStatus.name,
+        if (game != null) 'game': GameCodec.toMap(game!),
       };
 
   /// Write payload for `bases/{baseId}/messages/{id}`.
@@ -122,6 +134,7 @@ class MessageModel {
         'createdAt': FieldValue.serverTimestamp(),
         'schemaVersion': firestoreSchemaVersion,
         'mediaPaths': _cloudMediaPathsForWrite(),
+        if (game != null) 'game': GameCodec.toFirestore(game!),
       };
 
   List<String> _cloudMediaPathsForWrite() {

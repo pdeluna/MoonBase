@@ -314,6 +314,7 @@ class ChatController extends StateNotifier<ChatState> {
         content: m.content,
         media: m.media,
         messageId: m.id,
+        game: m.game,
       ));
       if (!mounted) return;
       await res.match(
