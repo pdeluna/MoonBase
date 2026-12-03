@@ -45,6 +45,7 @@ class CallState {
     this.isSpeakerOn = false,
     this.isJoining = false,
     this.lastFailure,
+    this.connectedSince,
   });
 
   final AsyncValue<LiveCallFeed> liveCall;
@@ -62,6 +63,10 @@ class CallState {
   final bool isJoining;
   final CallFailureEvent? lastFailure;
 
+  /// When this scope's session first became [CallSessionState.connected]
+  /// for the current call. Cleared when the session goes idle.
+  final DateTime? connectedSince;
+
   CallState copyWith({
     AsyncValue<LiveCallFeed>? liveCall,
     CallSessionState? session,
@@ -71,6 +76,7 @@ class CallState {
     bool? isSpeakerOn,
     bool? isJoining,
     CallFailureEvent? lastFailure,
+    Object? connectedSince = _keepConnectedSince,
   }) {
     return CallState(
       liveCall: liveCall ?? this.liveCall,
@@ -81,11 +87,15 @@ class CallState {
       isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
       isJoining: isJoining ?? this.isJoining,
       lastFailure: lastFailure ?? this.lastFailure,
+      connectedSince: identical(connectedSince, _keepConnectedSince)
+          ? this.connectedSince
+          : connectedSince as DateTime?,
     );
   }
 }
 
 const _keepCallId = Object();
+const _keepConnectedSince = Object();
 
 /// One scope's live call and this device's media session.
 ///
@@ -141,6 +151,7 @@ class CallController extends StateNotifier<CallState> {
 
   CallId? _liveCallId;
   CallId? _joinedCallId;
+  CallId? _connectedCallId;
   var _joinInFlight = false;
   var _failureSeq = 0;
 
@@ -270,7 +281,8 @@ class CallController extends StateNotifier<CallState> {
           state.callId == null &&
           state.participants.isEmpty &&
           !state.isMuted &&
-          !state.isSpeakerOn) {
+          !state.isSpeakerOn &&
+          state.connectedSince == null) {
         return;
       }
       // Only a session this controller was showing resets the toggles.
@@ -278,20 +290,30 @@ class CallController extends StateNotifier<CallState> {
       _showIdle(resetControls: state.session != CallSessionState.idle);
       return;
     }
+    DateTime? connectedSince = state.connectedSince;
+    if (snapshot.state == CallSessionState.connected) {
+      if (connectedSince == null || snapshot.callId != _connectedCallId) {
+        connectedSince = DateTime.now();
+        _connectedCallId = snapshot.callId;
+      }
+    }
     state = state.copyWith(
       session: snapshot.state,
       callId: snapshot.callId,
       participants: List<CallParticipant>.unmodifiable(participants),
+      connectedSince: connectedSince,
     );
   }
 
   void _showIdle({required bool resetControls}) {
+    _connectedCallId = null;
     state = state.copyWith(
       session: CallSessionState.idle,
       callId: null,
       participants: const [],
       isMuted: resetControls ? false : state.isMuted,
       isSpeakerOn: resetControls ? false : state.isSpeakerOn,
+      connectedSince: null,
     );
   }
 

@@ -10,6 +10,7 @@ import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/locked_call.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/ring_scope.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/call_elapsed.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/controllers/call_controller.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
@@ -96,9 +97,17 @@ class _CallScreenState extends ConsumerState<CallScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(
-                _status(state),
+              child: DefaultTextStyle.merge(
                 style: Theme.of(context).textTheme.titleMedium,
+                child: state.connectedSince != null
+                    ? Row(
+                        children: [
+                          Text(_status(state)),
+                          const Text(' · '),
+                          CallElapsedText(since: state.connectedSince!),
+                        ],
+                      )
+                    : Text(_status(state)),
               ),
             ),
             Expanded(

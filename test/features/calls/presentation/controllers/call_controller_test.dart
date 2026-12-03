@@ -579,4 +579,46 @@ void main() {
     expect(c.state.session, CallSessionState.idle);
     expect(c.state.lastFailure?.failure, isA<CallConnectFailure>());
   });
+
+  test(
+      'connected sets connectedSince; reconnecting keeps it; idle clears it; '
+      'a new call id resets it', () async {
+    const ticket1 =
+        CallTicket(callId: 'call-1', url: 'wss://example', token: 't');
+    when(() => join(any())).thenAnswer((_) async {
+      media.emit(const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: CallId('call-1'),
+      ));
+      return const Right(ticket1);
+    });
+    final c = build();
+
+    await c.join();
+    final DateTime? first = c.state.connectedSince;
+    expect(first, isNotNull);
+
+    media.emit(const CallSessionSnapshot(
+      state: CallSessionState.reconnecting,
+      callId: CallId('call-1'),
+    ));
+    expect(c.state.connectedSince, same(first));
+
+    media.emit(const CallSessionSnapshot(state: CallSessionState.ended));
+    expect(c.state.connectedSince, isNull);
+
+    const ticket2 =
+        CallTicket(callId: 'call-2', url: 'wss://example', token: 't');
+    when(() => join(any())).thenAnswer((_) async {
+      media.emit(const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: CallId('call-2'),
+      ));
+      return const Right(ticket2);
+    });
+    await c.join();
+    final DateTime? second = c.state.connectedSince;
+    expect(second, isNotNull);
+    expect(second, isNot(same(first)));
+  });
 }
