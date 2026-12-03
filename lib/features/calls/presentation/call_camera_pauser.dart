@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_session_state.dart';
@@ -24,12 +22,24 @@ class CallCameraPauser with WidgetsBindingObserver {
   final CallMediaSession _session;
   final SetCameraEnabled _setCameraEnabled;
   var _resumeCamera = false;
+  Future<void> _pending = Future<void>.value();
+
+  /// Completes when every lifecycle change received so far has been handled.
+  @visibleForTesting
+  Future<void> get idle => _pending;
 
   void attach() => WidgetsBinding.instance.addObserver(this);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    unawaited(onLifecycle(state));
+    // One change at a time. A quick Home-and-back would otherwise send
+    // "camera on" while "camera off" is still running; LiveKit ignores the
+    // unmute (the track isn't muted yet) and the camera ends up off.
+    _pending = _pending
+        .then((_) => onLifecycle(state))
+        .catchError((Object error, StackTrace stack) {
+      debugPrint('Camera pause/resume failed: $error\n$stack');
+    });
   }
 
   /// Public for tests.

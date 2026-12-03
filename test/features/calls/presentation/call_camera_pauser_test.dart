@@ -74,6 +74,24 @@ void main() {
       completes,
     );
   });
+
+  test('a quick pause and resume run in order', () async {
+    session.connectWithCamera();
+    final blocker = Completer<void>();
+    session.blockCamera = blocker;
+
+    pauser.didChangeAppLifecycleState(AppLifecycleState.paused);
+    pauser.didChangeAppLifecycleState(AppLifecycleState.resumed);
+
+    await Future<void>.delayed(Duration.zero);
+    expect(session.cameraStarts, [false]);
+
+    blocker.complete();
+    await pauser.idle;
+
+    expect(session.cameraStarts, [false, true]);
+    expect(session.cameraCalls, [false, true]);
+  });
 }
 
 class _Session implements CallMediaSession {
@@ -81,6 +99,8 @@ class _Session implements CallMediaSession {
       const CallSessionSnapshot(state: CallSessionState.idle);
   List<CallParticipant> _people = const [];
   final cameraCalls = <bool>[];
+  final cameraStarts = <bool>[];
+  Completer<void>? blockCamera;
   Object? cameraError;
 
   void connectWithCamera() {
@@ -147,6 +167,12 @@ class _Session implements CallMediaSession {
 
   @override
   Future<void> setCameraEnabled(bool enabled) async {
+    cameraStarts.add(enabled);
+    final blocker = blockCamera;
+    if (blocker != null) {
+      blockCamera = null;
+      await blocker.future;
+    }
     final error = cameraError;
     if (error != null) throw error;
     cameraCalls.add(enabled);
