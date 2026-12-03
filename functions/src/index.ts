@@ -21,6 +21,10 @@ import {
   readFcmToken,
 } from "./notifications/dedupeDeviceToken";
 import { notifyCallStarted as sendCallStartedNotifications } from "./notifications/notifyCallStarted";
+import {
+  ChatGameError,
+  playChatGame as performPlayChatGame,
+} from "./chatGames/playChatGame";
 
 if (getApps().length === 0) {
   initializeApp();
@@ -80,6 +84,24 @@ export const ringCall = onCall(
       });
     } catch (err) {
       if (err instanceof CallError) {
+        throw new HttpsError(err.code, err.message);
+      }
+      throw err;
+    }
+  },
+);
+
+export const playChatGame = onCall(
+  { region, invoker: "public" },
+  async (request) => {
+    try {
+      return await performPlayChatGame({
+        db: getFirestore(),
+        uid: request.auth?.uid ?? null,
+        input: request.data,
+      });
+    } catch (err) {
+      if (err instanceof ChatGameError) {
         throw new HttpsError(err.code, err.message);
       }
       throw err;

@@ -2,16 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/platform_settings.dart';
 import 'package:moonbase_skeleton/core/presentation/debug_error_details.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_screen_vm_provider.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/controllers/chat_controller.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/controllers/game_stage_controller.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/cached_messages_banner.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_stage_overlay.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/toybox_sheet.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_composer.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
@@ -137,6 +144,75 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  Future<void> _openToybox() async {
+    final request = await ToyboxSheet.show(context);
+    if (request == null || !mounted) return;
+    await _playGame(request);
+  }
+
+  /// One Toybox tap. Retry passes [requestId] and [isOffline] back in, so a
+  /// retry keeps the same id **and** the same online/offline decision.
+  Future<void> _playGame(
+    GameRequest request, {
+    MessageId? requestId,
+    bool? isOffline,
+  }) async {
+    final vm = ref.read(chatScreenVmProvider);
+    if (!vm.canSendMessage) {
+      _showErrorSnackBar('Sign in and pick a base first.');
+      return;
+    }
+    final chat = ref.read(chatControllerProvider.notifier);
+    final stage = ref.read(gameStageControllerProvider.notifier);
+    final id = requestId ?? chat.newGameRequestId();
+    final offline = isOffline ?? vm.freshness == ChatFreshness.cached;
+
+    if (!offline) stage.startRolling(id, request);
+    final result = await chat.playGame(
+      baseId: vm.selectedBase!.id.value,
+      userId: vm.currentUser!.id.value,
+      request: request,
+      requestId: id,
+      isOffline: offline,
+    );
+    if (!mounted) return;
+
+    result.match(
+      (failure) {
+        stage.cancelRolling(id);
+        showFailureSnackBar(
+          context,
+          failure,
+          prefix: "Game didn't start",
+          onRetry: failure is ValidationFailure
+              ? null
+              : () => _playGame(request, requestId: id, isOffline: offline),
+        );
+      },
+      (played) {
+        final local = played.localMessage;
+        if (local != null) stage.revealNow(local);
+      },
+    );
+  }
+
+  /// Feeds the stage. Deferred to a microtask: this runs from a listener
+  /// that can fire during build, and the stage must not change state then.
+  void _syncStage(List<Message> messages) {
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      final vm = ref.read(chatScreenVmProvider);
+      final base = vm.selectedBase;
+      if (base == null) return;
+      if (!ref.read(chatControllerProvider).feed.hasValue) return;
+      ref.read(gameStageControllerProvider.notifier).syncFeed(
+            baseId: base.id.value,
+            currentUserId: vm.currentUser?.id.value,
+            messages: messages,
+          );
+    });
+  }
+
   /// Failure alert for a pending send. Presenter copy (no `Exception:`
   /// prefix) with a Retry action; the bubble itself stays tappable for
   /// the same retry.
@@ -209,6 +285,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         }
       },
     );
+
+    // Riverpod 2.6 WidgetRef.listen has no fireImmediately; seed once here.
+    // _syncStage defers via scheduleMicrotask so this is safe during build.
+    ref.listen<List<Message>>(
+      chatScreenVmProvider.select((vm) => vm.messages),
+      (previous, next) => _syncStage(next),
+    );
+    _syncStage(vm.messages);
 
     // Initial load when opening chat with a base already selected (only once per base)
     if (vm.hasSelectedBase) {
@@ -287,12 +371,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             hasMessages: vm.hasMessages,
           ),
           Expanded(
-            child: _ChatBody(
-              feedAsync: chatState.feed,
-              messages: vm.messages,
-              reactionsByMessage: vm.reactionsByMessage,
-              baseId: baseId,
-              currentUser: vm.currentUser,
+            child: Stack(
+              children: [
+                _ChatBody(
+                  feedAsync: chatState.feed,
+                  messages: vm.messages,
+                  reactionsByMessage: vm.reactionsByMessage,
+                  baseId: baseId,
+                  currentUser: vm.currentUser,
+                ),
+                Positioned.fill(
+                  child: GameStageOverlay(
+                    onPlayAgain: (request) => _playGame(request),
+                  ),
+                ),
+              ],
             ),
           ),
           MessageComposer(
@@ -303,6 +396,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             stagedMedia: _stagedMedia,
             onStage: _stageMedia,
             onUnstage: _unstageMedia,
+            onOpenToybox: _openToybox,
           ),
         ],
       ),

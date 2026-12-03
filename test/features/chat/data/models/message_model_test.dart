@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/data/models/message_model.dart';
 import 'package:moonbase_skeleton/features/media/data/firebase_storage_path.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
@@ -245,6 +246,64 @@ void main() {
         !restored.createdAt.isAfter(after.add(const Duration(seconds: 1))),
         isTrue,
       );
+    });
+
+    test('fromFirestore decodes game onto toEntity().game', () {
+      final restored = MessageModel.fromFirestore('mid-g', 'base1', {
+        'authorUid': 'uid_bob',
+        'text': '🎲 Rolled 2d6: 3 + 5 = 8',
+        'createdAt': Timestamp.fromDate(DateTime.utc(2026, 8, 4, 15, 0)),
+        'schemaVersion': 1,
+        'mediaPaths': <String>[],
+        'game': {
+          'kind': 'dice',
+          'source': 'server',
+          'input': {'count': 2, 'sides': 6},
+          'result': {
+            'rolls': [3, 5],
+            'total': 8,
+          },
+        },
+      });
+
+      expect(
+        restored.toEntity().game,
+        const DiceRollGame(
+          source: GameSource.server,
+          sides: 6,
+          rolls: [3, 5],
+        ),
+      );
+    });
+
+    test('toMap/fromMap keeps game', () {
+      final model = MessageModel(
+        id: 'm-g',
+        baseId: 'b1',
+        userId: 'u1',
+        content: '🪙 Flipped a coin: Heads (offline)',
+        createdAt: DateTime.utc(2026, 6, 22, 12, 0),
+        game: CoinFlipGame(
+          source: GameSource.local,
+          face: CoinFace.heads,
+          playedAt: DateTime.utc(2026, 6, 22, 12, 0),
+        ),
+      );
+
+      final restored = MessageModel.fromMap(model.toMap());
+      expect(restored.game, model.game);
+    });
+
+    test('toFirestore of a plain message has no game key', () {
+      final model = MessageModel(
+        id: 'm1',
+        baseId: 'b1',
+        userId: 'uid_alice',
+        content: 'hello',
+        createdAt: DateTime.utc(2026, 8, 4, 12, 0),
+      );
+
+      expect(model.toFirestore().containsKey('game'), isFalse);
     });
   });
 }

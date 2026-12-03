@@ -39,6 +39,7 @@ class MessageComposer extends ConsumerStatefulWidget {
     required this.onUnstage,
     this.isSending = false,
     this.maxMedia = MediaConstraints.maxMediaPerMessageDefault,
+    this.onOpenToybox,
   });
 
   final TextEditingController messageController;
@@ -59,6 +60,10 @@ class MessageComposer extends ConsumerStatefulWidget {
   final void Function(MediaRef) onStage;
   final void Function(MediaRef) onUnstage;
   final int maxMedia;
+
+  /// Opens the Toybox (chat games). Null hides nothing; it just disables
+  /// the button.
+  final VoidCallback? onOpenToybox;
 
   @override
   ConsumerState<MessageComposer> createState() => _MessageComposerState();
@@ -142,6 +147,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
             ],
             Row(
               children: [
+                IconButton(
+                  tooltip: 'Toybox',
+                  icon: const Icon(Icons.casino_outlined),
+                  onPressed: widget.canSend &&
+                          !widget.isSending &&
+                          widget.onOpenToybox != null
+                      ? widget.onOpenToybox
+                      : null,
+                ),
                 IconButton(
                   tooltip: _attachEnabled
                       ? 'Attach media'

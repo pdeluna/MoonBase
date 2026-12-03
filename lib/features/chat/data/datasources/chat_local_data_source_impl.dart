@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:moonbase_skeleton/features/chat/data/models/chat_message_batch.dart';
 import 'package:moonbase_skeleton/features/chat/data/models/message_model.dart';
 import 'package:moonbase_skeleton/features/chat/data/datasources/chat_local_data_source.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 
 /// DEV-ONLY in-memory messages; resets on hot restart.
@@ -49,6 +50,7 @@ class InMemoryChatLocalDataSource implements ChatLocalDataSource {
     required String content,
     List<MediaRef> media = const [],
     String? messageId,
+    ChatGame? game,
   }) async {
     final msg = MessageModel(
       id: messageId ?? _genId(),
@@ -57,6 +59,7 @@ class InMemoryChatLocalDataSource implements ChatLocalDataSource {
       content: content,
       createdAt: DateTime.now(),
       media: List<MediaRef>.unmodifiable(media),
+      game: game,
     );
     final list = _byBase.putIfAbsent(baseId, () => <MessageModel>[]);
     list.add(msg);

@@ -64,6 +64,93 @@ service cloud.firestore {
         && (p.size() < 4 || isValidMediaPath(p[3], baseId));
     }
 
+    // ---- Chat games: offline (local) results only ----
+    // MIRRORED in lib/features/chat/domain/game_limits.dart and
+    // functions/src/chatGames/limits.ts. Server results are written by the
+    // playChatGame callable with the Admin SDK and bypass these rules.
+    // Clients may never write source 'server'. Rules check shape and
+    // consistency only: they can't check that a roll was random, or that
+    // pick options are case-insensitively unique.
+    function isValidGamePrompt(g) {
+      return !('prompt' in g)
+        || (g.prompt is string
+            && g.prompt.trim().size() > 0
+            && g.prompt.size() <= 100);
+    }
+
+    function isValidPickOption(opts, i) {
+      return opts.size() <= i
+        || (opts[i] is string
+            && opts[i].trim().size() > 0
+            && opts[i].size() <= 50);
+    }
+
+    function isValidCoinGame(g) {
+      return g.kind == 'coin'
+        && g.input.keys().size() == 0
+        && g.result.keys().hasOnly(['face'])
+        && g.result.face in ['heads', 'tails'];
+    }
+
+    function isValidDiceGame(g) {
+      return g.kind == 'dice'
+        && g.input.keys().hasOnly(['count', 'sides'])
+        && g.input.count is int
+        && g.input.count >= 1
+        && g.input.count <= 10
+        && g.input.sides in [4, 6, 8, 10, 12, 20]
+        && g.result.keys().hasOnly(['rolls', 'total'])
+        && g.result.rolls is list
+        && g.result.rolls.size() == g.input.count
+        && g.result.total is int
+        && g.result.total >= g.input.count
+        && g.result.total <= g.input.count * g.input.sides;
+    }
+
+    function isValidPickGame(g) {
+      let opts = g.input.options;
+      return g.kind == 'pick'
+        && g.input.keys().hasOnly(['options'])
+        && opts is list
+        && opts.size() >= 2
+        && opts.size() <= 12
+        && isValidPickOption(opts, 0)
+        && isValidPickOption(opts, 1)
+        && isValidPickOption(opts, 2)
+        && isValidPickOption(opts, 3)
+        && isValidPickOption(opts, 4)
+        && isValidPickOption(opts, 5)
+        && isValidPickOption(opts, 6)
+        && isValidPickOption(opts, 7)
+        && isValidPickOption(opts, 8)
+        && isValidPickOption(opts, 9)
+        && isValidPickOption(opts, 10)
+        && isValidPickOption(opts, 11)
+        && g.result.keys().hasOnly(['index', 'choice'])
+        && g.result.index is int
+        && g.result.index >= 0
+        && g.result.index < opts.size()
+        && g.result.choice == opts[g.result.index];
+    }
+
+    // playedAt is the phone's clock at the roll. Up to 5 minutes ahead of
+    // the server is allowed for clock skew; otherwise a phone with a fast
+    // clock could never post its offline game.
+    function isValidLocalGame() {
+      let g = request.resource.data.game;
+      return g is map
+        && g.keys().hasAll(['kind', 'source', 'playedAt', 'input', 'result'])
+        && g.keys().hasOnly(['kind', 'source', 'prompt', 'playedAt', 'input', 'result'])
+        && g.source == 'local'
+        && g.playedAt is timestamp
+        && g.playedAt <= request.time + duration.value(5, 'm')
+        && g.input is map
+        && g.result is map
+        && isValidGamePrompt(g)
+        && request.resource.data.mediaPaths.size() == 0
+        && (isValidCoinGame(g) || isValidDiceGame(g) || isValidPickGame(g));
+    }
+
     // Joiner member-create only: membership against projected base so a
     // runTransaction that +1s memberUids and creates members/{uid} can see
     // the projected list. Does not change base update authorization.
@@ -442,7 +529,7 @@ service cloud.firestore {
         allow create: if isMember(baseId)
           && hasSchemaV1()
           && request.resource.data.keys().hasOnly([
-            'authorUid', 'text', 'createdAt', 'schemaVersion', 'mediaPaths'
+            'authorUid', 'text', 'createdAt', 'schemaVersion', 'mediaPaths', 'game'
           ])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.text is string
@@ -452,13 +539,17 @@ service cloud.firestore {
           && (
             request.resource.data.text.size() > 0
             || request.resource.data.mediaPaths.size() > 0
-          );
+          )
+          && (!('game' in request.resource.data) || isValidLocalGame());
 
         allow update: if false;
 
+        // Authors can't delete their own game results (no reroll by
+        // deletion). The base owner can still remove any message.
         allow delete: if isMember(baseId)
           && (
-            resource.data.authorUid == request.auth.uid
+            (resource.data.authorUid == request.auth.uid
+              && !('game' in resource.data))
             || isOwner(baseId)
           );
       }

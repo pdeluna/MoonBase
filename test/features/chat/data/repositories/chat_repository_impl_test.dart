@@ -13,6 +13,7 @@ import 'package:moonbase_skeleton/features/chat/data/models/message_model.dart';
 import 'package:moonbase_skeleton/features/chat/data/repositories/chat_repository_impl.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
@@ -32,6 +33,7 @@ class _StubBatchDs implements ChatLocalDataSource {
     required String content,
     List<MediaRef> media = const [],
     String? messageId,
+    ChatGame? game,
   }) =>
       throw UnimplementedError();
 
@@ -228,6 +230,7 @@ class _HangingChatDs implements ChatLocalDataSource {
     required String content,
     List<MediaRef> media = const [],
     String? messageId,
+    ChatGame? game,
   }) =>
       Completer<MessageModel>().future;
 

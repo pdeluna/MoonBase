@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:moonbase_skeleton/features/chat/data/models/chat_message_batch.dart';
 import 'package:moonbase_skeleton/features/chat/data/models/message_model.dart';
 import 'package:moonbase_skeleton/features/chat/data/datasources/chat_local_data_source.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 
 /// SharedPreferences-backed chat data source for the new architecture
@@ -73,6 +74,7 @@ class ChatSharedPrefsDataSource implements ChatLocalDataSource {
     required String content,
     List<MediaRef> media = const [],
     String? messageId,
+    ChatGame? game,
   }) async {
     messageId ??= 'm_${DateTime.now().microsecondsSinceEpoch}';
     final now = DateTime.now();
@@ -84,6 +86,7 @@ class ChatSharedPrefsDataSource implements ChatLocalDataSource {
       content: content,
       createdAt: now,
       media: List<MediaRef>.unmodifiable(media),
+      game: game,
     );
 
     // Save message

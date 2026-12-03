@@ -8,6 +8,7 @@ import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
@@ -59,6 +60,9 @@ void main() {
       registerFallbackValue(const BaseId('_'));
       registerFallbackValue(const UserId('_'));
       registerFallbackValue(<int>[]);
+      registerFallbackValue(
+        const CoinFlipGame(source: GameSource.local, face: CoinFace.heads),
+      );
     });
 
     setUp(() {
@@ -94,18 +98,21 @@ void main() {
             userId: any(named: 'userId'),
             content: any(named: 'content'),
             media: any(named: 'media'),
+            game: any(named: 'game'),
           )).thenAnswer((_) async => Right(_stubMessage(content, media)));
     }
 
     SendMessageParams params({
       String content = 'hello',
       List<MediaRef> media = const [],
+      ChatGame? game,
     }) =>
         SendMessageParams(
           baseId: const BaseId('b1'),
           userId: const UserId('u1'),
           content: content,
           media: media,
+          game: game,
         );
 
     test('forwards trimmed text-only payload to the repo and returns Right',
@@ -120,6 +127,7 @@ void main() {
             userId: const UserId('u1'),
             content: 'hello',
             media: const [],
+            game: any(named: 'game'),
           )).called(1);
       // Text-only sends never touch media storage.
       verifyZeroInteractions(staging);
@@ -139,6 +147,7 @@ void main() {
             userId: any(named: 'userId'),
             content: '',
             media: any(named: 'media'),
+            game: any(named: 'game'),
           )).called(1);
     });
 
@@ -230,6 +239,7 @@ void main() {
             userId: const UserId('u1'),
             content: 'hi',
             media: captureAny(named: 'media'),
+            game: any(named: 'game'),
           )).captured.single as List<MediaRef>;
       expect(
         sent.map((m) => m.storageKey).toList(),
@@ -339,6 +349,7 @@ void main() {
             userId: const UserId('u1'),
             content: 'hi',
             media: captureAny(named: 'media'),
+            game: any(named: 'game'),
           )).captured.single as List<MediaRef>;
       expect(
         sent.map((m) => m.storageKey).toList(),
@@ -399,12 +410,74 @@ void main() {
             userId: const UserId('u1'),
             content: 'hi',
             media: captureAny(named: 'media'),
+            game: any(named: 'game'),
           )).captured.single as List<MediaRef>;
       expect(sent, hasLength(MediaConstraints.maxMediaPerMessageDefault));
       expect(
         sent.map((m) => m.storageKey),
         everyElement(startsWith('bases/b1/media/')),
       );
+    });
+
+    test('forwards a local game with no media', () async {
+      const game = DiceRollGame(
+        source: GameSource.local,
+        sides: 6,
+        rolls: [3, 5],
+      );
+      stubRepoSuccess('🎲 Rolled 2d6: 3 + 5 = 8 (offline)', const []);
+
+      final result = await useCase(params(
+        content: '🎲 Rolled 2d6: 3 + 5 = 8 (offline)',
+        game: game,
+      ));
+
+      expect(result, isA<Right<Failure, Message>>());
+      verify(() => repo.sendMessage(
+            baseId: const BaseId('b1'),
+            userId: const UserId('u1'),
+            content: '🎲 Rolled 2d6: 3 + 5 = 8 (offline)',
+            media: const [],
+            game: game,
+          )).called(1);
+      verifyZeroInteractions(cloud);
+    });
+
+    test('rejects a server-sourced game without calling the repo', () async {
+      const game = CoinFlipGame(
+        source: GameSource.server,
+        face: CoinFace.heads,
+      );
+
+      final result = await useCase(params(content: 'Heads', game: game));
+
+      expect(result, isA<Left<Failure, Message>>());
+      final failure = (result as Left<Failure, Message>).value;
+      expect(failure, isA<ValidationFailure>());
+      expect(failure.message, 'Online games are played by the server.');
+      verifyZeroInteractions(repo);
+    });
+
+    test('rejects a local game with media without uploading or sending',
+        () async {
+      const game = CoinFlipGame(
+        source: GameSource.local,
+        face: CoinFace.heads,
+      );
+
+      final result = await useCase(params(
+        content: 'Heads',
+        media: [_mediaRef()],
+        game: game,
+      ));
+
+      expect(result, isA<Left<Failure, Message>>());
+      final failure = (result as Left<Failure, Message>).value;
+      expect(failure, isA<ValidationFailure>());
+      expect(failure.message, "A game can't include photos.");
+      verifyZeroInteractions(staging);
+      verifyZeroInteractions(cloud);
+      verifyZeroInteractions(repo);
     });
   });
 }

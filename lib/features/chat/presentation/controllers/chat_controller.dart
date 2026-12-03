@@ -2,12 +2,16 @@ import 'dart:async';
 import 'dart:developer' as developer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/game_summary.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_outbox.dart';
+import 'package:moonbase_skeleton/features/chat/domain/usecases/play_chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/stream_messages.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
@@ -52,6 +56,18 @@ class SendFailureEvent {
 
   @override
   int get hashCode => seq.hashCode;
+}
+
+/// What happened when this phone started a game.
+class GamePlayed {
+  const GamePlayed({required this.messageId, this.localMessage});
+
+  /// The game's message id (the request id).
+  final MessageId messageId;
+
+  /// Offline only: the pending message holding the locally rolled game,
+  /// for an immediate reveal. Null online: the result arrives on the feed.
+  final Message? localMessage;
 }
 
 class ChatState {
@@ -112,9 +128,11 @@ class ChatController extends StateNotifier<ChatState> {
     required ChatOutbox outbox,
     Uuid? uuid,
     DateTime Function()? now,
+    PlayChatGame Function()? playChatGame,
   })  : _outbox = outbox,
         _uuid = uuid ?? const Uuid(),
         _now = now ?? (() => DateTime.now().toUtc()),
+        _playChatGame = playChatGame,
         super(const ChatState());
 
   final SendMessage _sendMessage;
@@ -122,6 +140,9 @@ class ChatController extends StateNotifier<ChatState> {
   final ChatOutbox _outbox;
   final Uuid _uuid;
   final DateTime Function() _now;
+
+  /// Read lazily, only when a game is played (see `chatControllerProvider`).
+  final PlayChatGame Function()? _playChatGame;
 
   StreamSubscription<ChatFeed>? _sub;
   final Set<String> _inFlight = <String>{};
@@ -268,6 +289,68 @@ class ChatController extends StateNotifier<ChatState> {
     await _settle(messageId);
   }
 
+  /// A fresh id for one Toybox tap. The caller keeps it and passes the same
+  /// id to every retry of that tap, so a game can never post twice.
+  MessageId newGameRequestId() => MessageId(_uuid.v4());
+
+  /// Plays one game. [isOffline] is decided by the caller **before** this
+  /// runs (the feed is serving from cache) and is never flipped after a
+  /// server attempt: a timed-out call may already have written a result.
+  ///
+  /// Online: asks the server; the result arrives on the feed.
+  /// Offline: queues the locally rolled game through the outbox, exactly
+  /// like [send], and returns the pending message for an immediate reveal.
+  Future<Either<Failure, GamePlayed>> playGame({
+    required String baseId,
+    required String userId,
+    required GameRequest request,
+    required MessageId requestId,
+    required bool isOffline,
+  }) async {
+    final play = _playChatGame?.call();
+    if (play == null) {
+      return const Left(UnknownFailure('Games are not available.'));
+    }
+
+    final result = await play(PlayChatGameParams(
+      baseId: baseId.bid,
+      requestId: requestId,
+      request: request,
+      isOffline: isOffline,
+    ));
+    final failure = result.match<Failure?>((f) => f, (_) => null);
+    if (failure != null) return Left(failure);
+    final outcome = result.getOrElse(
+      () => throw StateError('PlayChatGame returned neither side'),
+    );
+
+    switch (outcome) {
+      case ServerGameRequested(:final messageId):
+        developer.log('ChatController: server game requested $messageId');
+        return Right(GamePlayed(messageId: messageId));
+
+      case LocalGameRolled(:final game):
+        final message = Message(
+          id: requestId,
+          baseId: baseId.bid,
+          userId: userId.uid,
+          content: gameFallbackText(game),
+          createdAt: _now(),
+          syncStatus: SyncStatus.uploading,
+          game: game,
+        );
+        developer.log(
+          'ChatController: queueing offline game ${message.id.value}',
+        );
+        state = state.copyWith(
+          pending: [...state.pending, PendingSend(message: message)],
+        );
+        await _persist(message);
+        unawaited(_dispatch(message.id.value));
+        return Right(GamePlayed(messageId: requestId, localMessage: message));
+    }
+  }
+
   // ---- internals ----
 
   PendingSend? _find(String id) {
@@ -314,6 +397,7 @@ class ChatController extends StateNotifier<ChatState> {
         content: m.content,
         media: m.media,
         messageId: m.id,
+        game: m.game,
       ));
       if (!mounted) return;
       await res.match(
@@ -392,5 +476,6 @@ final chatControllerProvider =
     ref.read(sendMessageUseCaseProvider),
     ref.read(streamMessagesUseCaseProvider),
     outbox: ref.read(chatOutboxProvider),
+    playChatGame: () => ref.read(playChatGameUseCaseProvider),
   );
 });

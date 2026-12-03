@@ -19,6 +19,7 @@ import 'package:moonbase_skeleton/features/chat/data/datasources/chat_outbox_loc
 import 'package:moonbase_skeleton/features/chat/data/repositories/chat_outbox_repository_impl.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
@@ -49,6 +50,7 @@ class _FailThenSucceedRepo implements ChatRepository {
     required String content,
     List<MediaRef> media = const [],
     MessageId? messageId,
+    ChatGame? game,
   }) async {
     sentIds.add(messageId);
     if (sentIds.length == 1) {
@@ -298,6 +300,7 @@ class _CachedHistoryThenFailRepo implements ChatRepository {
     required String content,
     List<MediaRef> media = const [],
     MessageId? messageId,
+    ChatGame? game,
   }) async {
     sentIds.add(messageId);
     await gate.future;

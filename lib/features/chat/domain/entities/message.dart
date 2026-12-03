@@ -1,5 +1,6 @@
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 
 /// A single chat message belonging to a base.
@@ -23,6 +24,7 @@ class Message {
     required this.createdAt,
     this.media = const [],
     this.syncStatus = SyncStatus.synced,
+    this.game,
   });
 
   final MessageId id;
@@ -32,6 +34,10 @@ class Message {
   final DateTime createdAt;
   final List<MediaRef> media;
   final SyncStatus syncStatus;
+
+  /// Set when this message is a chat-game result. Rendered from this value,
+  /// never from [content]. Null for ordinary messages.
+  final ChatGame? game;
 
   /// True while this message exists only on this device (outbox entry that
   /// has not been acknowledged by the backend): `localOnly`, `uploading`,
@@ -46,6 +52,7 @@ class Message {
     DateTime? createdAt,
     List<MediaRef>? media,
     SyncStatus? syncStatus,
+    ChatGame? game,
   }) {
     return Message(
       id: id ?? this.id,
@@ -55,6 +62,7 @@ class Message {
       createdAt: createdAt ?? this.createdAt,
       media: media ?? this.media,
       syncStatus: syncStatus ?? this.syncStatus,
+      game: game ?? this.game,
     );
   }
 
@@ -68,7 +76,8 @@ class Message {
         other.content == content &&
         other.createdAt == createdAt &&
         _listEquals(other.media, media) &&
-        other.syncStatus == syncStatus;
+        other.syncStatus == syncStatus &&
+        other.game == game;
   }
 
   @override
@@ -81,13 +90,14 @@ class Message {
       createdAt,
       Object.hashAll(media),
       syncStatus,
+      game,
     );
   }
 
   @override
   String toString() {
     return 'Message(id: $id, baseId: $baseId, userId: $userId, content: $content, '
-        'createdAt: $createdAt, media: ${media.length} item(s), syncStatus: $syncStatus)';
+        'createdAt: $createdAt, media: ${media.length} item(s), syncStatus: $syncStatus, game: $game)';
   }
 }
 

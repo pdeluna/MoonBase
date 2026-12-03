@@ -9,6 +9,7 @@ import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/usecase.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/chat/domain/chat_media_policy.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
@@ -34,6 +35,7 @@ class SendMessageParams {
     required this.content,
     this.media = const [],
     this.messageId,
+    this.game,
   });
 
   final BaseId baseId;
@@ -48,6 +50,10 @@ class SendMessageParams {
   /// `MediaConstraints.maxMediaPerMessageDefault` (default 4). The use case
   /// also rejects the call when this is empty AND [content] is blank.
   final List<MediaRef> media;
+
+  /// Offline chat-game result. Must be `GameSource.local`; [content] carries
+  /// `gameFallbackText(game)`. Null for plain messages.
+  final ChatGame? game;
 }
 
 /// Validates a chat-message payload then forwards to the repository.
@@ -63,6 +69,7 @@ class SendMessageParams {
 ///    `MediaConstraints.maxMediaPerMessageDefault` (default 4).
 /// 4. **Media type policy.** Every attachment must be allowed by
 ///    [ChatMediaPolicy]. The current Firebase contract is images-only.
+/// 5. **Game rule.** A `game` must be `GameSource.local` and carry no media.
 ///
 /// Validation failures return `Left(Failure)` with a user-facing message.
 /// There is intentionally no `try`/`catch` here — repository
@@ -131,6 +138,18 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       ));
     }
 
+    final game = p.game;
+    if (game != null) {
+      if (game.source != GameSource.local) {
+        return const Left(ValidationFailure(
+          'Online games are played by the server.',
+        ));
+      }
+      if (media.isNotEmpty) {
+        return const Left(ValidationFailure("A game can't include photos."));
+      }
+    }
+
     var mediaToSend = media;
     if (media.isNotEmpty) {
       final uploadResult = await _uploadAll(media);
@@ -147,6 +166,7 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       content: content,
       media: mediaToSend,
       messageId: p.messageId,
+      game: p.game,
     );
   }
 

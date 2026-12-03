@@ -8,6 +8,7 @@ import 'package:moonbase_skeleton/features/chat/data/datasources/chat_local_data
 import 'package:moonbase_skeleton/features/chat/data/datasources/chat_remote_data_source.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
@@ -38,6 +39,7 @@ class ChatRepositoryImpl implements ChatRepository {
     required String content,
     List<MediaRef> media = const [],
     MessageId? messageId,
+    ChatGame? game,
   }) =>
       guard(() async {
         final m = await local
@@ -47,6 +49,7 @@ class ChatRepositoryImpl implements ChatRepository {
               content: content,
               media: media,
               messageId: messageId?.value,
+              game: game,
             )
             .timeout(
               kChatSendAckTimeout,
