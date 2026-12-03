@@ -248,7 +248,8 @@ async function mintToken(
     roomJoin: true,
     room: roomName,
     canPublish: true,
-    canPublishSources: [TrackSource.MICROPHONE],
+    // Camera added for video calls. SCREEN_SHARE is added in its own phase.
+    canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA],
     canSubscribe: true,
     canPublishData: false,
   });
