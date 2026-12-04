@@ -28,7 +28,7 @@ the full acceptance list below) is not closed by that sync.
   iOS 15.0.
 - Automatic signing is checked in without a developer team. Selecting a
   Personal Team is a reversible, Mac-local step.
-- Camera and photo-library purpose strings describe photos only.
+- The camera purpose string covers chat photos and video calls; the photo-library string describes photos only.
   `NSMicrophoneUsageDescription` explains calls, `UIBackgroundModes`
   includes `audio`, and the unused photo-library write permission is
   absent.
@@ -106,8 +106,9 @@ broad photo-library authorization prompt; that is expected, not a skipped
 test. HEIC/HEIF selection and conversion must still be proved on a physical
 device because the simulator cannot provide equivalent evidence.
 
-No current UI reaches video capture, and no microphone permission should
-appear. Video upload/playback is not an acceptance case.
+Chat attachments never offer video. Calls ask for the microphone when you
+join, and for the camera only when you turn video on. Video upload/playback
+in chat is not an acceptance case.
 
 ## 1. Mac pre-registration and bundle-ID proof
 

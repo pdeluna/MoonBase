@@ -99,7 +99,7 @@ async function expectToken(
     roomJoin: true,
     room: roomName,
     canPublish: true,
-    canPublishSources: ["microphone"],
+    canPublishSources: ["microphone", "camera"],
     canSubscribe: true,
     canPublishData: false,
   });

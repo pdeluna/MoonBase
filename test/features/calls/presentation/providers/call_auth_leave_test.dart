@@ -112,4 +112,10 @@ class _Media implements CallMediaSession {
 
   @override
   Future<void> setSpeakerOn(bool on) => throw UnimplementedError();
+
+  @override
+  Future<void> setCameraEnabled(bool enabled) => throw UnimplementedError();
+
+  @override
+  Future<void> switchCamera() => throw UnimplementedError();
 }

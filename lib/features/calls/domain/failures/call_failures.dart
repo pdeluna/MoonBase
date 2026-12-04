@@ -12,6 +12,13 @@ class MicrophonePermissionFailure extends Failure {
   ]);
 }
 
+/// The OS denied camera access when turning the camera on.
+class CameraPermissionFailure extends Failure {
+  const CameraPermissionFailure([
+    super.message = 'MoonBase needs camera access for video.',
+  ]);
+}
+
 /// The media session could not connect.
 class CallConnectFailure extends Failure {
   const CallConnectFailure([

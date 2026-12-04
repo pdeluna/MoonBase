@@ -401,6 +401,136 @@ void main() {
     expect(driver.operations, contains('mic-off'));
     expect(driver.operations, contains('speaker:true'));
   });
+
+  test('camera and screen-share flags pass through to CallParticipant',
+      () async {
+    driver.participants = const [
+      CallMediaDriverParticipant(
+        identity: 'ada',
+        name: 'Ada',
+        isLocal: true,
+        isSpeaking: false,
+        isMuted: false,
+        isCameraOn: true,
+        isScreenSharing: false,
+      ),
+    ];
+    await session.connect(_ticket);
+
+    expect(
+      session.currentParticipants.single,
+      const CallParticipant(
+        userId: UserId('ada'),
+        displayName: 'Ada',
+        isLocal: true,
+        isSpeaking: false,
+        isMuted: false,
+        isCameraOn: true,
+        isScreenSharing: false,
+      ),
+    );
+  });
+
+  test('setCameraEnabled reaches the driver while connected', () async {
+    await session.connect(_ticket);
+
+    await session.setCameraEnabled(true);
+
+    expect(driver.operations, contains('camera-on'));
+  });
+
+  test('setCameraEnabled throws CallEndedFailure before connect', () async {
+    await expectLater(
+      session.setCameraEnabled(true),
+      throwsA(isA<CallEndedFailure>()),
+    );
+    expect(driver.operations, isNot(contains('camera-on')));
+  });
+
+  test(
+    'CameraAccessDeniedException becomes CameraPermissionFailure',
+    () async {
+      await session.connect(_ticket);
+      driver.cameraError = CameraAccessDeniedException('NotAllowedError');
+
+      await expectLater(
+        session.setCameraEnabled(true),
+        throwsA(isA<CameraPermissionFailure>()),
+      );
+    },
+  );
+
+  test('switchCamera reaches the driver while connected', () async {
+    await session.connect(_ticket);
+
+    await session.switchCamera();
+
+    expect(driver.operations, contains('switch-camera'));
+  });
+
+  test('switchCamera throws CallEndedFailure before connect', () {
+    expect(
+      () => session.switchCamera(),
+      throwsA(isA<CallEndedFailure>()),
+    );
+    expect(driver.operations, isNot(contains('switch-camera')));
+  });
+
+  test('connect never turns the camera on', () async {
+    await session.connect(_ticket);
+
+    expect(driver.operations, ['connect', 'mic-on', 'speaker:false']);
+    expect(driver.operations, isNot(contains('camera-on')));
+  });
+
+  test('a connect that never returns fails after the time limit', () async {
+    driver.hangConnect = true;
+    final timed = LiveKitCallMediaSession(
+      driver: driver,
+      connectTimeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      timed.connect(_ticket),
+      throwsA(isA<CallConnectFailure>()),
+    );
+    expect(timed.current.state, CallSessionState.idle);
+    expect(driver.operations, ['connect', 'disconnect']);
+  });
+
+  test('a mic step that never returns fails after the time limit', () async {
+    driver.micBody = () => Completer<void>().future;
+    final timed = LiveKitCallMediaSession(
+      driver: driver,
+      micTimeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      timed.connect(_ticket),
+      throwsA(isA<CallConnectFailure>()),
+    );
+    expect(timed.current.state, CallSessionState.idle);
+    expect(driver.operations, ['connect', 'mic-on', 'disconnect']);
+  });
+
+  test('a timed-out connect can be retried', () async {
+    driver.hangConnect = true;
+    final timed = LiveKitCallMediaSession(
+      driver: driver,
+      connectTimeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      timed.connect(_ticket),
+      throwsA(isA<CallConnectFailure>()),
+    );
+
+    driver.hangConnect = false;
+    driver.operations.clear();
+    await timed.connect(_ticket);
+
+    expect(timed.current.state, CallSessionState.connected);
+  });
 }
 
 class _Driver implements CallMediaDriver {
@@ -415,6 +545,7 @@ class _Driver implements CallMediaDriver {
   Object? micError;
   Future<void> Function()? micBody;
   Completer<void>? blockConnect;
+  var hangConnect = false;
   void Function()? beforeConnect;
 
   @override
@@ -424,6 +555,7 @@ class _Driver implements CallMediaDriver {
   Future<void> connect({required String url, required String token}) async {
     beforeConnect?.call();
     operations.add('connect');
+    if (hangConnect) await Completer<void>().future; // never completes
     final blocker = blockConnect;
     if (blocker != null) {
       try {
@@ -459,6 +591,20 @@ class _Driver implements CallMediaDriver {
   @override
   Future<void> setSpeakerOn(bool on) async {
     operations.add(on ? 'speaker:true' : 'speaker:false');
+  }
+
+  Object? cameraError;
+
+  @override
+  Future<void> setCameraEnabled(bool enabled) async {
+    operations.add(enabled ? 'camera-on' : 'camera-off');
+    final error = cameraError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<void> switchCamera() async {
+    operations.add('switch-camera');
   }
 
   void emit(CallMediaDriverEvent event) {

@@ -216,7 +216,8 @@ class _IosReadinessFixture {
     bool includeBackgroundModes = true,
   }) {
     final values = <String, String>{
-      'NSCameraUsageDescription': 'Take photos to share in chat.',
+      'NSCameraUsageDescription':
+          'Take photos to share in chat and turn on video in calls.',
       'NSPhotoLibraryUsageDescription': 'Choose photos to share in chat.',
     };
     if (includeMicrophone) {

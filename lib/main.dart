@@ -44,11 +44,14 @@ import 'package:moonbase_skeleton/features/calls/data/platform/method_channel_ca
 import 'package:moonbase_skeleton/features/calls/domain/call_sound_choices.dart';
 import 'package:moonbase_skeleton/features/calls/data/datasources/call_functions_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_call_media_session.dart';
+import 'package:moonbase_skeleton/features/calls/data/media/livekit_call_video_views.dart';
 import 'package:moonbase_skeleton/features/calls/data/media/livekit_room_call_media_driver.dart';
 import 'package:moonbase_skeleton/features/calls/data/datasources/ring_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/datasources/ring_functions_data_source.dart';
 import 'package:moonbase_skeleton/features/calls/data/repositories/call_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calls/data/repositories/ring_repository_impl.dart';
+import 'package:moonbase_skeleton/features/calls/domain/usecases/set_camera_enabled.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/call_camera_pauser.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_sheet_providers.dart';
@@ -153,15 +156,19 @@ void main() async {
     ring: RingFunctionsDataSource(),
   );
   // One LiveKit session for the app. The driver opens a room only on connect.
-  final callMediaSession = LiveKitCallMediaSession(
-    driver: LiveKitRoomCallMediaDriver(),
-  );
+  final callMediaDriver = LiveKitRoomCallMediaDriver();
+  final callMediaSession = LiveKitCallMediaSession(driver: callMediaDriver);
   // The session retains this listener for the process lifetime. Android
   // only: a connected call starts the microphone foreground service.
   CallKeepAlive(
     session: callMediaSession,
     service: const MethodChannelCallForegroundService(),
   );
+  // App-wide: the camera stops in the background even off the call screen.
+  CallCameraPauser(
+    session: callMediaSession,
+    setCameraEnabled: SetCameraEnabled(callMediaSession),
+  ).attach();
   // The session retains this listener for the process lifetime. The
   // switch is read when a chime is about to play. Android only.
   CallSoundCues(
@@ -228,6 +235,9 @@ void main() async {
     callRepositoryProvider.overrideWithValue(callRepository),
     ringRepositoryProvider.overrideWithValue(ringRepository),
     callMediaSessionProvider.overrideWithValue(callMediaSession),
+    callVideoViewsProvider.overrideWithValue(
+      LiveKitCallVideoViews.fromDriver(callMediaDriver),
+    ),
 
     deviceRegistrationRepositoryProvider.overrideWithValue(
       DeviceRegistrationRepositoryImpl(

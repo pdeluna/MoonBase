@@ -46,7 +46,7 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>MoonBase uses the camera only to take photos you choose to share in chat.</string>
+	<string>MoonBase uses the camera for photos you choose to share in chat and for video in calls when you turn your camera on.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>MoonBase lets you choose photos from your library to share in chat.</string>
 	<key>NSMicrophoneUsageDescription</key>

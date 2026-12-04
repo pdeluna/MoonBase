@@ -15,6 +15,10 @@ abstract class CallMediaDriver {
   Future<void> setMicEnabled(bool enabled);
 
   Future<void> setSpeakerOn(bool on);
+
+  Future<void> setCameraEnabled(bool enabled);
+
+  Future<void> switchCamera();
 }
 
 class CallMediaDriverParticipant {
@@ -24,6 +28,8 @@ class CallMediaDriverParticipant {
     required this.isLocal,
     required this.isSpeaking,
     required this.isMuted,
+    this.isCameraOn = false,
+    this.isScreenSharing = false,
   });
 
   final String identity;
@@ -33,6 +39,12 @@ class CallMediaDriverParticipant {
 
   /// True when there is no microphone publication.
   final bool isMuted;
+
+  /// Camera published and not muted.
+  final bool isCameraOn;
+
+  /// Screen share published and not muted.
+  final bool isScreenSharing;
 }
 
 /// The room is trying to restore the connection.
@@ -67,4 +79,14 @@ class MicrophoneAccessDeniedException implements Exception {
 
   @override
   String toString() => 'Microphone access denied ($cause)';
+}
+
+/// The SDK refused the camera because the OS denied access.
+class CameraAccessDeniedException implements Exception {
+  CameraAccessDeniedException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'Camera access denied ($cause)';
 }

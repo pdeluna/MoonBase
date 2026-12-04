@@ -33,5 +33,13 @@ abstract class CallMediaSession {
   /// other than connected or reconnecting).
   Future<void> setSpeakerOn(bool on);
 
+  /// Turns this phone's camera on or off. Throws [CameraPermissionFailure]
+  /// when the OS denies the camera, or [CallEndedFailure] outside a call.
+  Future<void> setCameraEnabled(bool enabled);
+
+  /// Flips between the front and back camera. No-op when the camera is off.
+  /// Throws [CallEndedFailure] outside a call.
+  Future<void> switchCamera();
+
   Future<void> leave();
 }

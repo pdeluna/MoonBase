@@ -232,7 +232,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// pushed call route does not show the same failure twice.
   void _showCallFailure(CallFailureEvent event) {
     if (!mounted) return;
-    final openSettings = event.failure is MicrophonePermissionFailure;
+    final openSettings = event.failure is MicrophonePermissionFailure ||
+        event.failure is CameraPermissionFailure;
     showFailureSnackBar(
       context,
       event.failure,

@@ -10,6 +10,8 @@ class CallParticipant {
     required this.isLocal,
     required this.isSpeaking,
     required this.isMuted,
+    this.isCameraOn = false,
+    this.isScreenSharing = false,
   });
 
   final UserId userId;
@@ -17,6 +19,13 @@ class CallParticipant {
   final bool isLocal;
   final bool isSpeaking;
   final bool isMuted;
+
+  /// Camera published and not muted.
+  final bool isCameraOn;
+
+  /// Screen share published and not muted. Always false until the token
+  /// allows screen share.
+  final bool isScreenSharing;
 
   @override
   bool operator ==(Object other) {
@@ -26,13 +35,23 @@ class CallParticipant {
         other.displayName == displayName &&
         other.isLocal == isLocal &&
         other.isSpeaking == isSpeaking &&
-        other.isMuted == isMuted;
+        other.isMuted == isMuted &&
+        other.isCameraOn == isCameraOn &&
+        other.isScreenSharing == isScreenSharing;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(userId, displayName, isLocal, isSpeaking, isMuted);
+  int get hashCode => Object.hash(
+        userId,
+        displayName,
+        isLocal,
+        isSpeaking,
+        isMuted,
+        isCameraOn,
+        isScreenSharing,
+      );
 
   @override
-  String toString() => 'CallParticipant(${userId.value}, local: $isLocal)';
+  String toString() =>
+      'CallParticipant(${userId.value}, local: $isLocal, camera: $isCameraOn)';
 }

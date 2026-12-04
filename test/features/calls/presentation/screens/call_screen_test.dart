@@ -18,7 +18,9 @@ import 'package:moonbase_skeleton/features/calls/domain/entities/call_ticket.dar
 import 'package:moonbase_skeleton/features/calls/domain/entities/live_call_feed.dart';
 import 'package:moonbase_skeleton/features/calls/domain/failures/call_failures.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/screens/call_screen.dart';
+import 'package:moonbase_skeleton/features/calls/presentation/video/call_video_views.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_start_button.dart';
 
 import '../call_widget_harness.dart';
@@ -367,4 +369,151 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
     expect(find.text('Connected'), findsOneWidget);
   });
+
+  testWidgets('Camera switch is shown when connected and taps enable it',
+      (tester) async {
+    const callId = CallId('call-1');
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [_local];
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+    final router = await pumpShell(tester);
+    await openCall(tester, router);
+
+    expect(find.byKey(const Key('call-camera')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('call-camera')));
+    await tester.pump();
+
+    expect(harness.media.cameraCalls, [true]);
+  });
+
+  testWidgets('video views show for camera-on tiles and avatars otherwise',
+      (tester) async {
+    const callId = CallId('call-1');
+    const localOn = CallParticipant(
+      userId: UserId('alice'),
+      displayName: 'Ada',
+      isLocal: true,
+      isSpeaking: false,
+      isMuted: true,
+      isCameraOn: true,
+    );
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [localOn, _remote];
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+    final router = GoRouter(
+      initialLocation: '/chat',
+      routes: [
+        GoRoute(
+          path: '/chat',
+          builder: (_, __) => const Scaffold(body: Text('chat-home')),
+        ),
+        GoRoute(
+          path: callRoutePath,
+          builder: (_, state) => CallScreen(
+            baseId: state.pathParameters['baseId']!,
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...harness.overrides,
+          callVideoViewsProvider.overrideWithValue(const _KeyedVideoViews()),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await openCall(tester, router);
+
+    expect(find.byKey(const Key('video-alice')), findsOneWidget);
+    expect(find.byKey(const Key('video-bob-bob-bob')), findsNothing);
+    expect(find.text('G'), findsOneWidget);
+  });
+
+  testWidgets('flip appears only on the local tile while its camera is on',
+      (tester) async {
+    const callId = CallId('call-1');
+    const localOn = CallParticipant(
+      userId: UserId('alice'),
+      displayName: 'Ada',
+      isLocal: true,
+      isSpeaking: false,
+      isMuted: true,
+      isCameraOn: true,
+    );
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [localOn, _remote];
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+    final router = await pumpShell(tester);
+    await openCall(tester, router);
+
+    expect(find.byTooltip('Flip camera'), findsOneWidget);
+    await tester.tap(find.byTooltip('Flip camera'));
+    await tester.pump();
+    expect(harness.media.switchCalls, 1);
+
+    harness.media.emit(
+      const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: callId,
+      ),
+      participants: const [_local, _remote],
+    );
+    await tester.pump();
+    expect(find.byTooltip('Flip camera'), findsNothing);
+  });
+}
+
+class _KeyedVideoViews implements CallVideoViews {
+  const _KeyedVideoViews();
+
+  @override
+  Widget participantVideo(
+    UserId id, {
+    required CallVideoSource source,
+    required bool isLocal,
+    required Widget placeholder,
+  }) =>
+      Container(key: Key('video-${id.value}'));
 }
