@@ -55,5 +55,11 @@ app.*.map.json
 # Cloud Functions
 functions/lib/
 functions/node_modules/
-functions/.secret.local
+functions/.secret.local*
 functions/.env*
+
+# Local plugin packages resolve through the app's lockfile.
+packages/*/pubspec.lock
+
+# Editor settings (FVM writes the SDK path here).
+.vscode/
