@@ -31,6 +31,20 @@ void main() {
     expect(offenders, isEmpty, reason: offenders.join('\n'));
   });
 
+  test('presentation must not import firebase_storage_path.dart', () {
+    final offenders = <String>[];
+    for (final file in lib.listSync(recursive: true).whereType<File>()) {
+      if (!file.path.endsWith('.dart')) continue;
+      final relative = file.path.replaceAll(r'\', '/');
+      if (!relative.contains('/presentation/')) continue;
+      final contents = file.readAsStringSync();
+      if (contents.contains('firebase_storage_path.dart')) {
+        offenders.add(relative);
+      }
+    }
+    expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
+
   test(
     'only livekit_call_video_views.dart may import presentation from data',
     () {

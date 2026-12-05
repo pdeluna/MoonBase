@@ -6,10 +6,17 @@ service firebase.storage {
       // MVP: signed-in only. No Firestore membership check (impossible from Storage rules).
       allow read: if request.auth != null;
 
-      // Extension decides type: .jpg ↔ image/jpeg (< 10 MB), .mp4 ↔ video/mp4 (< 50 MB).
+      // Extension decides type:
+      //   .poster.jpg ↔ image/jpeg (< 1 MB) — derived video poster, not a mediaPath
+      //   .jpg        ↔ image/jpeg (< 10 MB) — plain chat photos (excludes .poster.jpg)
+      //   .mp4        ↔ video/mp4  (< 50 MB)
       allow create, update: if request.auth != null
         && (
-          (fileName.matches('.*\\.jpg')
+          (fileName.matches('.*\\.poster\\.jpg')
+            && request.resource.contentType == 'image/jpeg'
+            && request.resource.size < 1 * 1024 * 1024)
+          || (fileName.matches('.*\\.jpg')
+            && !fileName.matches('.*\\.poster\\.jpg')
             && request.resource.contentType == 'image/jpeg'
             && request.resource.size < 10 * 1024 * 1024)
           || (fileName.matches('.*\\.mp4')

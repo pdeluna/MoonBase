@@ -48,6 +48,9 @@ class _StubMediaStorage implements MediaStorage {
   @override
   Future<String> resolveUri(String key) async => 'file:///tmp/$key';
 
+
+  @override
+  String? posterKeyFor(String videoKey) => null;
   @override
   Future<void> delete(String key) async {}
 }

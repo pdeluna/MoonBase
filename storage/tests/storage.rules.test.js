@@ -23,12 +23,16 @@ const ALICE = 'alice';
 const BASE = 'base1';
 const JPG_PATH = `bases/${BASE}/media/photo.jpg`;
 const MP4_PATH = `bases/${BASE}/media/clip.mp4`;
+const POSTER_PATH =
+  `bases/${BASE}/media/550e8400-e29b-41d4-a716-446655440000.poster.jpg`;
 const OUTSIDE_PATH = `bases/${BASE}/not-media/photo.jpg`;
 
 /** Image ceiling mirrored from storage.rules (< 10 MB). */
 const MAX_JPG_BYTES = 10 * 1024 * 1024;
 /** Video ceiling mirrored from storage.rules (< 50 MB). */
 const MAX_MP4_BYTES = 50 * 1024 * 1024;
+/** Poster ceiling mirrored from storage.rules (< 1 MB). */
+const MAX_POSTER_BYTES = 1 * 1024 * 1024;
 
 let testEnv;
 
@@ -193,5 +197,39 @@ describe('storage.rules media path', () => {
       });
     });
     await assertFails(deleteObject(ref(aliceStorage(), MP4_PATH)));
+  });
+
+  test('15 .poster.jpg as image/jpeg under 1 MB allowed', async () => {
+    await assertSucceeds(
+      uploadBytes(ref(aliceStorage(), POSTER_PATH), smallJpegBytes(), {
+        contentType: 'image/jpeg',
+      }),
+    );
+  });
+
+  test('16 .poster.jpg at or above 1 MB denied', async () => {
+    await assertFails(
+      uploadBytes(
+        ref(aliceStorage(), POSTER_PATH),
+        new Uint8Array(MAX_POSTER_BYTES),
+        { contentType: 'image/jpeg' },
+      ),
+    );
+  });
+
+  test('17 .poster.jpg as video/mp4 denied', async () => {
+    await assertFails(
+      uploadBytes(ref(aliceStorage(), POSTER_PATH), smallVideoBytes(), {
+        contentType: 'video/mp4',
+      }),
+    );
+  });
+
+  test('18 unauthenticated .poster.jpg upload denied', async () => {
+    await assertFails(
+      uploadBytes(ref(anonStorage(), POSTER_PATH), smallJpegBytes(), {
+        contentType: 'image/jpeg',
+      }),
+    );
   });
 });

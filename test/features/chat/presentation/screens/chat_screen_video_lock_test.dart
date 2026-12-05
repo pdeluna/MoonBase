@@ -78,6 +78,9 @@ class _UnusedMediaStorage implements MediaStorage {
   @override
   Future<String> resolveUri(String key) => throw StateError('unused');
 
+
+  @override
+  String? posterKeyFor(String videoKey) => null;
   @override
   Future<void> delete(String key) => throw StateError('unused');
 }

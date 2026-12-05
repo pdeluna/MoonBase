@@ -1107,6 +1107,9 @@ void main() {
 }
 
 class _ThrowingMediaStorage implements MediaStorage {
+
+  @override
+  String? posterKeyFor(String videoKey) => null;
   @override
   Future<void> delete(String key) async {}
 

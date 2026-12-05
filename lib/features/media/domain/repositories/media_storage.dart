@@ -39,6 +39,10 @@ abstract class MediaStorage {
   /// Local impl returns `file://...`; cloud impl returns `https://...`.
   Future<String> resolveUri(String key);
 
+  /// Storage key of the poster image for a video stored at [videoKey],
+  /// or null when this storage has no posters.
+  String? posterKeyFor(String videoKey);
+
   /// Best-effort delete; no-op if the underlying object is already gone.
   Future<void> delete(String key);
 }

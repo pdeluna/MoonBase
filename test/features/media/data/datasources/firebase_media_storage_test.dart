@@ -451,6 +451,7 @@ void main() {
           expect(input, staged.path);
           return compressed.path;
         },
+        captureVideoPoster: (_) async => null,
         putFileObject: ({
           required path,
           required filePath,
@@ -477,9 +478,139 @@ void main() {
       expect(staged.existsSync(), isTrue);
     });
 
-    test('deletes temp after upload failure', () async {
+    test('uploads poster before video to derived path as image/jpeg', () async {
+      final puts = <({String path, String contentType, bool isFile})>[];
+      File? posterTempSeen;
+
+      final storage = FirebaseMediaStorage(
+        compressJpeg: (bytes, {required quality, required maxEdge}) async {
+          expect(quality, kVideoPosterJpegQuality);
+          expect(maxEdge, kVideoPosterMaxEdge);
+          return _tinyJpeg();
+        },
+        transcodeVideo: (_) async => compressed.path,
+        captureVideoPoster: (_) async => Uint8List.fromList([1, 2, 3, 4]),
+        putObject: ({
+          required path,
+          required bytes,
+          required contentType,
+        }) async {
+          puts.add((path: path, contentType: contentType, isFile: false));
+        },
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+        }) async {
+          // Poster temp should still exist when the video put starts.
+          final temps = Directory.systemTemp
+              .listSync()
+              .whereType<File>()
+              .where((f) => f.path.contains('mb_poster_'));
+          posterTempSeen = temps.isEmpty ? null : temps.first;
+          puts.add((path: path, contentType: contentType, isFile: true));
+        },
+      );
+
+      await storage.putFile(
+        key: localVideoKey,
+        filePath: staged.path,
+        mimeType: 'video/mp4',
+      );
+
+      expect(puts, hasLength(2));
+      expect(puts[0].path, posterPathFor(cloudVideoPath));
+      expect(puts[0].contentType, 'image/jpeg');
+      expect(puts[0].isFile, isFalse);
+      expect(puts[1].path, cloudVideoPath);
+      expect(puts[1].contentType, 'video/mp4');
+      expect(puts[1].isFile, isTrue);
+      expect(compressed.existsSync(), isFalse);
+      // Poster temp cleaned in finally (may already be gone).
+      if (posterTempSeen != null) {
+        expect(posterTempSeen!.existsSync(), isFalse);
+      }
+    });
+
+    test('poster capture throw still uploads the video', () async {
+      var videoPut = false;
       final storage = FirebaseMediaStorage(
         transcodeVideo: (_) async => compressed.path,
+        captureVideoPoster: (_) async {
+          throw StateError('poster boom');
+        },
+        putObject: ({
+          required path,
+          required bytes,
+          required contentType,
+        }) async {
+          fail('poster putObject must not run');
+        },
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+        }) async {
+          videoPut = true;
+          expect(path, cloudVideoPath);
+        },
+      );
+
+      final returned = await storage.putFile(
+        key: localVideoKey,
+        filePath: staged.path,
+        mimeType: 'video/mp4',
+      );
+      expect(returned, cloudVideoPath);
+      expect(videoPut, isTrue);
+      expect(compressed.existsSync(), isFalse);
+    });
+
+    test('poster upload failure still uploads the video', () async {
+      var videoPut = false;
+      final storage = FirebaseMediaStorage(
+        compressJpeg: (bytes, {required quality, required maxEdge}) async =>
+            _tinyJpeg(),
+        transcodeVideo: (_) async => compressed.path,
+        captureVideoPoster: (_) async => Uint8List.fromList([9, 9]),
+        putObject: ({
+          required path,
+          required bytes,
+          required contentType,
+        }) async {
+          throw const NetworkFailure('poster upload failed');
+        },
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+        }) async {
+          videoPut = true;
+          expect(path, cloudVideoPath);
+        },
+      );
+
+      final returned = await storage.putFile(
+        key: localVideoKey,
+        filePath: staged.path,
+        mimeType: 'video/mp4',
+      );
+      expect(returned, cloudVideoPath);
+      expect(videoPut, isTrue);
+      expect(compressed.existsSync(), isFalse);
+    });
+
+    test('deletes temp after upload failure', () async {
+      final storage = FirebaseMediaStorage(
+        compressJpeg: (bytes, {required quality, required maxEdge}) async =>
+            _tinyJpeg(),
+        transcodeVideo: (_) async => compressed.path,
+        captureVideoPoster: (_) async => Uint8List.fromList([1]),
+        putObject: ({
+          required path,
+          required bytes,
+          required contentType,
+        }) async {},
         putFileObject: ({
           required path,
           required filePath,
@@ -499,6 +630,11 @@ void main() {
       );
       expect(compressed.existsSync(), isFalse);
       expect(staged.existsSync(), isTrue);
+      final leftoverPosters = Directory.systemTemp
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.contains('mb_poster_'));
+      expect(leftoverPosters, isEmpty);
     });
 
     test('maps transcoder Failure through without uploading', () async {
@@ -507,6 +643,7 @@ void main() {
         transcodeVideo: (_) async {
           throw const MediaUnsupportedFailure(kVideoPrepareFailureMessage);
         },
+        captureVideoPoster: (_) async => null,
         putFileObject: ({
           required path,
           required filePath,

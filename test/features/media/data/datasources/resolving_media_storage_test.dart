@@ -40,6 +40,16 @@ class _FakeCloudStorage implements MediaStorage {
     return downloadUrl;
   }
 
+
+  @override
+  String? posterKeyFor(String videoKey) {
+    try {
+      return posterPathFor(cloudStoragePathFromKey(videoKey));
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<void> delete(String key) async {}
 }
@@ -145,6 +155,31 @@ void main() {
         () => storage.resolveUri(cloudPath),
         throwsA(isA<StateError>()),
       );
+    });
+
+    test('derived .poster.jpg path goes to cloud (never local staging)',
+        () async {
+      final videoCloud = storagePathFor(
+        baseId: 'base1'.bid,
+        uuid: uuid,
+        type: MediaType.video,
+      );
+      final poster = posterPathFor(videoCloud);
+
+      final uri = await storage.resolveUri(poster);
+
+      expect(uri, 'https://example.com/tokenized.jpg');
+      expect(cloud.resolveCalls, [poster]);
+    });
+
+    test('posterKeyFor is null for local keys and derived for cloud .mp4', () {
+      expect(storage.posterKeyFor('base1/$uuid.mp4'), isNull);
+      final videoCloud = storagePathFor(
+        baseId: 'base1'.bid,
+        uuid: uuid,
+        type: MediaType.video,
+      );
+      expect(storage.posterKeyFor(videoCloud), posterPathFor(videoCloud));
     });
   });
 

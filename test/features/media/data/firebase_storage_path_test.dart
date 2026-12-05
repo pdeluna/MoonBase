@@ -75,6 +75,86 @@ void main() {
         MediaType.video,
       );
       expect(mediaTypeFromStoragePath('bases/base1/media/$uuid.png'), isNull);
+      expect(
+        mediaTypeFromStoragePath('bases/base1/media/$uuid.poster.jpg'),
+        isNull,
+      );
+    });
+  });
+
+  group('posterPathFor', () {
+    test('maps a valid .mp4 cloud path to .poster.jpg', () {
+      final mp4 = storagePathFor(
+        baseId: 'base1'.bid,
+        uuid: uuid,
+        type: MediaType.video,
+      );
+      expect(posterPathFor(mp4), 'bases/base1/media/$uuid.poster.jpg');
+    });
+
+    test('throws on a .jpg path, foreign-looking shape, and malformed input',
+        () {
+      final jpg = storagePathFor(baseId: 'base1'.bid, uuid: uuid);
+      expect(() => posterPathFor(jpg), throwsA(isA<ValidationFailure>()));
+      expect(
+        () => posterPathFor('bases/base1/media/not-a-uuid.mp4'),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect(() => posterPathFor(''), throwsA(isA<ValidationFailure>()));
+      expect(
+        () => posterPathFor('base1/$uuid.mp4'),
+        throwsA(isA<ValidationFailure>()),
+      );
+    });
+
+    test('validators reject .poster.jpg as a message media path', () {
+      const poster = 'bases/base1/media/$uuid.poster.jpg';
+      expect(isFirebaseStoragePathForBase(poster, 'base1'.bid), isFalse);
+      expect(mediaUuidFromStoragePath(poster), isNull);
+      expect(
+        () => cloudStoragePathFromKey(poster),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect(cloudPathForResolve(poster), poster);
+      expect(isPosterStoragePathForBase(poster, 'base1'.bid), isTrue);
+    });
+  });
+
+  group('cloudPathForResolve', () {
+    test('accepts uuid.jpg, uuid.mp4, and uuid.poster.jpg only', () {
+      final jpg = storagePathFor(baseId: 'base1'.bid, uuid: uuid);
+      final mp4 = storagePathFor(
+        baseId: 'base1'.bid,
+        uuid: uuid,
+        type: MediaType.video,
+      );
+      final poster = posterPathFor(mp4);
+      expect(cloudPathForResolve(jpg), jpg);
+      expect(cloudPathForResolve(mp4), mp4);
+      expect(cloudPathForResolve(poster), poster);
+      expect(
+        cloudPathForResolve('base1/$uuid.mp4'),
+        mp4,
+      );
+    });
+
+    test('throws ValidationFailure for anything else', () {
+      final bad = <String>[
+        '',
+        '/bases/base1/media/$uuid.jpg',
+        'bases/base1/media/$uuid.png',
+        'bases/base1/media/$uuid.thumb.jpg',
+        'bases/base1/media/not-a-uuid.poster.jpg',
+        'bases/base1/other/$uuid.jpg',
+        'base1/../$uuid.jpg',
+      ];
+      for (final key in bad) {
+        expect(
+          () => cloudPathForResolve(key),
+          throwsA(isA<ValidationFailure>()),
+          reason: 'expected ValidationFailure for "$key"',
+        );
+      }
     });
   });
 
@@ -119,6 +199,8 @@ void main() {
         'base1/../$uuid.jpg',
         'base1/sub/$uuid.jpg',
         'base1/$uuid.thumb.jpg',
+        'base1/$uuid.poster.jpg',
+        'bases/base1/media/$uuid.poster.jpg',
         'base1/not-a-uuid.jpg',
         'bases/base1/media/',
         'bases/base1/media/$uuid.png',

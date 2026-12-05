@@ -100,6 +100,9 @@ class _UnusedMediaStorage implements MediaStorage {
   Future<String> resolveUri(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
 
+
+  @override
+  String? posterKeyFor(String videoKey) => null;
   @override
   Future<void> delete(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
@@ -133,6 +136,9 @@ class _FakeMediaStorage implements MediaStorage {
   @override
   Future<String> resolveUri(String key) async => 'file:///staged/$key';
 
+
+  @override
+  String? posterKeyFor(String videoKey) => null;
   @override
   Future<void> delete(String key) async {}
 }

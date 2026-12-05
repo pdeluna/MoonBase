@@ -1,8 +1,10 @@
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:video_compress_next/video_compress_next.dart';
 
 import 'package:moonbase_skeleton/core/error_mapper.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
@@ -56,6 +58,18 @@ const Duration kFirebaseMediaResolveTimeout = Duration(seconds: 20);
 /// video-specific gate.
 const Duration kFirebaseMediaVideoUploadTimeout = Duration(minutes: 5);
 
+/// Max bytes for a derived `{uuid}.poster.jpg` (matches `storage.rules`).
+const int kVideoPosterMaxBytes = 1 * 1024 * 1024;
+
+/// Long-edge / JPEG quality for chat video posters.
+const int kVideoPosterMaxEdge = 480;
+const int kVideoPosterJpegQuality = 70;
+
+/// Best-effort JPEG poster bytes from a local (usually transcoded) video file.
+///
+/// Returns `null` on any failure — video upload must not depend on the poster.
+typedef VideoPosterCaptureFn = Future<Uint8List?> Function(String videoPath);
+
 /// Cloud [MediaStorage]: images compress to JPEG ≤ 10 MB via `putData`; videos
 /// transcode to 720p H.264/AAC MP4 ≤ 50 MB via `putFile`.
 ///
@@ -106,6 +120,7 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
     StoragePutFileFn? putFileObject,
     StorageGetDownloadUrlFn? getDownloadUrl,
     VideoTranscodeFn? transcodeVideo,
+    VideoPosterCaptureFn? captureVideoPoster,
     this.maxBytes = MediaConstraints.imageMaxBytesDefault,
     this.maxEdge = 1920,
     this.initialQuality = 80,
@@ -118,13 +133,16 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
         _putFileObject = putFileObject ?? _defaultPutFileObject(storage),
         _getDownloadUrl = getDownloadUrl ?? _defaultGetDownloadUrl(storage),
         _transcodeVideo =
-            transcodeVideo ?? const VideoTranscoder().compressToMp4;
+            transcodeVideo ?? const VideoTranscoder().compressToMp4,
+        _captureVideoPoster =
+            captureVideoPoster ?? _defaultCaptureVideoPoster;
 
   final JpegCompressFn _compressJpeg;
   final StoragePutFn _putObject;
   final StoragePutFileFn _putFileObject;
   final StorageGetDownloadUrlFn _getDownloadUrl;
   final VideoTranscodeFn _transcodeVideo;
+  final VideoPosterCaptureFn _captureVideoPoster;
 
   /// Session memo of path → in-flight/completed download URL future.
   final Map<String, Future<String>> _downloadUrlByPath = {};
@@ -192,8 +210,13 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
   }) async {
     final cloudPath = cloudStoragePathFromKey(key);
     String? compressedPath;
+    String? posterTempPath;
     try {
       compressedPath = await _transcodeVideo(filePath);
+      posterTempPath = await _tryUploadPoster(
+        videoCloudPath: cloudPath,
+        compressedVideoPath: compressedPath,
+      );
       await _putFileObject(
         path: cloudPath,
         filePath: compressedPath,
@@ -206,19 +229,80 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
       );
       return cloudPath;
     } finally {
-      final path = compressedPath;
-      if (path != null) {
-        try {
-          final f = File(path);
-          if (await f.exists()) await f.delete();
-        } catch (_) {}
-      }
+      await _deleteTempQuietly(compressedPath);
+      await _deleteTempQuietly(posterTempPath);
     }
+  }
+
+  /// Best-effort poster: capture → JPEG ≤ 1 MB → upload **before** the video.
+  /// Failures are logged; returns a temp path to delete in [finally], or null.
+  Future<String?> _tryUploadPoster({
+    required String videoCloudPath,
+    required String compressedVideoPath,
+  }) async {
+    String? posterTempPath;
+    try {
+      final posterCloudPath = posterPathFor(videoCloudPath);
+      final raw = await _captureVideoPoster(compressedVideoPath);
+      if (raw == null || raw.isEmpty) {
+        developer.log(
+          'FirebaseMediaStorage: video poster capture returned empty',
+          name: 'media',
+        );
+        return null;
+      }
+      final jpeg = await _compressJpeg(
+        raw,
+        quality: kVideoPosterJpegQuality,
+        maxEdge: kVideoPosterMaxEdge,
+      );
+      if (jpeg == null || jpeg.isEmpty) {
+        developer.log(
+          'FirebaseMediaStorage: video poster JPEG encode failed',
+          name: 'media',
+        );
+        return null;
+      }
+      if (jpeg.length > kVideoPosterMaxBytes) {
+        developer.log(
+          'FirebaseMediaStorage: video poster exceeds 1 MB '
+          '(${jpeg.length} bytes); skipping',
+          name: 'media',
+        );
+        return null;
+      }
+      posterTempPath =
+          '${Directory.systemTemp.path}/mb_poster_${DateTime.now().microsecondsSinceEpoch}.jpg';
+      await File(posterTempPath).writeAsBytes(jpeg, flush: true);
+      await _putObject(
+        path: posterCloudPath,
+        bytes: jpeg,
+        contentType: 'image/jpeg',
+      );
+      return posterTempPath;
+    } catch (e, st) {
+      developer.log(
+        'FirebaseMediaStorage: video poster skipped — $e',
+        name: 'media',
+        stackTrace: st,
+      );
+      return posterTempPath;
+    }
+  }
+
+  static Future<void> _deleteTempQuietly(String? path) async {
+    if (path == null) return;
+    try {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
   }
 
   @override
   Future<String> resolveUri(String key) {
-    final path = cloudStoragePathFromKey(key);
+    // Poster siblings are resolve-only; message writers still use
+    // cloudStoragePathFromKey (rejects .poster.jpg).
+    final path = cloudPathForResolve(key);
     final existing = _downloadUrlByPath[path];
     if (existing != null) return existing;
 
@@ -314,6 +398,24 @@ Future<Uint8List?> _defaultCompressJpeg(
   );
   if (out.isEmpty) return null;
   return Uint8List.fromList(out);
+}
+
+/// Default poster capture: [VideoCompressor.getThumbnail] (~480px long side).
+Future<Uint8List?> _defaultCaptureVideoPoster(String videoPath) async {
+  try {
+    return await VideoCompressor.getThumbnail(
+      videoPath,
+      quality: kVideoPosterJpegQuality,
+      maxSide: kVideoPosterMaxEdge,
+    );
+  } catch (e, st) {
+    developer.log(
+      'FirebaseMediaStorage: getThumbnail failed — $e',
+      name: 'media',
+      stackTrace: st,
+    );
+    return null;
+  }
 }
 
 StoragePutFn _defaultPutObject(FirebaseStorage? storage) {

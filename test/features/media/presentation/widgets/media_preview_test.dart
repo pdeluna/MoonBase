@@ -45,6 +45,9 @@ class _StubMediaStorage implements MediaStorage {
     return 'https://example.com/clip.mp4';
   }
 
+
+  @override
+  String? posterKeyFor(String videoKey) => null;
   @override
   Future<void> delete(String key) async {}
 }

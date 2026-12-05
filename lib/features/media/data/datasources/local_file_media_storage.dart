@@ -78,6 +78,9 @@ class LocalFileMediaStorage implements MediaStorage {
   }
 
   @override
+  String? posterKeyFor(String videoKey) => null;
+
+  @override
   Future<void> delete(String key) async {
     final file = _fileForKey(key);
     if (await file.exists()) {
