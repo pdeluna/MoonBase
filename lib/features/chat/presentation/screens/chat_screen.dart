@@ -32,7 +32,9 @@ import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_start
 import 'package:moonbase_skeleton/features/auth/presentation/providers/member_presentation_provider.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_group.dart';
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_target.dart';
@@ -64,26 +66,65 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
-  void _stageMedia(MediaRef ref) {
-    setState(() {
-      _stagedMedia = [..._stagedMedia, ref];
-    });
+  static const _videoAloneSnack = 'A video is sent on its own.';
+
+  /// Stages [picked], enforcing one-video-alone vs photos (replaces the other
+  /// kind and snacks). Deletes bytes for any media dropped from the strip.
+  void _stagePicked(List<MediaRef> picked) {
+    if (picked.isEmpty) return;
+
+    final incomingVideo = picked.where((m) => m.type == MediaType.video);
+    final incomingImages = picked.where((m) => m.type == MediaType.image);
+    final hadVideo = _stagedMedia.any((m) => m.type == MediaType.video);
+    final hadImages = _stagedMedia.any((m) => m.type == MediaType.image);
+
+    var showAloneSnack = false;
+    final List<MediaRef> next;
+
+    if (incomingVideo.isNotEmpty) {
+      // One video alone — drop any staged photos (and prior video).
+      showAloneSnack = hadImages || hadVideo || incomingImages.isNotEmpty;
+      next = [incomingVideo.first];
+    } else {
+      // Photos — drop a staged video first.
+      final List<MediaRef> photos;
+      if (hadVideo) {
+        showAloneSnack = true;
+        photos = [...incomingImages];
+      } else {
+        photos = [..._stagedMedia, ...incomingImages];
+      }
+      next = photos.length > MediaConstraints.maxMediaPerMessageDefault
+          ? photos.sublist(0, MediaConstraints.maxMediaPerMessageDefault)
+          : photos;
+    }
+
+    final keptIds = next.map((m) => m.id).toSet();
+    final dropped = [
+      ..._stagedMedia.where((m) => !keptIds.contains(m.id)),
+      ...picked.where((m) => !keptIds.contains(m.id)),
+    ];
+
+    setState(() => _stagedMedia = List.unmodifiable(next));
+
+    if (showAloneSnack && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(_videoAloneSnack)),
+      );
+    }
+
+    for (final m in dropped) {
+      unawaited(_deleteStagedBytes(m));
+    }
   }
 
-  Future<void> _unstageMedia(MediaRef m) async {
-    setState(() {
-      _stagedMedia = _stagedMedia.where((s) => s.id != m.id).toList();
-    });
-    // Clean up the bytes we wrote when the user picked this media. The
-    // bytes were persisted by PickAndPersistMedia; an explicit × is a
-    // "throw it away" signal, not a "keep an orphan" one.
+  void _stageMedia(MediaRef media) => _stagePicked([media]);
+
+  Future<void> _deleteStagedBytes(MediaRef m) async {
     final deleteMedia = ref.read(deleteMediaUseCaseProvider);
     final result = await deleteMedia(m.storageKey);
     result.match(
       (failure) {
-        // Best-effort delete failure is non-fatal — the file may be GC'd
-        // by a future sweep. Plain copy on the snackbar; raw detail stays
-        // on the debug long-press.
         if (mounted) {
           showFailureSnackBar(
             context,
@@ -96,6 +137,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  Future<void> _unstageMedia(MediaRef m) async {
+    setState(() {
+      _stagedMedia = _stagedMedia.where((s) => s.id != m.id).toList();
+    });
+    // Clean up the bytes we wrote when the user picked this media. The
+    // bytes were persisted by PickAndPersistMedia; an explicit × is a
+    // "throw it away" signal, not a "keep an orphan" one.
+    await _deleteStagedBytes(m);
+  }
+
   /// Clear-on-send (bug B-c): the composer empties the instant the user taps
   /// send; the message shows up as a pending bubble and every outcome
   /// (success, failure, retry) is reported through `ChatState`, never
@@ -106,7 +157,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _showErrorSnackBar(
         text.length > kMessageMaxLen
             ? 'That message is too long.'
-            : 'Write something or add a photo.',
+            : 'Write something or add a photo or video.',
       );
       return;
     }
@@ -396,8 +447,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             baseId: vm.selectedBase!.id,
             stagedMedia: _stagedMedia,
             onStage: _stageMedia,
+            onStageMany: _stagePicked,
             onUnstage: _unstageMedia,
             onOpenToybox: _openToybox,
+            isSending: chatState.pending.any(
+              (p) =>
+                  p.message.baseId == vm.selectedBase!.id &&
+                  (p.message.syncStatus == SyncStatus.uploading ||
+                      p.message.syncStatus == SyncStatus.localOnly) &&
+                  p.message.media.any((m) => m.type == MediaType.video),
+            ),
           ),
         ],
       ),

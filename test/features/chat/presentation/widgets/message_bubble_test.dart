@@ -1,21 +1,56 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
+import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
+import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
 
-Message _msg(SyncStatus status) => Message(
+Message _msg(
+  SyncStatus status, {
+  List<MediaRef> media = const [],
+}) =>
+    Message(
       id: const MessageId('m1'),
       baseId: 'b1'.bid,
       userId: 'u1'.uid,
       content: 'hello',
       createdAt: DateTime.utc(2026, 9, 27),
       syncStatus: status,
+      media: media,
     );
 
 Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));
+
+/// Minimal stub so MediaTile can resolve during bubble tests with media.
+class _StubMediaStorage implements MediaStorage {
+  @override
+  Future<String> putBytes({
+    required String key,
+    required List<int> bytes,
+    required String mimeType,
+  }) async =>
+      key;
+
+  @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) async =>
+      key;
+
+  @override
+  Future<String> resolveUri(String key) async => 'file:///tmp/$key';
+
+  @override
+  Future<void> delete(String key) async {}
+}
 
 void main() {
   testWidgets('synced bubble shows neither spinner nor failed flag',
@@ -44,6 +79,30 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('Sending…'), findsOneWidget);
     expect(find.byKey(MessageBubble.failedKey('m1')), findsNothing);
+  });
+
+  testWidgets('uploading video bubble says "Sending video…"', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        mediaStorageProvider.overrideWithValue(_StubMediaStorage()),
+      ],
+      child: _host(MessageBubble(
+        message: _msg(
+          SyncStatus.uploading,
+          media: const [
+            MediaRef(
+              id: MediaId('v1'),
+              type: MediaType.video,
+              storageKey: 'b1/v1.mp4',
+            ),
+          ],
+        ),
+        currentUserId: 'u1',
+      )),
+    ));
+
+    expect(find.text('Sending video…'), findsOneWidget);
+    expect(find.text('Sending…'), findsNothing);
   });
 
   testWidgets(

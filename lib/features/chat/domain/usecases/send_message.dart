@@ -124,7 +124,7 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
         return const Left(ValidationFailure('That message is too long.'));
       }
       return const Left(ValidationFailure(
-        'Write something or add a photo.',
+        'Write something or add a photo or video.',
       ));
     }
 

@@ -38,7 +38,7 @@ Map<DayKey, List<DayShare>> _bucket(ChatFeed feed) {
   for (final message in feed.messages) {
     final order = index++;
     if (message.isPending) continue;
-    // Remove when chat video ships (December MVP) — memories should include clips.
+    // v1 chat video: memories stay image-only — skip .mp4 / MediaType.video.
     final media = <MediaRef>[
       for (final item in message.media)
         if (item.type == MediaType.image) item,
