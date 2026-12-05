@@ -1,29 +1,37 @@
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 
 /// Sole constructor for Firebase Storage object paths used by MoonBase media.
 ///
-/// Shape (locked Week 5): `bases/{baseId}/media/{uuid}.jpg`
+/// Shape: `bases/{baseId}/media/{uuid}.jpg` (images) or
+/// `bases/{baseId}/media/{uuid}.mp4` (videos).
 ///
 /// Matches [`storage.rules`](../../../../storage.rules) path
 /// `bases/{baseId}/media/{fileName}` and Firestore `mediaPaths` validation.
-/// Leaf is always `.jpg` (task-3 compression output); content-type on the
-/// object is the source of truth, not the extension. Picker stays format-open
-/// — diverse image picks normalize to JPEG before upload.
+/// The leaf extension is the type signal everywhere (`.jpg` → image,
+/// `.mp4` → video). Picker stays format-open for images — diverse picks
+/// normalize to JPEG before upload. Videos are transcoded to H.264/AAC MP4.
 ///
 /// Everything that reads, writes, or deletes cloud media must call this —
 /// do not hand-build path strings elsewhere.
-String storagePathFor({required BaseId baseId, required String uuid}) =>
-    'bases/${baseId.value}/media/$uuid.jpg';
+String storagePathFor({
+  required BaseId baseId,
+  required String uuid,
+  MediaType type = MediaType.image,
+}) {
+  final ext = type == MediaType.video ? 'mp4' : 'jpg';
+  return 'bases/${baseId.value}/media/$uuid.$ext';
+}
 
-/// UUID hex groups (same shape as Firestore `isValidMediaPath` leaf).
+/// UUID hex groups (same shape as Firestore media-path leaf).
 final _uuid = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
 
-/// UUID v4-shaped `.jpg` leaf matching Firestore `isValidMediaPath`.
-final _uuidJpgLeaf = RegExp(
-  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.jpg$',
+/// UUID-shaped `.jpg` or `.mp4` leaf matching Firestore media-path rules.
+final _uuidMediaLeaf = RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.(jpg|mp4)$',
 );
 
 /// Local picker key: `<baseId>/<uuid>.<ext>` (exactly two path segments).
@@ -34,36 +42,47 @@ final _localMediaKey = RegExp(
   r'^([^/]+)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.[A-Za-z0-9]+$',
 );
 
-/// True when [path] matches the locked Storage object path for [baseId]
-/// (`bases/{baseId}/media/{uuid}.jpg`) — same check as Firestore `mediaPaths`.
+/// Extensions treated as video when rewriting a local key to a cloud path.
+const _localVideoExts = {'mp4', 'mov', 'm4v', 'webm'};
+
+/// True when [path] matches a locked Storage object path for [baseId]
+/// (`bases/{baseId}/media/{uuid}.jpg` or `.mp4`).
 bool isFirebaseStoragePathForBase(String path, BaseId baseId) {
   final prefix = 'bases/${baseId.value}/media/';
   if (!path.startsWith(prefix)) return false;
   final leaf = path.substring(prefix.length);
-  return _uuidJpgLeaf.hasMatch(leaf);
+  return _uuidMediaLeaf.hasMatch(leaf);
 }
 
 /// Parses `{uuid}` from a path produced by [storagePathFor].
 ///
-/// Returns null if the leaf is not a UUID-shaped `.jpg`.
+/// Returns null if the leaf is not a UUID-shaped `.jpg` or `.mp4`.
 String? mediaUuidFromStoragePath(String path) {
   final segments = path.split('/');
   if (segments.length != 4) return null;
   if (segments[0] != 'bases' || segments[2] != 'media') return null;
   final leaf = segments[3];
-  if (!_uuidJpgLeaf.hasMatch(leaf)) return null;
-  return leaf.substring(0, leaf.length - 4);
+  if (!_uuidMediaLeaf.hasMatch(leaf)) return null;
+  return leaf.substring(0, leaf.length - 4); // strip .jpg / .mp4
+}
+
+/// [MediaType] implied by a cloud path leaf (`.mp4` → video, `.jpg` → image).
+MediaType? mediaTypeFromStoragePath(String path) {
+  if (path.endsWith('.mp4')) return MediaType.video;
+  if (path.endsWith('.jpg')) return MediaType.image;
+  return null;
 }
 
 /// Maps a [MediaStorage] key to the locked cloud object path.
 ///
 /// Accepted inputs:
-/// - Local picker key: `<baseId>/<uuid>.<ext>` (e.g. `base1/550e8400-….jpg`)
-/// - Already-canonical cloud path: `bases/<baseId>/media/<uuid>.jpg`
+/// - Local picker key: `<baseId>/<uuid>.<ext>` (image exts → `.jpg` cloud;
+///   video exts → `.mp4` cloud)
+/// - Already-canonical cloud path: `bases/<baseId>/media/<uuid>.jpg|.mp4`
 ///
 /// On any other shape (empty, `..`, absolute, nested, poster `.thumb.jpg`,
 /// non-UUID leaf, wrong segment count): throws [ValidationFailure] — never
-/// invents a path the Task 2 Firestore regex would reject.
+/// invents a path the Firestore regex would reject.
 String cloudStoragePathFromKey(String key) {
   if (key.isEmpty || key.startsWith('/') || key.contains('..')) {
     throw const ValidationFailure('Invalid media storage key.');
@@ -91,5 +110,8 @@ String cloudStoragePathFromKey(String key) {
   if (baseId.isEmpty || !_uuid.hasMatch(uuid)) {
     throw const ValidationFailure('Invalid media storage key.');
   }
-  return storagePathFor(baseId: BaseId(baseId), uuid: uuid);
+  final ext = key.substring(key.lastIndexOf('.') + 1).toLowerCase();
+  final type =
+      _localVideoExts.contains(ext) ? MediaType.video : MediaType.image;
+  return storagePathFor(baseId: BaseId(baseId), uuid: uuid, type: type);
 }

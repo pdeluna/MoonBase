@@ -115,6 +115,14 @@ class _UnusedMediaStorage implements MediaStorage {
       throw StateError('unused');
 
   @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) =>
+      throw StateError('unused');
+
+  @override
   Future<String> resolveUri(String key) => throw StateError('unused');
 
   @override

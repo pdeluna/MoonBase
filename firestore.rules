@@ -44,9 +44,9 @@ service cloud.firestore {
 
     // Message mediaPaths: list of Storage object paths for this base only.
     // Unrolled for size 0–4 (rules have no list foreach). Whole-string match
-    // binds to bases/{baseId}/media/{uuid}.jpg (post-compression leaf — task 3
-    // normalizes diverse image picks to JPEG; picker stays format-open).
-    function isValidMediaPath(path, baseId) {
+    // binds to bases/{baseId}/media/{uuid}.jpg or .mp4. Allowed shapes:
+    // empty; exactly one .mp4; or 1–4 .jpg — never a mix, never two .mp4.
+    function isValidJpgPath(path, baseId) {
       return path is string
         && path.matches(
           'bases/' + baseId
@@ -54,14 +54,30 @@ service cloud.firestore {
         );
     }
 
+    function isValidMp4Path(path, baseId) {
+      return path is string
+        && path.matches(
+          'bases/' + baseId
+            + '/media/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\.mp4'
+        );
+    }
+
+    function isValidMediaPath(path, baseId) {
+      return isValidJpgPath(path, baseId) || isValidMp4Path(path, baseId);
+    }
+
     function mediaPathsValidForBase(baseId) {
       let p = request.resource.data.mediaPaths;
       return p is list
-        && p.size() <= 4
-        && (p.size() < 1 || isValidMediaPath(p[0], baseId))
-        && (p.size() < 2 || isValidMediaPath(p[1], baseId))
-        && (p.size() < 3 || isValidMediaPath(p[2], baseId))
-        && (p.size() < 4 || isValidMediaPath(p[3], baseId));
+        && (
+          p.size() == 0
+          || (p.size() == 1 && isValidMp4Path(p[0], baseId))
+          || (p.size() >= 1 && p.size() <= 4
+              && isValidJpgPath(p[0], baseId)
+              && (p.size() < 2 || isValidJpgPath(p[1], baseId))
+              && (p.size() < 3 || isValidJpgPath(p[2], baseId))
+              && (p.size() < 4 || isValidJpgPath(p[3], baseId)))
+        );
     }
 
     // ---- Chat games: offline (local) results only ----

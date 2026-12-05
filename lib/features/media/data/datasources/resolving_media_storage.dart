@@ -7,18 +7,18 @@ import 'package:moonbase_skeleton/features/media/domain/repositories/media_stora
 /// Facade over local staging storage + cloud storage for widget resolve paths.
 ///
 /// Wired as [mediaStorageProvider]:
-/// - [putBytes] / [delete] → local only (picker staging + unstage).
+/// - [putBytes] / [putFile] / [delete] → local only (picker staging + unstage).
 /// - [resolveUri] routes by key shape:
 ///   - local `<baseId>/<uuid>.<ext>` → [LocalFileMediaStorage]
-///   - cloud `bases/{baseId}/media/{uuid}.jpg` → local-first probe for a
+///   - cloud `bases/{baseId}/media/{uuid}.jpg|.mp4` → local-first probe for a
 ///     renderable staged sibling, else cloud [MediaStorage.resolveUri]
 ///     (`getDownloadURL`).
 ///
 /// Sender local-first: after upload the message carries only the cloud key,
 /// but the staged file is still on disk under the same uuid. Preferring that
-/// file avoids a re-download on the sending device. Only renderable extensions
-/// are preferred (jpg/jpeg/png/webp/gif) — HEIC/unknown fall through to the
-/// cloud JPEG (**HEIC / iOS unverified**).
+/// file avoids a re-download on the sending device. Image extensions preferred
+/// for images (jpg/jpeg/png/webp/gif); `mp4` for video. HEIC/unknown fall
+/// through to the cloud object (**HEIC / iOS unverified**).
 class ResolvingMediaStorage implements MediaStorage {
   ResolvingMediaStorage({
     required LocalFileMediaStorage local,
@@ -29,8 +29,15 @@ class ResolvingMediaStorage implements MediaStorage {
   final LocalFileMediaStorage _local;
   final MediaStorage _cloud;
 
-  /// Extensions Flutter can typically decode without platform codecs.
-  static const _renderableExts = {'jpg', 'jpeg', 'png', 'webp', 'gif'};
+  /// Extensions Flutter can typically decode / play without extra codecs.
+  static const _renderableExts = {
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'gif',
+    'mp4',
+  };
 
   @override
   Future<String> putBytes({
@@ -39,6 +46,14 @@ class ResolvingMediaStorage implements MediaStorage {
     required String mimeType,
   }) =>
       _local.putBytes(key: key, bytes: bytes, mimeType: mimeType);
+
+  @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) =>
+      _local.putFile(key: key, filePath: filePath, mimeType: mimeType);
 
   @override
   Future<void> delete(String key) => _local.delete(key);

@@ -154,10 +154,11 @@ List<MediaRef> _mediaFromFirestorePaths(Object? raw, BaseId baseId) {
     if (entry is! String) continue;
     if (!isFirebaseStoragePathForBase(entry, baseId)) continue;
     final uuid = mediaUuidFromStoragePath(entry) ?? entry.split('/').last;
+    final type = mediaTypeFromStoragePath(entry) ?? MediaType.image;
     out.add(
       MediaRef(
         id: MediaId(uuid),
-        type: MediaType.image,
+        type: type,
         storageKey: entry,
         syncStatus: SyncStatus.synced,
       ),

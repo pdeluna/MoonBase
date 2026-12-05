@@ -86,6 +86,14 @@ class _UnusedMediaStorage implements MediaStorage {
       throw StateError('MediaStorage must not be touched in this test');
 
   @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) =>
+      throw StateError('MediaStorage must not be touched in this test');
+
+  @override
   Future<String> resolveUri(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
 

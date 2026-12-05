@@ -43,6 +43,7 @@ dependencies:
   firebase_messaging: 16.5.0
   moonbase_ring:
     path: packages/moonbase_ring
+  video_compress_next: ^0.1.2
 
 dev_dependencies:
   flutter_test:

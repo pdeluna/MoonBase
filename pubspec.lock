@@ -1132,6 +1132,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
+  video_compress_next:
+    dependency: "direct main"
+    description:
+      name: video_compress_next
+      sha256: "074d4679bd4050f2ccbbf7da4056c1c01679462ff428617864a97c2cdab7b116"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.2"
   video_player:
     dependency: "direct main"
     description:

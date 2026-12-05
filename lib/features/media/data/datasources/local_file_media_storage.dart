@@ -58,6 +58,18 @@ class LocalFileMediaStorage implements MediaStorage {
   }
 
   @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) async {
+    final dest = _fileForKey(key);
+    await dest.parent.create(recursive: true);
+    await File(filePath).copy(dest.path);
+    return key;
+  }
+
+  @override
   Future<String> resolveUri(String key) async {
     // Return a `file://` URI Flutter's Image.file / VideoPlayerController.file
     // can load. We intentionally do not check for existence here — that is the

@@ -9,9 +9,9 @@ import 'package:moonbase_skeleton/features/media/domain/repositories/media_stora
 ///
 /// ## Pass-2 handoff (required)
 ///
-/// [MediaStorage.putBytes] returns [Future] and throws typed [Failure]s.
-/// Pass 2 send orchestration **must** wrap every cloud `putBytes` in
-/// `guard(...)`. An unguarded call will throw and crash the send flow.
+/// [MediaStorage.putBytes] / [MediaStorage.putFile] return [Future] and throw
+/// typed [Failure]s. Pass 2 send orchestration **must** wrap every cloud put
+/// in `guard(...)`. An unguarded call will throw and crash the send flow.
 ///
 /// See `docs/PHASE3_DOD_ACTION_LIST.md` §0.3.5 and
 /// `docs/FIRESTORE_SCHEMA.md` (Storage / task 3 notes).

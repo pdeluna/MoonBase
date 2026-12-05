@@ -37,6 +37,14 @@ class _StubMediaStorage implements MediaStorage {
       key;
 
   @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) async =>
+      key;
+
+  @override
   Future<String> resolveUri(String key) async {
     resolveCallCount++;
     final delay = resolveDelay;

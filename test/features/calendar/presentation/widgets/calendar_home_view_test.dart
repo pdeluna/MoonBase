@@ -1120,6 +1120,15 @@ class _ThrowingMediaStorage implements MediaStorage {
   }
 
   @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) async {
+    return key;
+  }
+
+  @override
   Future<String> resolveUri(String key) async {
     throw StateError('storage-denied');
   }

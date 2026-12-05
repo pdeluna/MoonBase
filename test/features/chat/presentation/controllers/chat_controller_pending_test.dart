@@ -89,6 +89,14 @@ class _UnusedMediaStorage implements MediaStorage {
       throw StateError('MediaStorage must not be touched in this test');
 
   @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) =>
+      throw StateError('MediaStorage must not be touched in this test');
+
+  @override
   Future<String> resolveUri(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
 
@@ -106,6 +114,16 @@ class _FakeMediaStorage implements MediaStorage {
   Future<String> putBytes({
     required String key,
     required List<int> bytes,
+    required String mimeType,
+  }) async {
+    uploads.add(key);
+    return 'bases/b1/media/${key.split('/').last}';
+  }
+
+  @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
     required String mimeType,
   }) async {
     uploads.add(key);

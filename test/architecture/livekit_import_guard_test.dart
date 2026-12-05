@@ -18,6 +18,19 @@ void main() {
     expect(offenders, isEmpty, reason: offenders.join('\n'));
   });
 
+  test('only features/media/data may import video_compress_next', () {
+    final offenders = <String>[];
+    for (final file in lib.listSync(recursive: true).whereType<File>()) {
+      if (!file.path.endsWith('.dart')) continue;
+      final relative = file.path.replaceAll(r'\', '/');
+      final contents = file.readAsStringSync();
+      if (!contents.contains('package:video_compress_next')) continue;
+      if (relative.contains('/features/media/data/')) continue;
+      offenders.add(relative);
+    }
+    expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
+
   test(
     'only livekit_call_video_views.dart may import presentation from data',
     () {
