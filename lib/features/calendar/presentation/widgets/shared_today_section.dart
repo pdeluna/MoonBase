@@ -3,7 +3,8 @@ import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calenda
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_tile.dart';
 
-/// A titled 3-column photo grid. The caller hides it when [tiles] is empty.
+/// A titled 3-column photo/video grid. The caller hides it when [tiles] is
+/// empty.
 class SharedTodaySection extends StatelessWidget {
   const SharedTodaySection({
     super.key,

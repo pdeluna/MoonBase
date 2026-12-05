@@ -187,25 +187,26 @@ class IosReadinessValidator {
     _expect(
       cameraDescription != null &&
           cameraDescription.toLowerCase().contains('photo') &&
+          cameraDescription.toLowerCase().contains('video') &&
           cameraDescription.toLowerCase().contains('call'),
-      'Camera usage text explains photos and video calls.',
-      'NSCameraUsageDescription must mention photos and calls.',
+      'Camera usage text explains photos, video, and calls.',
+      'NSCameraUsageDescription must mention photo, video, and call.',
     );
     _expect(
       photoDescription != null &&
-          photoDescription.isNotEmpty &&
-          !photoDescription.toLowerCase().contains('video'),
-      'Photo-library usage text is image-only.',
-      'NSPhotoLibraryUsageDescription must explain photo selection only.',
+          photoDescription.toLowerCase().contains('photo') &&
+          photoDescription.toLowerCase().contains('video'),
+      'Photo-library usage text explains photos and videos.',
+      'NSPhotoLibraryUsageDescription must mention photo and video.',
     );
     final microphoneDescription =
         _plistValue(infoPlist, 'NSMicrophoneUsageDescription');
     _expect(
       microphoneDescription != null &&
-          microphoneDescription.isNotEmpty &&
-          microphoneDescription.toLowerCase().contains('calls'),
-      'Microphone usage text explains calls.',
-      'NSMicrophoneUsageDescription must be non-empty and mention calls.',
+          microphoneDescription.toLowerCase().contains('call') &&
+          microphoneDescription.toLowerCase().contains('video'),
+      'Microphone usage text explains calls and video recording.',
+      'NSMicrophoneUsageDescription must mention call and video.',
     );
     _expect(
       _plistStringArray(infoPlist, 'UIBackgroundModes').contains('audio'),

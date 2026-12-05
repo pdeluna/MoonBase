@@ -5,6 +5,7 @@ import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_card.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_preview.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_tile.dart';
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_group.dart';
@@ -159,7 +160,13 @@ class MessageBubble extends StatelessWidget {
             onTap: canReact ? onReact : null,
           ),
         if (isSending)
-          _SendingStatus(key: pendingKey(message.id.value), theme: theme),
+          _SendingStatus(
+            key: pendingKey(message.id.value),
+            theme: theme,
+            label: message.media.any((m) => m.type == MediaType.video)
+                ? 'Sending video…'
+                : 'Sending…',
+          ),
         if (isFailed)
           _FailedStatus(
             key: failedKey(message.id.value),
@@ -212,9 +219,14 @@ class MessageBubble extends StatelessWidget {
 }
 
 class _SendingStatus extends StatelessWidget {
-  const _SendingStatus({super.key, required this.theme});
+  const _SendingStatus({
+    super.key,
+    required this.theme,
+    required this.label,
+  });
 
   final ThemeData theme;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +243,7 @@ class _SendingStatus extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            'Sending…',
+            label,
             style: theme.textTheme.labelSmall?.copyWith(color: color),
           ),
         ],

@@ -18,12 +18,14 @@ class _StubMediaStorage implements MediaStorage {
   _StubMediaStorage(
     this.uri, {
     this.keyedUris,
+    this.posterKeys,
     this.resolveError,
     this.resolveDelay,
   });
 
   String uri;
   final Map<String, String>? keyedUris;
+  final Map<String, String>? posterKeys;
   Object? resolveError;
   final Duration? resolveDelay;
   int resolveCallCount = 0;
@@ -37,6 +39,14 @@ class _StubMediaStorage implements MediaStorage {
       key;
 
   @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) async =>
+      key;
+
+  @override
   Future<String> resolveUri(String key) async {
     resolveCallCount++;
     final delay = resolveDelay;
@@ -45,6 +55,9 @@ class _StubMediaStorage implements MediaStorage {
     if (err != null) throw err;
     return keyedUris?[key] ?? uri;
   }
+
+  @override
+  String? posterKeyFor(String videoKey) => posterKeys?[videoKey];
 
   @override
   Future<void> delete(String key) async {}
@@ -95,7 +108,8 @@ void main() {
   // Widget-level smoke for the video branch: no Image is constructed, so no
   // decode/HTTP work is scheduled and the test is fully synchronous.
   // -------------------------------------------------------------------------
-  testWidgets('MediaTile renders VideoThumbnail (and no Image) for video type',
+  testWidgets(
+      'pending local video renders VideoThumbnail (and no Image) without resolve',
       (tester) async {
     final storage = _StubMediaStorage('file:///tmp/clip.mp4');
     const media = MediaRef(
@@ -116,11 +130,11 @@ void main() {
       ),
     ));
 
-    // FutureBuilder resolves on the next microtask flush.
     await tester.pump();
 
     expect(find.byType(VideoThumbnail), findsOneWidget);
     expect(find.byType(Image), findsNothing);
+    expect(storage.resolveCallCount, 0);
   });
 
   testWidgets(
@@ -155,6 +169,93 @@ void main() {
 
       expect(find.byType(VideoThumbnail), findsOneWidget);
       expect(find.byType(Image), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'resolved derived poster shows Image plus play icon; tap still fires',
+    (tester) async {
+      const uuid = '550e8400-e29b-41d4-a716-446655440000';
+      const videoKey = 'bases/b1/media/$uuid.mp4';
+      const posterKey = 'bases/b1/media/$uuid.poster.jpg';
+      final storage = _StubMediaStorage(
+        'file:///tmp/ignored.mp4',
+        keyedUris: {posterKey: 'file:///tmp/poster.jpg'},
+        posterKeys: {videoKey: posterKey},
+      );
+      const media = MediaRef(
+        id: MediaId(uuid),
+        type: MediaType.video,
+        storageKey: videoKey,
+      );
+
+      var taps = 0;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [mediaStorageProvider.overrideWithValue(storage)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: MediaTile(
+                media: media,
+                width: 120,
+                height: 120,
+                onTap: () => taps++,
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.byType(VideoThumbnail), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byIcon(Icons.play_circle_fill), findsOneWidget);
+
+      await tester.tap(find.byType(MediaTile));
+      expect(taps, 1);
+    },
+  );
+
+  testWidgets(
+    'failed poster resolve shows play-icon tile; tap still opens',
+    (tester) async {
+      const uuid = '550e8400-e29b-41d4-a716-446655440000';
+      const videoKey = 'bases/b1/media/$uuid.mp4';
+      final storage = _StubMediaStorage(
+        'file:///tmp/ignored.mp4',
+        posterKeys: {videoKey: 'bases/b1/media/$uuid.poster.jpg'},
+        resolveError: Exception('gone'),
+      );
+      const media = MediaRef(
+        id: MediaId(uuid),
+        type: MediaType.video,
+        storageKey: videoKey,
+      );
+
+      var taps = 0;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [mediaStorageProvider.overrideWithValue(storage)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: MediaTile(
+                media: media,
+                width: 120,
+                height: 120,
+                onTap: () => taps++,
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.byType(VideoThumbnail), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(find.byType(MediaBrokenTile), findsNothing);
+
+      await tester.tap(find.byType(MediaTile));
+      expect(taps, 1);
     },
   );
 

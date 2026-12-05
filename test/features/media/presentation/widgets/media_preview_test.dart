@@ -1,0 +1,200 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
+import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
+import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
+import 'package:moonbase_skeleton/features/media/presentation/widgets/media_preview.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
+
+class _StubMediaStorage implements MediaStorage {
+  _StubMediaStorage({
+    this.resolveError,
+    this.resolveFuture,
+  });
+
+  final Object? resolveError;
+  final Future<String>? resolveFuture;
+
+  @override
+  Future<String> putBytes({
+    required String key,
+    required List<int> bytes,
+    required String mimeType,
+  }) async =>
+      key;
+
+  @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) async =>
+      key;
+
+  @override
+  Future<String> resolveUri(String key) async {
+    final pending = resolveFuture;
+    if (pending != null) return pending;
+    final err = resolveError;
+    if (err != null) throw err;
+    return 'https://example.com/clip.mp4';
+  }
+
+
+  @override
+  String? posterKeyFor(String videoKey) => null;
+  @override
+  Future<void> delete(String key) async {}
+}
+
+/// Minimal platform fake so [VideoPlayerController] can initialize in tests.
+class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
+  final Map<int, StreamController<VideoEvent>> streams =
+      <int, StreamController<VideoEvent>>{};
+  var nextPlayerId = 0;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<int?> create(DataSource dataSource) async {
+    final stream = StreamController<VideoEvent>();
+    streams[nextPlayerId] = stream;
+    stream.add(
+      VideoEvent(
+        eventType: VideoEventType.initialized,
+        size: const Size(100, 100),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+    return nextPlayerId++;
+  }
+
+  @override
+  Future<int?> createWithOptions(VideoCreationOptions options) =>
+      create(options.dataSource);
+
+  @override
+  Future<void> dispose(int playerId) async {}
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int playerId) => streams[playerId]!.stream;
+
+  @override
+  Future<void> play(int playerId) async {}
+
+  @override
+  Future<void> pause(int playerId) async {}
+
+  @override
+  Future<void> setLooping(int playerId, bool looping) async {}
+
+  @override
+  Future<void> setVolume(int playerId, double volume) async {}
+
+  @override
+  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
+
+  @override
+  Future<void> seekTo(int playerId, Duration position) async {}
+
+  @override
+  Future<Duration> getPosition(int playerId) async => Duration.zero;
+
+  @override
+  Future<void> setMixWithOthers(bool mixWithOthers) async {}
+
+  @override
+  Widget buildView(int playerId) => const SizedBox.shrink();
+}
+
+void main() {
+  const video = MediaRef(
+    id: MediaId('v1'),
+    type: MediaType.video,
+    storageKey: 'b1/v1.mp4',
+  );
+
+  setUp(() {
+    VideoPlayerPlatform.instance = _FakeVideoPlayerPlatform();
+  });
+
+  tearDown(() {
+    MediaPreview.debugOnVideoControllerDisposed = null;
+  });
+
+  Future<void> openPreview(
+    WidgetTester tester, {
+    required MediaStorage storage,
+  }) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mediaStorageProvider.overrideWithValue(storage),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => MediaPreview.open(context, video),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump(); // start route
+    await tester.pump(const Duration(milliseconds: 50)); // finish push
+  }
+
+  testWidgets('resolve failure shows Couldn\'t play this video and Close',
+      (tester) async {
+    await openPreview(
+      tester,
+      storage: _StubMediaStorage(resolveError: Exception('gone')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text("Couldn't play this video."), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget);
+
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaPreview), findsNothing);
+  });
+
+  testWidgets('while URI resolves, shows a spinner', (tester) async {
+    final gate = Completer<String>();
+    await openPreview(
+      tester,
+      storage: _StubMediaStorage(resolveFuture: gate.future),
+    );
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    gate.complete('https://example.com/clip.mp4');
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('closing a playing preview disposes the controller',
+      (tester) async {
+    var disposed = false;
+    MediaPreview.debugOnVideoControllerDisposed = () => disposed = true;
+
+    await openPreview(tester, storage: _StubMediaStorage());
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaPreview), findsOneWidget);
+
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+
+    expect(disposed, isTrue);
+  });
+}

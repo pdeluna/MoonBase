@@ -40,11 +40,12 @@ final storiesHeadingProvider = Provider<AsyncValue<StoriesHeadingData>>(
   (ref) => const AsyncValue.data(StoriesHeadingData.empty),
 );
 
-/// Local days with a chat photo. The grid ignores days it is not drawing.
+/// Local days with a chat photo or video. The grid ignores days it is not
+/// drawing.
 final memoryDaysProvider = Provider<Set<DayKey>>((ref) {
-  final photos = ref.watch(chatMemoriesProvider).asData?.value;
-  if (photos == null) return const <DayKey>{};
-  return photos.keys.toSet();
+  final memories = ref.watch(chatMemoriesProvider).asData?.value;
+  if (memories == null) return const <DayKey>{};
+  return memories.keys.toSet();
 });
 
 /// Date-heading "+". Null until story capture is wired, which hides the button.

@@ -193,6 +193,20 @@ describe('local game consistency', () => {
     );
   });
 
+  test('denies a game with an .mp4 mediaPath', async () => {
+    const game = localGameFromWire(DICE_2D6);
+    await assertFails(
+      setDoc(
+        msgRef(dbFor(BOB), 'mediaMp4'),
+        gameMessage(BOB, game, {
+          mediaPaths: [
+            `bases/${BASE}/media/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.mp4`,
+          ],
+        }),
+      ),
+    );
+  });
+
   test('still allows a plain message with no game', async () => {
     const plain = gameMessage(BOB, undefined);
     delete plain.game;

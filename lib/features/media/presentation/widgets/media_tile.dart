@@ -39,18 +39,20 @@ ImageProvider imageProviderForUri(String uri, {String? cacheKey}) {
 ///
 /// Resolution flow:
 ///
-/// 1. Read `mediaStorageProvider` and resolve `storageKey` (images + video
-///    without poster) or `thumbnailKey` (video poster, POL-4).
-/// 2. Based on the returned URI scheme (`file://` vs `https://`), use
-///    `Image.file` or `CachedNetworkImage` for images; for video, paint a
-///    `VideoThumbnail` with an optional poster underlay.
+/// 1. Images: resolve `storageKey`.
+/// 2. Videos: resolve a derived `{uuid}.poster.jpg` (or legacy
+///    [MediaRef.thumbnailKey] when set). Missing / loading / failed poster →
+///    today's play-icon [VideoThumbnail] (never a broken tile). Pending local
+///    videos have no cloud poster path → play-icon tile immediately.
+/// 3. Based on the returned URI scheme (`file://` vs `https://`), use
+///    `Image.file` or `CachedNetworkImage` for image bytes.
 ///
 /// The resolve [Future] is held in [State] and reused across rebuilds (chat
 /// stream emissions). Creating a new future every [build] left peer images
 /// stuck on the loading placeholder after relog.
 ///
-/// Failure contract: [MediaStorage.resolveUri] throws a typed `Failure` →
-/// `FutureBuilder.hasError` → [MediaBrokenTile], whose icon and tooltip vary
+/// Image failure contract: [MediaStorage.resolveUri] throws a typed `Failure`
+/// → `FutureBuilder.hasError` → [MediaBrokenTile], whose icon and tooltip vary
 /// by failure (`cloud_off` for network, `lock` for permission,
 /// `broken_image` otherwise) and which retries on tap by evicting the held
 /// future. Network decode/download failures → [CachedNetworkImage.errorWidget]
@@ -96,17 +98,26 @@ class _MediaTileState extends ConsumerState<MediaTile> {
   String? _boundKey;
   MediaStorage? _boundStorage;
 
-  /// Key passed to [MediaStorage.resolveUri] and used as the network cache key.
-  String get _resolveKey {
+  /// Poster key for videos: legacy [MediaRef.thumbnailKey], then
+  /// [MediaStorage.posterKeyFor], else null → play-icon tile with no resolve.
+  String? _videoPosterKey(MediaStorage storage) {
     final media = widget.media;
-    if (media.type == MediaType.video && media.thumbnailKey != null) {
-      return media.thumbnailKey!;
-    }
-    return media.storageKey;
+    if (media.type != MediaType.video) return null;
+    final legacy = media.thumbnailKey;
+    if (legacy != null && legacy.isNotEmpty) return legacy;
+    return storage.posterKeyFor(media.storageKey);
   }
 
   void _ensureUriFuture(MediaStorage storage) {
-    final key = _resolveKey;
+    final key = widget.media.type == MediaType.video
+        ? _videoPosterKey(storage)
+        : widget.media.storageKey;
+    if (key == null) {
+      _uriFuture = null;
+      _boundKey = null;
+      _boundStorage = storage;
+      return;
+    }
     if (_uriFuture != null &&
         _boundKey == key &&
         identical(_boundStorage, storage)) {
@@ -129,77 +140,103 @@ class _MediaTileState extends ConsumerState<MediaTile> {
   Widget build(BuildContext context) {
     final storage = ref.watch(mediaStorageProvider);
     _ensureUriFuture(storage);
-    final resolveKey = _boundKey!;
-    final uriFuture = _uriFuture!;
+    final resolveKey = _boundKey;
+    final uriFuture = _uriFuture;
 
-    return FutureBuilder<String>(
-      future: uriFuture,
-      builder: (context, snap) {
-        final Widget body;
-        if (snap.hasError ||
-            (snap.connectionState == ConnectionState.done &&
-                snap.data == null)) {
-          // resolveUri threw, or completed without a URI → broken, never spin.
-          body = MediaBrokenTile(
-            error: snap.error,
-            stackTrace: snap.stackTrace,
-            onRetry: _retry,
-            width: widget.width,
-            height: widget.height,
-            showDebugDetails: widget.showDebugDetails,
-          );
-        } else if (snap.connectionState != ConnectionState.done) {
-          body = _Placeholder(width: widget.width, height: widget.height);
-        } else {
-          body = _renderFor(snap.data!, cacheKey: resolveKey);
-        }
-        return GestureDetector(
-          onTap: widget.onTap,
-          child: ClipRRect(
-            borderRadius: widget.borderRadius,
-            child: SizedBox(
+    final Widget body;
+    if (widget.media.type == MediaType.video) {
+      body = _buildVideoBody(uriFuture, resolveKey);
+    } else if (uriFuture == null || resolveKey == null) {
+      body = MediaBrokenTile(
+        error: const ValidationFailure('Missing media key.'),
+        onRetry: _retry,
+        width: widget.width,
+        height: widget.height,
+        showDebugDetails: widget.showDebugDetails,
+      );
+    } else {
+      body = FutureBuilder<String>(
+        future: uriFuture,
+        builder: (context, snap) {
+          if (snap.hasError ||
+              (snap.connectionState == ConnectionState.done &&
+                  snap.data == null)) {
+            return MediaBrokenTile(
+              error: snap.error,
+              stackTrace: snap.stackTrace,
+              onRetry: _retry,
               width: widget.width,
               height: widget.height,
-              child: body,
-            ),
-          ),
-        );
-      },
+              showDebugDetails: widget.showDebugDetails,
+            );
+          }
+          if (snap.connectionState != ConnectionState.done) {
+            return _Placeholder(width: widget.width, height: widget.height);
+          }
+          return _ImageView(
+            uri: snap.data!,
+            fit: widget.fit,
+            cacheKey: resolveKey,
+            width: widget.width,
+            height: widget.height,
+            onRetry: _retry,
+            showDebugDetails: widget.showDebugDetails,
+          );
+        },
+      );
+    }
+
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: ClipRRect(
+        borderRadius: widget.borderRadius,
+        child: SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: body,
+        ),
+      ),
     );
   }
 
-  Widget _renderFor(String uri, {required String cacheKey}) {
-    switch (widget.media.type) {
-      case MediaType.image:
-        return _ImageView(
-          uri: uri,
-          fit: widget.fit,
-          cacheKey: cacheKey,
-          width: widget.width,
-          height: widget.height,
-          onRetry: _retry,
-          showDebugDetails: widget.showDebugDetails,
-        );
-      case MediaType.video:
-        final poster = widget.media.thumbnailKey != null
-            ? _ImageView(
-                uri: uri,
-                fit: widget.fit,
-                cacheKey: cacheKey,
-                width: widget.width,
-                height: widget.height,
-                onRetry: _retry,
-                showDebugDetails: widget.showDebugDetails,
-              )
-            : null;
-        return VideoThumbnail(
+  /// Video tile: play chrome always; poster underlay only when resolve succeeds.
+  Widget _buildVideoBody(Future<String>? uriFuture, String? resolveKey) {
+    Widget playTile({Widget? child}) => VideoThumbnail(
           duration: widget.media.duration,
           width: widget.width,
           height: widget.height,
           borderRadius: BorderRadius.zero,
-          child: poster,
+          child: child,
         );
+
+    if (uriFuture == null || resolveKey == null) {
+      return playTile();
     }
+
+    return FutureBuilder<String>(
+      future: uriFuture,
+      builder: (context, snap) {
+        if (snap.hasError ||
+            snap.connectionState != ConnectionState.done ||
+            snap.data == null) {
+          // Loading / missing / failed → today's play-icon tile (not broken).
+          return playTile();
+        }
+        return playTile(
+          child: _ImageView(
+            uri: snap.data!,
+            fit: widget.fit,
+            cacheKey: resolveKey,
+            width: widget.width,
+            height: widget.height,
+            onRetry: _retry,
+            showDebugDetails: widget.showDebugDetails,
+            // Poster decode/download miss → empty underlay (play chrome stays).
+            emptyOnError: true,
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -212,6 +249,7 @@ class _ImageView extends StatelessWidget {
     required this.showDebugDetails,
     this.width,
     this.height,
+    this.emptyOnError = false,
   });
 
   final String uri;
@@ -221,6 +259,22 @@ class _ImageView extends StatelessWidget {
   final bool showDebugDetails;
   final double? width;
   final double? height;
+
+  /// When true (video posters), image errors paint nothing so the play chrome
+  /// remains; when false (chat photos), errors become [MediaBrokenTile].
+  final bool emptyOnError;
+
+  Widget _error(Object error, StackTrace? stackTrace) {
+    if (emptyOnError) return const SizedBox.shrink();
+    return MediaBrokenTile(
+      error: error,
+      stackTrace: stackTrace,
+      onRetry: onRetry,
+      width: width,
+      height: height,
+      showDebugDetails: showDebugDetails,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -234,14 +288,10 @@ class _ImageView extends StatelessWidget {
         fit: fit,
         width: width,
         height: height,
-        placeholder: (_, __) => _Placeholder(width: width, height: height),
-        errorWidget: (_, __, error) => MediaBrokenTile(
-          error: error,
-          onRetry: onRetry,
-          width: width,
-          height: height,
-          showDebugDetails: showDebugDetails,
-        ),
+        placeholder: (_, __) => emptyOnError
+            ? const SizedBox.shrink()
+            : _Placeholder(width: width, height: height),
+        errorWidget: (_, __, error) => _error(error, null),
       );
     }
 
@@ -251,17 +301,12 @@ class _ImageView extends StatelessWidget {
       fit: fit,
       width: width,
       height: height,
-      errorBuilder: (_, error, stackTrace) => MediaBrokenTile(
-        error: error,
-        stackTrace: stackTrace,
-        onRetry: onRetry,
-        width: width,
-        height: height,
-        showDebugDetails: showDebugDetails,
-      ),
+      errorBuilder: (_, error, stackTrace) => _error(error, stackTrace),
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
-        return _Placeholder(width: width, height: height);
+        return emptyOnError
+            ? const SizedBox.shrink()
+            : _Placeholder(width: width, height: height);
       },
     );
   }

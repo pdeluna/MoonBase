@@ -13,7 +13,7 @@ import 'package:moonbase_skeleton/features/media/presentation/providers/media_pr
 /// Full-screen viewer for a single `MediaRef`.
 ///
 /// - Images: pinch-zoom + double-tap to reset via `InteractiveViewer`.
-/// - Videos: `video_player` with play/pause + scrubber.
+/// - Videos: `video_player` with play/pause + scrubber; **no autoplay**.
 ///
 /// Scheme-agnostic: delegates URI resolution to `MediaStorage.resolveUri`,
 /// then dispatches to file / cached-network image or
@@ -22,14 +22,20 @@ import 'package:moonbase_skeleton/features/media/presentation/providers/media_pr
 /// Network images use [CachedNetworkImage] with [cacheKey] =
 /// [MediaRef.storageKey] (stable Storage path), never the tokenized download
 /// URL. Resolve/download failures fall to a broken-image icon — not an
-/// indefinite spinner.
+/// indefinite spinner. Video resolve/init failures show
+/// "Couldn't play this video." with a close control.
 ///
 /// The resolve [Future] is held in [State] and reused across rebuilds (same
-/// anti-pattern fix as [MediaTile]).
+/// anti-pattern fix as [MediaTile]). The video controller is disposed when
+/// this route is popped.
 class MediaPreview extends ConsumerStatefulWidget {
   const MediaPreview({super.key, required this.media});
 
   final MediaRef media;
+
+  /// Test hook: fired when a video [VideoPlayerController] is disposed.
+  @visibleForTesting
+  static VoidCallback? debugOnVideoControllerDisposed;
 
   /// Convenience: push this preview as a fullscreen modal route. Kept here
   /// so callers (`MediaTile.onTap`, post detail, story viewer) don't repeat
@@ -69,6 +75,7 @@ class _MediaPreviewState extends ConsumerState<MediaPreview> {
     final storage = ref.watch(mediaStorageProvider);
     _ensureUriFuture(storage);
     final uriFuture = _uriFuture!;
+    final isVideo = widget.media.type == MediaType.video;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -80,21 +87,19 @@ class _MediaPreviewState extends ConsumerState<MediaPreview> {
       body: FutureBuilder<String>(
         future: uriFuture,
         builder: (context, snap) {
-          if (snap.hasError) {
-            return const Center(
-              child: Icon(Icons.broken_image_outlined,
-                  color: Colors.white, size: 48),
-            );
+          if (snap.hasError ||
+              (snap.connectionState == ConnectionState.done &&
+                  snap.data == null)) {
+            return isVideo
+                ? const _VideoPlayError()
+                : const Center(
+                    child: Icon(Icons.broken_image_outlined,
+                        color: Colors.white, size: 48),
+                  );
           }
           if (snap.connectionState != ConnectionState.done) {
             return const Center(
               child: CircularProgressIndicator(color: Colors.white),
-            );
-          }
-          if (snap.data == null) {
-            return const Center(
-              child: Icon(Icons.broken_image_outlined,
-                  color: Colors.white, size: 48),
             );
           }
           final uri = snap.data!;
@@ -108,6 +113,36 @@ class _MediaPreviewState extends ConsumerState<MediaPreview> {
               return _VideoPreview(uri: uri);
           }
         },
+      ),
+    );
+  }
+}
+
+class _VideoPlayError extends StatelessWidget {
+  const _VideoPlayError();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, color: Colors.white, size: 48),
+            const SizedBox(height: 16),
+            const Text(
+              "Couldn't play this video.",
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontSize: 16),
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -175,7 +210,7 @@ class _VideoPreview extends StatefulWidget {
 
 class _VideoPreviewState extends State<_VideoPreview> {
   VideoPlayerController? _controller;
-  Object? _initError;
+  var _failed = false;
 
   @override
   void initState() {
@@ -184,10 +219,11 @@ class _VideoPreviewState extends State<_VideoPreview> {
   }
 
   Future<void> _initController() async {
+    VideoPlayerController? controller;
     try {
       final parsed = Uri.tryParse(widget.uri);
       final scheme = parsed?.scheme ?? '';
-      final controller = (scheme == 'http' || scheme == 'https')
+      controller = (scheme == 'http' || scheme == 'https')
           ? VideoPlayerController.networkUrl(Uri.parse(widget.uri))
           : VideoPlayerController.file(
               File(scheme == 'file'
@@ -199,58 +235,72 @@ class _VideoPreviewState extends State<_VideoPreview> {
         await controller.dispose();
         return;
       }
+      controller.addListener(_onTick);
       setState(() => _controller = controller);
-      await controller.play();
-    } catch (e) {
+      // No autoplay — user taps play.
+    } catch (_) {
+      await controller?.dispose();
       if (!mounted) return;
-      setState(() => _initError = e);
+      setState(() => _failed = true);
     }
+  }
+
+  void _onTick() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    final c = _controller;
+    if (c != null) {
+      c.removeListener(_onTick);
+      c.dispose();
+      MediaPreview.debugOnVideoControllerDisposed?.call();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_initError != null) {
-      return const Center(
-        child: Icon(Icons.error_outline, color: Colors.white, size: 48),
-      );
-    }
+    if (_failed) return const _VideoPlayError();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) {
       return const Center(
-          child: CircularProgressIndicator(color: Colors.white));
+        child: CircularProgressIndicator(color: Colors.white),
+      );
     }
+    if (controller.value.hasError) {
+      return const _VideoPlayError();
+    }
+
+    final buffering = controller.value.isBuffering;
     return Center(
       child: AspectRatio(
-        aspectRatio: controller.value.aspectRatio,
+        aspectRatio: controller.value.aspectRatio == 0
+            ? 16 / 9
+            : controller.value.aspectRatio,
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [
             VideoPlayer(controller),
-            VideoProgressIndicator(
-              controller,
-              allowScrubbing: true,
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-              colors: const VideoProgressColors(
-                playedColor: Colors.white,
-                backgroundColor: Colors.white24,
-                bufferedColor: Colors.white54,
+            if (buffering)
+              const Center(
+                child: CircularProgressIndicator(color: Colors.white),
               ),
-            ),
-            Positioned.fill(
+            // Play/pause tap target leaves the scrub bar free (below).
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: 40,
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onTap: () {
-                  setState(() {
-                    controller.value.isPlaying
-                        ? controller.pause()
-                        : controller.play();
-                  });
+                  if (controller.value.isPlaying) {
+                    controller.pause();
+                  } else {
+                    controller.play();
+                  }
                 },
                 child: AnimatedOpacity(
                   opacity: controller.value.isPlaying ? 0 : 1,
@@ -263,6 +313,16 @@ class _VideoPreviewState extends State<_VideoPreview> {
                     ),
                   ),
                 ),
+              ),
+            ),
+            VideoProgressIndicator(
+              controller,
+              allowScrubbing: true,
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+              colors: const VideoProgressColors(
+                playedColor: Colors.white,
+                backgroundColor: Colors.white24,
+                bufferedColor: Colors.white54,
               ),
             ),
           ],

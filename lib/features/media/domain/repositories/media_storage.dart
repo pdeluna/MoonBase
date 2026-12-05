@@ -24,9 +24,24 @@ abstract class MediaStorage {
     required String mimeType,
   });
 
+  /// Persist a file already on disk under [key] without loading it into
+  /// Dart heap. Used for video upload (transcode → Storage `putFile`).
+  ///
+  /// [filePath] is an absolute filesystem path. The returned String is the
+  /// canonical key (cloud path for Firebase).
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  });
+
   /// Turn a previously-stored [key] into a URI a Flutter widget can render.
   /// Local impl returns `file://...`; cloud impl returns `https://...`.
   Future<String> resolveUri(String key);
+
+  /// Storage key of the poster image for a video stored at [videoKey],
+  /// or null when this storage has no posters.
+  String? posterKeyFor(String videoKey);
 
   /// Best-effort delete; no-op if the underlying object is already gone.
   Future<void> delete(String key);

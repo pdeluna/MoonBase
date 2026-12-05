@@ -20,8 +20,10 @@ import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart
 import '../../../../test_utils/fakes_calendar.dart';
 
 void main() {
-  test('photos bucket to the local day as oldest-first shares', () async {
+  test('photos and videos bucket to the local day as oldest-first shares',
+      () async {
     // kOwner is Mom and kMember is Dad. The feed is not in send order.
+    // 'clip' was previously skipped as video-only; it now joins Mom's share.
     final container = _container(
       ChatFeed(
         freshness: ChatFreshness.live,
@@ -82,12 +84,35 @@ void main() {
     expect(sep22.map((share) => share.author), [kOwner, kMember, kOwner]);
     expect(
       sep22[0].media.map((item) => item.id.value),
-      ['mom-a1', 'mom-a2', 'mom-b'],
+      ['mom-a1', 'mom-a2', 'clip', 'mom-b'],
     );
+    expect(sep22[0].media[2].type, MediaType.video);
     expect(sep22[1].media.map((item) => item.id.value), ['dad']);
     expect(sep22[2].media.map((item) => item.id.value), ['mom-c']);
 
     expect(container.read(memoryDaysProvider), photos.keys.toSet());
+  });
+
+  test('a day whose only share is a video gets a memory day', () async {
+    const videoDay = DayKey(2026, 9, 23);
+    final container = _container(
+      ChatFeed(
+        freshness: ChatFreshness.live,
+        messages: [
+          _message(
+            'solo-clip',
+            DateTime(2026, 9, 23, 15),
+            type: MediaType.video,
+          ),
+        ],
+      ),
+    );
+    addTearDown(container.dispose);
+
+    final memories = await container.read(chatMemoriesProvider.future);
+    expect(memories.keys, {videoDay});
+    expect(memories[videoDay]!.single.media.single.type, MediaType.video);
+    expect(container.read(memoryDaysProvider), {videoDay});
   });
 
   test('no selected base yields no memories', () async {
@@ -111,6 +136,7 @@ Message _message(
   MediaType type = MediaType.image,
   List<MediaRef>? media,
 }) {
+  final ext = type == MediaType.video ? 'mp4' : 'jpg';
   return Message(
     id: id.mid,
     baseId: kBase.id,
@@ -120,7 +146,7 @@ Message _message(
     syncStatus: status,
     media: media ??
         [
-          MediaRef(id: MediaId(id), type: type, storageKey: '$id.jpg'),
+          MediaRef(id: MediaId(id), type: type, storageKey: '$id.$ext'),
         ],
   );
 }

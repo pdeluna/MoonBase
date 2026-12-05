@@ -6,6 +6,7 @@ import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/chat/domain/chat_media_policy.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_picker_sheet.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_tile.dart';
 
@@ -37,6 +38,7 @@ class MessageComposer extends ConsumerStatefulWidget {
     required this.stagedMedia,
     required this.onStage,
     required this.onUnstage,
+    this.onStageMany,
     this.isSending = false,
     this.maxMedia = MediaConstraints.maxMediaPerMessageDefault,
     this.onOpenToybox,
@@ -49,15 +51,19 @@ class MessageComposer extends ConsumerStatefulWidget {
   /// Internal text+media validity is checked on top of this.
   final bool canSend;
 
-  /// True while a send (compress + upload + create) is in flight. Disables
-  /// the send and attach affordances — the existing greyed-out state, no new
-  /// UI — so a slow upload can't look frozen or accept a double-tap. The
-  /// text field stays enabled so typing isn't interrupted.
+  /// True while a video send (compress + upload + create) is in flight.
+  /// Disables send and attach so a slow video upload can't accept another
+  /// tap. Photo sends leave this false (pending bubble only). The text
+  /// field stays enabled so typing isn't interrupted.
   final bool isSending;
 
   final BaseId baseId;
   final List<MediaRef> stagedMedia;
   final void Function(MediaRef) onStage;
+
+  /// Preferred when the picker returns multiple refs (gallery). Falls back
+  /// to repeated [onStage] when null.
+  final void Function(List<MediaRef>)? onStageMany;
   final void Function(MediaRef) onUnstage;
   final int maxMedia;
 
@@ -100,15 +106,28 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         mediaCount: widget.stagedMedia.length,
       );
 
-  bool get _attachEnabled =>
-      widget.canSend &&
-      !widget.isSending &&
-      widget.stagedMedia.length < widget.maxMedia;
+  /// Under the photo cap, or at the photo cap so a video can replace them
+  /// (and vice versa — a staged video can be replaced by photos).
+  bool get _attachEnabled {
+    if (!widget.canSend || widget.isSending) return false;
+    if (widget.stagedMedia.length < widget.maxMedia) return true;
+    return widget.stagedMedia.every((m) => m.type == MediaType.image);
+  }
 
   Future<void> _openPicker() async {
-    final remaining = widget.maxMedia - widget.stagedMedia.length;
-    if (remaining <= 0) return;
+    if (!_attachEnabled) return;
 
+    final imageCount =
+        widget.stagedMedia.where((m) => m.type == MediaType.image).length;
+    final hasVideo =
+        widget.stagedMedia.any((m) => m.type == MediaType.video);
+    // If a video is staged, photos will replace it — offer a full photo slot.
+    final remaining = hasVideo
+        ? widget.maxMedia
+        : (widget.maxMedia - imageCount).clamp(0, widget.maxMedia);
+
+    // remaining may be 0 at the photo cap — video camera/library still work;
+    // gallery multi-pick returns empty when remainingSlots <= 0.
     final picked = await MediaPickerSheet.show(
       context,
       widget.baseId,
@@ -117,8 +136,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     );
     if (!mounted || picked.isEmpty) return;
 
+    final stageMany = widget.onStageMany;
+    if (stageMany != null) {
+      stageMany(picked);
+      return;
+    }
     for (final ref in picked) {
-      if (widget.stagedMedia.length >= widget.maxMedia) break;
       widget.onStage(ref);
     }
   }

@@ -1039,6 +1039,66 @@ void main() {
       expect(find.byType(MediaPreview), findsOneWidget);
     });
 
+    testWidgets('a video-only day shows MediaTile with play icon, not broken image',
+        (tester) async {
+      const video = MediaRef(
+        id: MediaId('clip'),
+        type: MediaType.video,
+        storageKey: 'clip.mp4',
+      );
+      await pumpHome(
+        tester,
+        bases: () async => [kBase],
+        selected: kBase,
+        user: member,
+        chatMemories: {
+          past: [
+            DayShare(author: kOwner, media: const [video]),
+          ],
+        },
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(CalendarGrid.cellKey(past)));
+      await tester.pump();
+
+      expect(find.text('SHARED BY OWNER'), findsOneWidget);
+      expect(find.byType(MediaTile), findsOneWidget);
+      expect(find.byIcon(Icons.play_circle_fill), findsOneWidget);
+      expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
+    });
+
+    testWidgets('tapping a video memory opens the preview', (tester) async {
+      const today = DayKey(2026, 9, 27);
+      const video = MediaRef(
+        id: MediaId('today-clip'),
+        type: MediaType.video,
+        storageKey: 'today-clip.mp4',
+      );
+      await pumpHome(
+        tester,
+        bases: () async => [kBase],
+        selected: kBase,
+        user: member,
+        chatMemories: {
+          today: [
+            DayShare(author: kOwner, media: const [video]),
+          ],
+        },
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      await tester.ensureVisible(find.byType(MediaTile));
+      await tester.tap(find.byType(MediaTile));
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaPreview), findsOneWidget);
+    });
+
     testWidgets('an outside-window day shows photos and no events', (
       tester,
     ) async {
@@ -1107,6 +1167,9 @@ void main() {
 }
 
 class _ThrowingMediaStorage implements MediaStorage {
+
+  @override
+  String? posterKeyFor(String videoKey) => null;
   @override
   Future<void> delete(String key) async {}
 
@@ -1114,6 +1177,15 @@ class _ThrowingMediaStorage implements MediaStorage {
   Future<String> putBytes({
     required String key,
     required List<int> bytes,
+    required String mimeType,
+  }) async {
+    return key;
+  }
+
+  @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
     required String mimeType,
   }) async {
     return key;
