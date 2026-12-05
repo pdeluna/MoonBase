@@ -224,6 +224,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
 
     final text = _messageController.text;
+    // No-op: unchanged text — leave edit mode without writing.
+    if (text.trim() == editing.content.trim()) {
+      _clearComposerContext(clearText: true);
+      return;
+    }
+
     final result = await ref.read(editMessageUseCaseProvider)(
       EditMessageParams(
         baseId: editing.baseId,
@@ -569,6 +575,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onUnstage: _unstageMedia,
             onOpenToybox: _openToybox,
             isEditing: _editing != null,
+            editingHasMedia: _editing?.media.isNotEmpty ?? false,
             contextLabel: _editing != null
                 ? 'Editing message'
                 : _replyTo != null
@@ -770,6 +777,21 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
   final ScrollController _scrollController = ScrollController();
   int _previousMessageCount = 0;
 
+  /// Memoized id → message for reply-quote lookup. Rebuilt when the list
+  /// identity changes (VM merge returns a new list each emission).
+  List<Message>? _messagesForIndex;
+  Map<MessageId, Message>? _messagesById;
+
+  Map<MessageId, Message> get _byId {
+    if (!identical(_messagesForIndex, widget.messages) || _messagesById == null) {
+      _messagesForIndex = widget.messages;
+      _messagesById = {
+        for (final m in widget.messages) m.id: m,
+      };
+    }
+    return _messagesById!;
+  }
+
   @override
   void dispose() {
     _scrollController.dispose();
@@ -790,6 +812,8 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
       _previousMessageCount = widget.messages.length;
     }
 
+    final byId = _byId;
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: ListView.builder(
@@ -806,24 +830,15 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
           final canEdit = isMine && message.game == null && !message.isPending;
           final canDelete = !message.isPending &&
               ((isMine && message.game == null) || widget.isOwner);
-          Message? repliedTo;
-          String? repliedToAuthor;
           final replyId = message.replyToId;
-          if (replyId != null) {
-            for (final m in widget.messages) {
-              if (m.id == replyId) {
-                repliedTo = m;
-                break;
-              }
-            }
-            repliedToAuthor = repliedTo == null
-                ? null
-                : ref
-                    .watch(
-                      memberPresentationProvider(repliedTo.userId.value),
-                    )
-                    .nickname;
-          }
+          final repliedTo = replyId == null ? null : byId[replyId];
+          final repliedToAuthor = repliedTo == null
+              ? null
+              : ref
+                  .watch(
+                    memberPresentationProvider(repliedTo.userId.value),
+                  )
+                  .nickname;
           return MessageBubble(
             key: ValueKey(message.id.value),
             message: message,

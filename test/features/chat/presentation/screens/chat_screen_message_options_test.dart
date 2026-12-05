@@ -29,6 +29,7 @@ import 'package:moonbase_skeleton/features/chat/presentation/screens/chat_screen
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_composer.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
 import 'package:moonbase_skeleton/features/reactions/data/datasources/reaction_data_source_impl.dart';
@@ -140,7 +141,8 @@ class _UnusedMediaStorage implements MediaStorage {
       throw StateError('unused');
 
   @override
-  Future<String> resolveUri(String key) => throw StateError('unused');
+  Future<String> resolveUri(String key) async =>
+      throw const NetworkFailure('unused');
 
   @override
   String? posterKeyFor(String videoKey) => null;
@@ -225,6 +227,21 @@ void main() {
         createdAt: DateTime.utc(2026, 9, 26),
       );
 
+  Message ownPhoto({String content = 'caption'}) => Message(
+        id: const MessageId('own-photo'),
+        baseId: const BaseId('b1'),
+        userId: const UserId('me'),
+        content: content,
+        createdAt: DateTime.utc(2026, 9, 27),
+        media: const [
+          MediaRef(
+            id: MediaId('p1'),
+            type: MediaType.image,
+            storageKey: 'b1/p1.jpg',
+          ),
+        ],
+      );
+
   testWidgets('context bar: reply sends with replyToId', (tester) async {
     final repo = _OptionsRepo(messages: [otherText()]);
     await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByOther);
@@ -292,6 +309,51 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.editCalls, ['own:mine edited']);
+    expect(find.byKey(MessageComposer.contextBarKey), findsNothing);
+  });
+
+  testWidgets('no-op edit: unchanged text skips EditMessage', (tester) async {
+    final repo = _OptionsRepo(messages: [ownText()]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.longPress(find.text('mine'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(MessageActionsSheet.editKey));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+
+    expect(repo.editCalls, isEmpty);
+    expect(find.byKey(MessageComposer.contextBarKey), findsNothing);
+    expect(find.text('edited'), findsNothing);
+  });
+
+  testWidgets('edit photo: empty caption saves via EditMessage', (tester) async {
+    final repo = _OptionsRepo(messages: [ownPhoto()]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+    await tester.pump(); // MediaTile resolveUri → broken tile
+
+    await tester.longPress(find.text('caption'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(MessageActionsSheet.editKey));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(
+      tester
+          .widget<FloatingActionButton>(
+            find.widgetWithIcon(FloatingActionButton, Icons.check),
+          )
+          .onPressed,
+      isNotNull,
+    );
+
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+
+    expect(repo.editCalls, ['own-photo:']);
     expect(find.byKey(MessageComposer.contextBarKey), findsNothing);
   });
 

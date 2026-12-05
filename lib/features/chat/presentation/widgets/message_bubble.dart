@@ -160,7 +160,11 @@ class MessageBubble extends StatelessWidget {
               if (showQuote)
                 _ReplyQuote(
                   key: replyQuoteKey(message.id.value),
-                  authorName: replyToAuthorName ?? 'Unknown',
+                  // No author line when the original is gone — only the
+                  // deleted-body copy.
+                  authorName: replyTo == null
+                      ? null
+                      : (replyToAuthorName ?? 'Unknown'),
                   body: replyBodyPreview(replyTo),
                   alignEnd: isMine,
                   scheme: scheme,
@@ -287,7 +291,8 @@ class _ReplyQuote extends StatelessWidget {
     required this.theme,
   });
 
-  final String authorName;
+  /// Null when the original message is missing — only [body] is shown.
+  final String? authorName;
   final String body;
   final bool alignEnd;
   final ColorScheme scheme;
@@ -311,15 +316,16 @@ class _ReplyQuote extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              authorName,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w600,
+            if (authorName != null)
+              Text(
+                authorName!,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
             Text(
               body,
               style: theme.textTheme.bodySmall?.copyWith(

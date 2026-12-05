@@ -45,6 +45,7 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.contextLabel,
     this.onClearContext,
     this.isEditing = false,
+    this.editingHasMedia = false,
   });
 
   final TextEditingController messageController;
@@ -83,6 +84,10 @@ class MessageComposer extends ConsumerStatefulWidget {
   /// edit).
   final bool isEditing;
 
+  /// When [isEditing], whether the message already has media — empty text
+  /// is then a valid caption removal. Ignored outside edit mode.
+  final bool editingHasMedia;
+
   static const Key contextBarKey = ValueKey('composer-context-bar');
   static const Key contextClearKey = ValueKey('composer-context-clear');
 
@@ -118,7 +123,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   bool get _hasValidInput => isValidMessageInput(
         text: widget.messageController.text,
-        mediaCount: widget.stagedMedia.length,
+        mediaCount: widget.isEditing
+            ? (widget.editingHasMedia ? 1 : 0)
+            : widget.stagedMedia.length,
       );
 
   /// Under the photo cap, or at the photo cap so a video can replace them
@@ -174,14 +181,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final fillColor = widget.canSend
         ? theme.colorScheme.surfaceContainerHighest
         : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
-
-    // Edit allows empty text when the message already has media — the use
-    // case enforces that. Composer only caps length and canSend/isSending.
-    final editingSendOk = widget.isEditing
-        ? widget.canSend &&
-            !widget.isSending &&
-            widget.messageController.text.trim().length <= kMessageMaxLen
-        : canSend;
 
     return SafeArea(
       child: Padding(
@@ -244,8 +243,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                       filled: true,
                       fillColor: fillColor,
                     ),
-                    onSubmitted:
-                        editingSendOk ? (_) => widget.onSendMessage() : null,
+                    onSubmitted: canSend ? (_) => widget.onSendMessage() : null,
                     textCapitalization: TextCapitalization.sentences,
                     maxLines: null,
                     maxLength: kMessageMaxLen,
@@ -268,7 +266,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                 ),
                 const SizedBox(width: 8),
                 FloatingActionButton.small(
-                  onPressed: editingSendOk ? widget.onSendMessage : null,
+                  onPressed: canSend ? widget.onSendMessage : null,
                   child: Icon(widget.isEditing ? Icons.check : Icons.send),
                 ),
               ],

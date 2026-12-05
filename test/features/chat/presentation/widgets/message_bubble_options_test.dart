@@ -83,13 +83,30 @@ void main() {
       expect(find.text('Photo'), findsOneWidget);
     });
 
-    testWidgets('missing original → deleted copy', (tester) async {
+    testWidgets('missing original → deleted copy, no author', (tester) async {
       await tester.pumpWidget(_host(MessageBubble(
         message: _msg(replyToId: const MessageId('gone'), content: 're'),
         currentUserId: 'u1',
+        senderNickname: 'Replier',
         replyTo: null,
       )));
-      expect(find.text('Original message was deleted'), findsOneWidget);
+      final quote = find.byKey(MessageBubble.replyQuoteKey('m1'));
+      expect(
+        find.descendant(
+          of: quote,
+          matching: find.text('Original message was deleted'),
+        ),
+        findsOneWidget,
+      );
+      // Quote has no author line (bubble sender nickname is separate).
+      expect(
+        find.descendant(of: quote, matching: find.text('Unknown')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: quote, matching: find.text('Replier')),
+        findsNothing,
+      );
     });
   });
 }
