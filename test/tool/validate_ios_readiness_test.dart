@@ -111,12 +111,12 @@ void main() {
     expect(
       validator.errors,
       contains(
-        contains('NSMicrophoneUsageDescription must be non-empty'),
+        contains('NSMicrophoneUsageDescription must mention call and video'),
       ),
     );
   });
 
-  test('microphone usage text that does not mention calls fails', () {
+  test('microphone usage text that does not mention call and video fails', () {
     fixture.writeInfoPlist(
       microphone: 'MoonBase uses the microphone for recording.',
     );
@@ -126,7 +126,7 @@ void main() {
     expect(
       validator.errors,
       contains(
-        contains('NSMicrophoneUsageDescription must be non-empty'),
+        contains('NSMicrophoneUsageDescription must mention call and video'),
       ),
     );
   });
@@ -139,7 +139,7 @@ void main() {
     expect(
       validator.errors,
       contains(
-        contains('NSMicrophoneUsageDescription must be non-empty'),
+        contains('NSMicrophoneUsageDescription must mention call and video'),
       ),
     );
   });
@@ -210,15 +210,16 @@ class _IosReadinessFixture {
 
   void writeInfoPlist({
     String microphone =
-        'MoonBase uses the microphone only during calls you join.',
+        'MoonBase uses the microphone during calls you join and when you record a video to share.',
     bool includeMicrophone = true,
     List<String> backgroundModes = const <String>['audio'],
     bool includeBackgroundModes = true,
   }) {
     final values = <String, String>{
       'NSCameraUsageDescription':
-          'Take photos to share in chat and turn on video in calls.',
-      'NSPhotoLibraryUsageDescription': 'Choose photos to share in chat.',
+          'MoonBase uses the camera for photos and videos you share in chat, and for video in calls when you turn your camera on.',
+      'NSPhotoLibraryUsageDescription':
+          'MoonBase lets you choose photos and videos to share in your base.',
     };
     if (includeMicrophone) {
       values['NSMicrophoneUsageDescription'] = microphone;
