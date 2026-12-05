@@ -7,6 +7,7 @@ import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bub
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_group.dart';
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_kind.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/widgets/reaction_chip_row.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/widgets/reaction_picker_sheet.dart';
 
 Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));
@@ -100,9 +101,9 @@ void main() {
   });
 
   group('MessageBubble + reactions', () {
-    testWidgets(
-        'renders the chip row and opens the picker on long-press for '
-        'a synced message', (tester) async {
+  testWidgets(
+      'renders the chip row and opens the actions sheet on long-press for '
+      'a synced message', (tester) async {
       ReactionKind? reacted;
       await tester.pumpWidget(_host(MessageBubble(
         message: _msg(),
@@ -112,6 +113,7 @@ void main() {
           mine: null,
         ),
         onReact: (k) => reacted = k,
+        onReply: () {},
       )));
 
       expect(find.byKey(ReactionChipRow.chipKey(ReactionKind.like)),
@@ -119,6 +121,7 @@ void main() {
 
       await tester.longPress(find.text('hello'));
       await tester.pumpAndSettle();
+      expect(find.byType(MessageActionsSheet), findsOneWidget);
       expect(find.byType(ReactionPickerSheet), findsOneWidget);
 
       await tester
@@ -160,7 +163,7 @@ void main() {
       await tester.longPress(find.text('hello'));
       // The uploading spinner animates forever — bounded pump, not settle.
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(ReactionPickerSheet), findsNothing);
+      expect(find.byType(MessageActionsSheet), findsNothing);
       expect(reacted, 0);
     });
 
@@ -177,7 +180,7 @@ void main() {
       expect(find.byType(ReactionChipRow), findsOneWidget);
       await tester.longPress(find.text('hello'));
       await tester.pumpAndSettle();
-      expect(find.byType(ReactionPickerSheet), findsNothing);
+      expect(find.byType(MessageActionsSheet), findsNothing);
     });
   });
 }

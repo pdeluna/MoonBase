@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/reply_preview.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_card.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_sheet_action.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_preview.dart';
@@ -11,7 +14,6 @@ import 'package:moonbase_skeleton/features/media/presentation/widgets/media_tile
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_group.dart';
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_kind.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/widgets/reaction_chip_row.dart';
-import 'package:moonbase_skeleton/features/reactions/presentation/widgets/reaction_picker_sheet.dart';
 
 /// Maximum width the media stack inside a chat bubble can occupy, in
 /// logical pixels. Keeps grids on phones from going edge-to-edge and
@@ -25,9 +27,8 @@ const double _kBubbleMediaMaxWidth = 240;
 /// bubble; `failed` shows a warning flag + "Not sent · Tap to resend" and
 /// the whole bubble becomes tappable ([onRetry]) with a dismiss ([onDiscard]).
 ///
-/// Reactions: [reactions] renders a `ReactionChipRow` under the bubble;
-/// long-press opens the six-kind picker and emits [onReact]. Both are
-/// disabled for pending messages (no server doc to react to yet).
+/// Long-press on a synced bubble opens [MessageActionsSheet] (reactions +
+/// Reply / Edit / Delete as allowed). Pending/failed keep retry/discard only.
 class MessageBubble extends StatelessWidget {
   const MessageBubble({
     super.key,
@@ -39,6 +40,13 @@ class MessageBubble extends StatelessWidget {
     this.onDiscard,
     this.reactions,
     this.onReact,
+    this.onReply,
+    this.onEdit,
+    this.onDelete,
+    this.canEdit = false,
+    this.canDelete = false,
+    this.replyTo,
+    this.replyToAuthorName,
   });
 
   final Message message;
@@ -59,10 +67,26 @@ class MessageBubble extends StatelessWidget {
   /// chip. Null disables reacting.
   final ValueChanged<ReactionKind>? onReact;
 
+  /// Reply / Edit / Delete from the actions sheet. Null hides that row
+  /// (and Reply is shown when non-null).
+  final VoidCallback? onReply;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  /// Whether Edit / Delete rows appear (Reply appears when [onReply] is set).
+  final bool canEdit;
+  final bool canDelete;
+
+  /// Original message for the reply quote (null → deleted fallback).
+  final Message? replyTo;
+  final String? replyToAuthorName;
+
   /// Stable keys for tests and the device runbook.
   static Key pendingKey(String id) => ValueKey('pending-$id');
   static Key failedKey(String id) => ValueKey('failed-$id');
   static Key discardKey(String id) => ValueKey('discard-$id');
+  static Key editedKey(String id) => ValueKey('edited-$id');
+  static Key replyQuoteKey(String id) => ValueKey('reply-quote-$id');
 
   @override
   Widget build(BuildContext context) {
@@ -84,12 +108,31 @@ class MessageBubble extends StatelessWidget {
     final isSending = message.syncStatus == SyncStatus.uploading ||
         message.syncStatus == SyncStatus.localOnly;
     final canReact = onReact != null && !message.isPending;
+    final canOpenSheet = !message.isPending &&
+        (canReact || onReply != null || (canEdit && onEdit != null) ||
+            (canDelete && onDelete != null));
     final group = reactions ?? ReactionGroup.empty;
+    final showQuote = message.replyToId != null;
 
-    Future<void> openPicker() async {
-      final picked =
-          await ReactionPickerSheet.show(context, current: group.mine);
-      if (picked != null) onReact?.call(picked);
+    Future<void> openSheet() async {
+      final action = await MessageActionsSheet.show(
+        context,
+        currentReaction: group.mine,
+        showReply: onReply != null,
+        showEdit: canEdit && onEdit != null,
+        showDelete: canDelete && onDelete != null,
+      );
+      if (action == null) return;
+      switch (action) {
+        case MessageSheetReact(:final kind):
+          onReact?.call(kind);
+        case MessageSheetReply():
+          onReply?.call();
+        case MessageSheetEdit():
+          onEdit?.call();
+        case MessageSheetDelete():
+          onDelete?.call();
+      }
     }
 
     final body = Column(
@@ -114,6 +157,16 @@ class MessageBubble extends StatelessWidget {
                 isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (showQuote)
+                _ReplyQuote(
+                  key: replyQuoteKey(message.id.value),
+                  authorName: replyToAuthorName ?? 'Unknown',
+                  body: replyBodyPreview(replyTo),
+                  alignEnd: isMine,
+                  scheme: scheme,
+                  theme: theme,
+                ),
+              if (showQuote && (hasMedia || hasText)) const SizedBox(height: 4),
               if (hasMedia) ...[
                 _MessageMediaStack(media: message.media),
                 if (hasText) const SizedBox(height: 6),
@@ -167,6 +220,11 @@ class MessageBubble extends StatelessWidget {
                 ? 'Sending video…'
                 : 'Sending…',
           ),
+        if (message.editedAt != null && !message.isPending)
+          _EditedStatus(
+            key: editedKey(message.id.value),
+            theme: theme,
+          ),
         if (isFailed)
           _FailedStatus(
             key: failedKey(message.id.value),
@@ -177,8 +235,9 @@ class MessageBubble extends StatelessWidget {
       ],
     );
 
+    // Key lives on the MessageBubble instance from the list parent — do not
+    // also key RepaintBoundary with the same ValueKey (ambiguous finders).
     return RepaintBoundary(
-      key: ValueKey(message.id.value),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         child: Row(
@@ -200,10 +259,10 @@ class MessageBubble extends StatelessWidget {
                         child: body,
                       ),
                     )
-                  : canReact
+                  : canOpenSheet
                       ? GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onLongPress: openPicker,
+                          onLongPress: openSheet,
                           child: body,
                         )
                       : body,
@@ -211,6 +270,64 @@ class MessageBubble extends StatelessWidget {
             if (!isMine) const SizedBox(width: 48),
             if (isMine) const SizedBox(width: 12),
             if (isMine) _Avatar(initial: initial, color: nameColor),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReplyQuote extends StatelessWidget {
+  const _ReplyQuote({
+    super.key,
+    required this.authorName,
+    required this.body,
+    required this.alignEnd,
+    required this.scheme,
+    required this.theme,
+  });
+
+  final String authorName;
+  final String body;
+  final bool alignEnd;
+  final ColorScheme scheme;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: _kBubbleMediaMaxWidth),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(6),
+          border: Border(
+            left: BorderSide(color: scheme.primary, width: 3),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              authorName,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              body,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
       ),
@@ -247,6 +364,24 @@ class _SendingStatus extends StatelessWidget {
             style: theme.textTheme.labelSmall?.copyWith(color: color),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _EditedStatus extends StatelessWidget {
+  const _EditedStatus({super.key, required this.theme});
+
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        'edited',
+        style: theme.textTheme.labelSmall?.copyWith(color: color),
       ),
     );
   }

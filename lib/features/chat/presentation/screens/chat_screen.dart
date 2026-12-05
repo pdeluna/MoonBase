@@ -14,7 +14,12 @@ import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/usecases/delete_message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/usecases/edit_message.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/message_mutation_copy.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_screen_vm_provider.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/viewmodels/chat_screen_vm.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/controllers/chat_controller.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/controllers/game_stage_controller.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/cached_messages_banner.dart';
@@ -57,8 +62,52 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// then on) and cleared immediately, along with the text.
   List<MediaRef> _stagedMedia = const <MediaRef>[];
 
+  /// Reply / edit context for the composer (mutually exclusive).
+  Message? _replyTo;
+  Message? _editing;
+
   /// Gates the one-shot basesList refresh on screen entry (not every rebuild).
   bool _didRefreshBasesOnEntry = false;
+
+  static const offlineMutationCopy =
+      "You're offline. Try again when you're connected.";
+
+  void _clearComposerContext({bool clearText = false}) {
+    setState(() {
+      _replyTo = null;
+      _editing = null;
+      if (clearText) _messageController.clear();
+    });
+  }
+
+  void _beginReply(Message message) {
+    setState(() {
+      _editing = null;
+      _replyTo = message;
+    });
+  }
+
+  void _beginEdit(Message message) {
+    final vm = ref.read(chatScreenVmProvider);
+    if (_isOffline(vm)) {
+      _showPlainSnackBar(offlineMutationCopy);
+      return;
+    }
+    for (final m in _stagedMedia) {
+      unawaited(_deleteStagedBytes(m));
+    }
+    setState(() {
+      _replyTo = null;
+      _editing = message;
+      _stagedMedia = const <MediaRef>[];
+      _messageController.text = message.content;
+      _messageController.selection = TextSelection.collapsed(
+        offset: _messageController.text.length,
+      );
+    });
+  }
+
+  bool _isOffline(ChatScreenVM vm) => vm.freshness == ChatFreshness.cached;
 
   @override
   void dispose() {
@@ -120,8 +169,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Clear-on-send (bug B-c): the composer empties the instant the user taps
   /// send; the message shows up as a pending bubble and every outcome
   /// (success, failure, retry) is reported through `ChatState`, never
-  /// thrown back here.
+  /// thrown back here. Edit mode saves through [EditMessage] instead.
   void _sendMessage() {
+    final editing = _editing;
+    if (editing != null) {
+      unawaited(_saveEdit(editing));
+      return;
+    }
+
     final text = _messageController.text.trim();
     if (!isValidMessageInput(text: text, mediaCount: _stagedMedia.length)) {
       _showErrorSnackBar(
@@ -139,9 +194,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
 
     final mediaToSend = _stagedMedia;
+    final replyToId = _replyTo?.id;
     _messageController.clear();
     setState(() {
       _stagedMedia = const <MediaRef>[];
+      _replyTo = null;
     });
 
     unawaited(
@@ -150,7 +207,81 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             vm.currentUser!.id.value,
             text,
             media: mediaToSend,
+            replyToId: replyToId,
           ),
+    );
+  }
+
+  Future<void> _saveEdit(Message editing) async {
+    final vm = ref.read(chatScreenVmProvider);
+    if (!vm.canSendMessage) {
+      _showErrorSnackBar('Sign in and pick a base first.');
+      return;
+    }
+    if (_isOffline(vm)) {
+      _showPlainSnackBar(offlineMutationCopy);
+      return;
+    }
+
+    final text = _messageController.text;
+    final result = await ref.read(editMessageUseCaseProvider)(
+      EditMessageParams(
+        baseId: editing.baseId,
+        messageId: editing.id,
+        text: text,
+        hasMedia: editing.media.isNotEmpty,
+      ),
+    );
+    if (!mounted) return;
+    result.match(
+      (failure) {
+        if (failure is ValidationFailure) {
+          _showErrorSnackBar(failure.message);
+        } else {
+          _showPlainSnackBar(messageMutationFailureCopy(failure));
+        }
+      },
+      (_) => _clearComposerContext(clearText: true),
+    );
+  }
+
+  Future<void> _confirmDelete(Message message) async {
+    final vm = ref.read(chatScreenVmProvider);
+    if (_isOffline(vm)) {
+      _showPlainSnackBar(offlineMutationCopy);
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete message'),
+        content: const Text('Delete this message for everyone?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final result = await ref.read(deleteMessageUseCaseProvider)(
+      DeleteMessageParams(baseId: message.baseId, messageId: message.id),
+    );
+    if (!mounted) return;
+    result.match(
+      (failure) => _showPlainSnackBar(messageMutationFailureCopy(failure)),
+      (_) {
+        if (_editing?.id == message.id || _replyTo?.id == message.id) {
+          _clearComposerContext(clearText: _editing?.id == message.id);
+        }
+      },
     );
   }
 
@@ -165,7 +296,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  void _showPlainSnackBar(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
+
   Future<void> _openToybox() async {
+    // Starting a game clears an in-progress reply (and abandons edit).
+    if (_replyTo != null || _editing != null) {
+      _clearComposerContext(clearText: _editing != null);
+    }
     final request = await ToyboxSheet.show(context);
     if (request == null || !mounted) return;
     await _playGame(request);
@@ -401,6 +544,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   reactionsByMessage: vm.reactionsByMessage,
                   baseId: baseId,
                   currentUser: vm.currentUser,
+                  isOwner: vm.currentUser != null &&
+                      vm.selectedBase!.ownerUserId == vm.currentUser!.id,
+                  onReply: _beginReply,
+                  onEdit: _beginEdit,
+                  onDelete: _confirmDelete,
                 ),
                 Positioned.fill(
                   child: GameStageOverlay(
@@ -420,6 +568,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onStageMany: _stagePicked,
             onUnstage: _unstageMedia,
             onOpenToybox: _openToybox,
+            isEditing: _editing != null,
+            contextLabel: _editing != null
+                ? 'Editing message'
+                : _replyTo != null
+                    ? 'Replying to ${ref.watch(memberPresentationProvider(_replyTo!.userId.value)).nickname}'
+                    : null,
+            onClearContext: (_editing != null || _replyTo != null)
+                ? () => _clearComposerContext(clearText: _editing != null)
+                : null,
             isSending: chatState.pending.any(
               (p) =>
                   p.message.baseId == vm.selectedBase!.id &&
@@ -445,6 +602,10 @@ class _ChatBody extends ConsumerWidget {
     required this.reactionsByMessage,
     required this.baseId,
     required this.currentUser,
+    required this.isOwner,
+    required this.onReply,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final AsyncValue<ChatFeed> feedAsync;
@@ -452,6 +613,10 @@ class _ChatBody extends ConsumerWidget {
   final Map<String, ReactionGroup> reactionsByMessage;
   final String baseId;
   final User? currentUser;
+  final bool isOwner;
+  final ValueChanged<Message> onReply;
+  final ValueChanged<Message> onEdit;
+  final ValueChanged<Message> onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -477,6 +642,10 @@ class _ChatBody extends ConsumerWidget {
           reactionsByMessage: reactionsByMessage,
           baseId: baseId,
           currentUserId: currentUser?.id.value,
+          isOwner: isOwner,
+          onReply: onReply,
+          onEdit: onEdit,
+          onDelete: onDelete,
         );
       },
     );
@@ -578,12 +747,20 @@ class _ChatMessageList extends ConsumerStatefulWidget {
     required this.reactionsByMessage,
     required this.baseId,
     required this.currentUserId,
+    required this.isOwner,
+    required this.onReply,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final List<Message> messages;
   final Map<String, ReactionGroup> reactionsByMessage;
   final String baseId;
   final String? currentUserId;
+  final bool isOwner;
+  final ValueChanged<Message> onReply;
+  final ValueChanged<Message> onEdit;
+  final ValueChanged<Message> onDelete;
 
   @override
   ConsumerState<_ChatMessageList> createState() => _ChatMessageListState();
@@ -625,6 +802,28 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
               ref.watch(memberPresentationProvider(message.userId.value));
           final isFailed = message.syncStatus == SyncStatus.failed;
           final me = widget.currentUserId;
+          final isMine = me != null && me == message.userId.value;
+          final canEdit = isMine && message.game == null && !message.isPending;
+          final canDelete = !message.isPending &&
+              ((isMine && message.game == null) || widget.isOwner);
+          Message? repliedTo;
+          String? repliedToAuthor;
+          final replyId = message.replyToId;
+          if (replyId != null) {
+            for (final m in widget.messages) {
+              if (m.id == replyId) {
+                repliedTo = m;
+                break;
+              }
+            }
+            repliedToAuthor = repliedTo == null
+                ? null
+                : ref
+                    .watch(
+                      memberPresentationProvider(repliedTo.userId.value),
+                    )
+                    .nickname;
+          }
           return MessageBubble(
             key: ValueKey(message.id.value),
             message: message,
@@ -632,6 +831,15 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
             senderNickname: member.nickname,
             senderColor: member.nameColor,
             reactions: widget.reactionsByMessage[message.id.value],
+            replyTo: repliedTo,
+            replyToAuthorName: repliedToAuthor,
+            canEdit: canEdit,
+            canDelete: canDelete,
+            onReply: me == null || message.isPending
+                ? null
+                : () => widget.onReply(message),
+            onEdit: canEdit ? () => widget.onEdit(message) : null,
+            onDelete: canDelete ? () => widget.onDelete(message) : null,
             onReact: me == null || message.isPending
                 ? null
                 : (kind) =>

@@ -42,6 +42,9 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.isSending = false,
     this.maxMedia = MediaConstraints.maxMediaPerMessageDefault,
     this.onOpenToybox,
+    this.contextLabel,
+    this.onClearContext,
+    this.isEditing = false,
   });
 
   final TextEditingController messageController;
@@ -70,6 +73,18 @@ class MessageComposer extends ConsumerStatefulWidget {
   /// Opens the Toybox (chat games). Null hides nothing; it just disables
   /// the button.
   final VoidCallback? onOpenToybox;
+
+  /// Optional reply/edit bar above the field ("Replying to …" /
+  /// "Editing message"). Cleared via [onClearContext].
+  final String? contextLabel;
+  final VoidCallback? onClearContext;
+
+  /// While true, attach and Toybox stay disabled (media never changes on
+  /// edit).
+  final bool isEditing;
+
+  static const Key contextBarKey = ValueKey('composer-context-bar');
+  static const Key contextClearKey = ValueKey('composer-context-clear');
 
   @override
   ConsumerState<MessageComposer> createState() => _MessageComposerState();
@@ -109,10 +124,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// Under the photo cap, or at the photo cap so a video can replace them
   /// (and vice versa — a staged video can be replaced by photos).
   bool get _attachEnabled {
-    if (!widget.canSend || widget.isSending) return false;
+    if (!widget.canSend || widget.isSending || widget.isEditing) return false;
     if (widget.stagedMedia.length < widget.maxMedia) return true;
     return widget.stagedMedia.every((m) => m.type == MediaType.image);
   }
+
+  bool get _toyboxEnabled =>
+      widget.canSend &&
+      !widget.isSending &&
+      !widget.isEditing &&
+      widget.onOpenToybox != null;
 
   Future<void> _openPicker() async {
     if (!_attachEnabled) return;
@@ -154,6 +175,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         ? theme.colorScheme.surfaceContainerHighest
         : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
 
+    // Edit allows empty text when the message already has media — the use
+    // case enforces that. Composer only caps length and canSend/isSending.
+    final editingSendOk = widget.isEditing
+        ? widget.canSend &&
+            !widget.isSending &&
+            widget.messageController.text.trim().length <= kMessageMaxLen
+        : canSend;
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -161,7 +190,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.stagedMedia.isNotEmpty) ...[
+            if (widget.contextLabel != null) ...[
+              _ComposerContextBar(
+                key: MessageComposer.contextBarKey,
+                label: widget.contextLabel!,
+                onClear: widget.onClearContext,
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (widget.stagedMedia.isNotEmpty && !widget.isEditing) ...[
               _StagedMediaStrip(
                 staged: widget.stagedMedia,
                 onUnstage: widget.onUnstage,
@@ -173,18 +210,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                 IconButton(
                   tooltip: 'Toybox',
                   icon: const Icon(Icons.casino_outlined),
-                  onPressed: widget.canSend &&
-                          !widget.isSending &&
-                          widget.onOpenToybox != null
-                      ? widget.onOpenToybox
-                      : null,
+                  onPressed: _toyboxEnabled ? widget.onOpenToybox : null,
                 ),
                 IconButton(
                   tooltip: _attachEnabled
                       ? 'Attach media'
-                      : widget.stagedMedia.length >= widget.maxMedia
-                          ? 'Max ${widget.maxMedia} attachments'
-                          : 'Select a base to attach',
+                      : widget.isEditing
+                          ? 'Attachments stay as they are while editing'
+                          : widget.stagedMedia.length >= widget.maxMedia
+                              ? 'Max ${widget.maxMedia} attachments'
+                              : 'Select a base to attach',
                   icon: const Icon(Icons.add_photo_alternate_outlined),
                   onPressed: _attachEnabled ? _openPicker : null,
                 ),
@@ -194,9 +229,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                     enabled: widget.canSend,
                     decoration: InputDecoration(
                       hintText: widget.canSend
-                          ? widget.stagedMedia.isEmpty
-                              ? 'Type a message...'
-                              : 'Add a caption (optional)...'
+                          ? widget.isEditing
+                              ? 'Edit message...'
+                              : widget.stagedMedia.isEmpty
+                                  ? 'Type a message...'
+                                  : 'Add a caption (optional)...'
                           : 'Select a base to chat',
                       contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 12),
@@ -207,7 +244,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                       filled: true,
                       fillColor: fillColor,
                     ),
-                    onSubmitted: canSend ? (_) => widget.onSendMessage() : null,
+                    onSubmitted:
+                        editingSendOk ? (_) => widget.onSendMessage() : null,
                     textCapitalization: TextCapitalization.sentences,
                     maxLines: null,
                     maxLength: kMessageMaxLen,
@@ -230,11 +268,60 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                 ),
                 const SizedBox(width: 8),
                 FloatingActionButton.small(
-                  onPressed: canSend ? widget.onSendMessage : null,
-                  child: const Icon(Icons.send),
+                  onPressed: editingSendOk ? widget.onSendMessage : null,
+                  child: Icon(widget.isEditing ? Icons.check : Icons.send),
                 ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ComposerContextBar extends StatelessWidget {
+  const _ComposerContextBar({
+    super.key,
+    required this.label,
+    required this.onClear,
+  });
+
+  final String label;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: [
+            Icon(
+              Icons.subdirectory_arrow_right,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (onClear != null)
+              IconButton(
+                key: MessageComposer.contextClearKey,
+                tooltip: 'Cancel',
+                icon: const Icon(Icons.close, size: 18),
+                visualDensity: VisualDensity.compact,
+                onPressed: onClear,
+              ),
           ],
         ),
       ),

@@ -36,6 +36,7 @@ import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_ta
 import 'package:moonbase_skeleton/features/reactions/domain/repositories/reaction_repository.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/providers/reaction_providers.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/widgets/reaction_chip_row.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/widgets/reaction_picker_sheet.dart';
 
 class _FixedFeedRepo implements ChatRepository {
@@ -209,6 +210,7 @@ void main() {
     // R1: long-press → picker → heart.
     await tester.longPress(find.text('hello'));
     await tester.pumpAndSettle();
+    expect(find.byType(MessageActionsSheet), findsOneWidget);
     expect(find.byType(ReactionPickerSheet), findsOneWidget);
     await tester
         .tap(find.byKey(ReactionPickerSheet.optionKey(ReactionKind.heart)));
