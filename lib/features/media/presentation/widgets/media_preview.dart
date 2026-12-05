@@ -33,6 +33,10 @@ class MediaPreview extends ConsumerStatefulWidget {
 
   final MediaRef media;
 
+  /// Test hook: fired when a video [VideoPlayerController] is disposed.
+  @visibleForTesting
+  static VoidCallback? debugOnVideoControllerDisposed;
+
   /// Convenience: push this preview as a fullscreen modal route. Kept here
   /// so callers (`MediaTile.onTap`, post detail, story viewer) don't repeat
   /// the same route boilerplate.
@@ -215,10 +219,11 @@ class _VideoPreviewState extends State<_VideoPreview> {
   }
 
   Future<void> _initController() async {
+    VideoPlayerController? controller;
     try {
       final parsed = Uri.tryParse(widget.uri);
       final scheme = parsed?.scheme ?? '';
-      final controller = (scheme == 'http' || scheme == 'https')
+      controller = (scheme == 'http' || scheme == 'https')
           ? VideoPlayerController.networkUrl(Uri.parse(widget.uri))
           : VideoPlayerController.file(
               File(scheme == 'file'
@@ -234,6 +239,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
       setState(() => _controller = controller);
       // No autoplay — user taps play.
     } catch (_) {
+      await controller?.dispose();
       if (!mounted) return;
       setState(() => _failed = true);
     }
@@ -249,6 +255,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
     if (c != null) {
       c.removeListener(_onTick);
       c.dispose();
+      MediaPreview.debugOnVideoControllerDisposed?.call();
     }
     super.dispose();
   }

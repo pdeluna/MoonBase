@@ -157,6 +157,10 @@ void main() {
       expect(result, isA<Left<Failure, Message>>());
       final failure = (result as Left<Failure, Message>).value;
       expect(failure, isA<ValidationFailure>());
+      expect(
+        failure.message,
+        'Write something or add a photo or video.',
+      );
       verifyZeroInteractions(repo);
       verifyZeroInteractions(cloud);
     });

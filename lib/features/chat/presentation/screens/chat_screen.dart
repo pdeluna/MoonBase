@@ -9,6 +9,7 @@ import 'package:moonbase_skeleton/core/presentation/debug_error_details.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
+import 'package:moonbase_skeleton/features/chat/domain/chat_media_policy.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
@@ -32,7 +33,6 @@ import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_start
 import 'package:moonbase_skeleton/features/auth/presentation/providers/member_presentation_provider.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
-import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
@@ -66,54 +66,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
-  static const _videoAloneSnack = 'A video is sent on its own.';
-
   /// Stages [picked], enforcing one-video-alone vs photos (replaces the other
   /// kind and snacks). Deletes bytes for any media dropped from the strip.
   void _stagePicked(List<MediaRef> picked) {
     if (picked.isEmpty) return;
+    final result = stageExclusiveChatMedia(
+      current: _stagedMedia,
+      picked: picked,
+    );
 
-    final incomingVideo = picked.where((m) => m.type == MediaType.video);
-    final incomingImages = picked.where((m) => m.type == MediaType.image);
-    final hadVideo = _stagedMedia.any((m) => m.type == MediaType.video);
-    final hadImages = _stagedMedia.any((m) => m.type == MediaType.image);
+    setState(() => _stagedMedia = result.next);
 
-    var showAloneSnack = false;
-    final List<MediaRef> next;
-
-    if (incomingVideo.isNotEmpty) {
-      // One video alone — drop any staged photos (and prior video).
-      showAloneSnack = hadImages || hadVideo || incomingImages.isNotEmpty;
-      next = [incomingVideo.first];
-    } else {
-      // Photos — drop a staged video first.
-      final List<MediaRef> photos;
-      if (hadVideo) {
-        showAloneSnack = true;
-        photos = [...incomingImages];
-      } else {
-        photos = [..._stagedMedia, ...incomingImages];
-      }
-      next = photos.length > MediaConstraints.maxMediaPerMessageDefault
-          ? photos.sublist(0, MediaConstraints.maxMediaPerMessageDefault)
-          : photos;
-    }
-
-    final keptIds = next.map((m) => m.id).toSet();
-    final dropped = [
-      ..._stagedMedia.where((m) => !keptIds.contains(m.id)),
-      ...picked.where((m) => !keptIds.contains(m.id)),
-    ];
-
-    setState(() => _stagedMedia = List.unmodifiable(next));
-
-    if (showAloneSnack && mounted) {
+    if (result.showAloneSnack && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(_videoAloneSnack)),
+        const SnackBar(content: Text(ChatMediaPolicy.videoAloneSnack)),
       );
     }
 
-    for (final m in dropped) {
+    for (final m in result.dropped) {
       unawaited(_deleteStagedBytes(m));
     }
   }
