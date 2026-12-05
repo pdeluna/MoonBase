@@ -18,6 +18,9 @@ abstract class ChatRepository {
   /// mints one up front so a retry re-sends the **same** document id and the
   /// live feed can dedupe the local pending copy against the persisted doc.
   /// When null the data source generates a fresh id.
+  ///
+  /// [replyToId] is the optional id of the message being replied to. Must
+  /// not be set together with [game] (enforced in `SendMessage` / rules).
   Future<Either<Failure, Message>> sendMessage({
     required BaseId baseId,
     required UserId userId,
@@ -29,6 +32,21 @@ abstract class ChatRepository {
     /// games are written by the `playChatGame` callable). Null for plain
     /// messages. Validation lives in `SendMessage`.
     ChatGame? game,
+    MessageId? replyToId,
+  });
+
+  /// Updates [text] and sets `editedAt` to a server timestamp. Online only
+  /// at the UI layer; wrapped in `guardWithTimeout` here.
+  Future<Either<Failure, void>> editMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+    required String text,
+  });
+
+  /// Deletes the message document. Storage media is left in place.
+  Future<Either<Failure, void>> deleteMessage({
+    required BaseId baseId,
+    required MessageId messageId,
   });
 
   /// Live updates for a base's messages (newest last) plus cache-vs-live.

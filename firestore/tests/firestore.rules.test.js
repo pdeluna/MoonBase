@@ -23,6 +23,7 @@ const {
   runTransaction,
   Timestamp,
   arrayUnion,
+  serverTimestamp,
 } = require('firebase/firestore');
 
 const PROJECT_ID = 'demo-moonbase';
@@ -1207,10 +1208,157 @@ describe('reactions (R3 flat per-base collection)', () => {
     expect(snap.size).toBe(2);
   });
 
-  test('message docs still deny update (reactions never touch the message)', async () => {
+  test('non-author cannot update a message (reactions never touch the message)', async () => {
     await seedReactionFixture();
     await assertFails(
-      updateDoc(doc(aliceDb(), 'bases', BASE, 'messages', 'm1'), { text: 'edited' }),
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'm1'), {
+        text: 'edited',
+        editedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('author cannot update a message with keys other than text/editedAt', async () => {
+    await seedReactionFixture();
+    // mediaPaths: [] would not appear in affectedKeys when already empty —
+    // bump schemaVersion so the diff genuinely includes a forbidden key.
+    await assertFails(
+      updateDoc(doc(aliceDb(), 'bases', BASE, 'messages', 'm1'), {
+        text: 'edited',
+        editedAt: serverTimestamp(),
+        schemaVersion: 2,
+      }),
+    );
+  });
+});
+
+describe('messages replyToId / edit', () => {
+  beforeEach(async () => {
+    await seedOwnerBaseWithMemberRow();
+    await seedBobAsMember();
+  });
+
+  test('create with replyToId (1–128) is allowed', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'r1'), {
+        ...messageDoc(BOB, 'reply'),
+        replyToId: 'm-original',
+      }),
+    );
+  });
+
+  test('create with empty replyToId is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'r-empty'), {
+        ...messageDoc(BOB, 'reply'),
+        replyToId: '',
+      }),
+    );
+  });
+
+  test('create with replyToId longer than 128 is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'r-long'), {
+        ...messageDoc(BOB, 'reply'),
+        replyToId: 'x'.repeat(129),
+      }),
+    );
+  });
+
+  test('create with replyToId and game together is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'r-game'), {
+        ...messageDoc(BOB, '🎲'),
+        replyToId: 'm-original',
+        game: {
+          kind: 'coin',
+          source: 'local',
+          playedAt: Timestamp.fromMillis(1_700_000_000_200),
+          input: {},
+          result: { face: 'heads' },
+        },
+      }),
+    );
+  });
+
+  test('author can edit text with editedAt == request.time', async () => {
+    await seedMessage('e1', BOB, 'hello');
+    await assertSucceeds(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'e1'), {
+        text: 'hello edited',
+        editedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('author edit without editedAt is rejected', async () => {
+    await seedMessage('e2', BOB, 'hello');
+    await assertFails(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'e2'), {
+        text: 'hello edited',
+      }),
+    );
+  });
+
+  test('author empty text with media is allowed', async () => {
+    const path = `bases/${BASE}/media/550e8400-e29b-41d4-a716-446655440000.jpg`;
+    await seedMessage('e3', BOB, 'caption', [path]);
+    await assertSucceeds(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'e3'), {
+        text: '',
+        editedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('author empty text without media is rejected', async () => {
+    await seedMessage('e4', BOB, 'hello');
+    await assertFails(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'e4'), {
+        text: '',
+        editedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('author text over 4000 is rejected', async () => {
+    await seedMessage('e5', BOB, 'hello');
+    await assertFails(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'e5'), {
+        text: 'x'.repeat(4001),
+        editedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('non-member cannot edit', async () => {
+    await seedMessage('e6', BOB, 'hello');
+    await assertFails(
+      updateDoc(doc(carolDb(), 'bases', BASE, 'messages', 'e6'), {
+        text: 'nope',
+        editedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('author cannot edit a game message', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'e-game'), {
+        ...messageDoc(BOB, '🎲'),
+        game: {
+          kind: 'coin',
+          source: 'local',
+          playedAt: Timestamp.fromMillis(1_700_000_000_200),
+          input: {},
+          result: { face: 'heads' },
+        },
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'e-game'), {
+        text: 'reroll',
+        editedAt: serverTimestamp(),
+      }),
     );
   });
 });

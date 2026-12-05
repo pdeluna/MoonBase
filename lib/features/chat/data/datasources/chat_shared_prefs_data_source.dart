@@ -75,6 +75,7 @@ class ChatSharedPrefsDataSource implements ChatLocalDataSource {
     List<MediaRef> media = const [],
     String? messageId,
     ChatGame? game,
+    String? replyToId,
   }) async {
     messageId ??= 'm_${DateTime.now().microsecondsSinceEpoch}';
     final now = DateTime.now();
@@ -87,6 +88,7 @@ class ChatSharedPrefsDataSource implements ChatLocalDataSource {
       createdAt: now,
       media: List<MediaRef>.unmodifiable(media),
       game: game,
+      replyToId: game == null ? replyToId : null,
     );
 
     // Save message
@@ -109,6 +111,56 @@ class ChatSharedPrefsDataSource implements ChatLocalDataSource {
     _notifyStreamListeners(baseId, allMessages);
 
     return message;
+  }
+
+  @override
+  Future<void> editMessage({
+    required String baseId,
+    required String messageId,
+    required String text,
+  }) async {
+    final messages = _readMessages();
+    final baseMessages = List<Map<String, dynamic>>.from(
+        (messages[baseId] ?? <Map<String, dynamic>>[]) as Iterable<dynamic>);
+    final i = baseMessages.indexWhere((r) => r['id'] == messageId);
+    if (i < 0) return;
+    final prev = MessageModel.fromMap(baseMessages[i]);
+    baseMessages[i] = MessageModel(
+      id: prev.id,
+      baseId: prev.baseId,
+      userId: prev.userId,
+      content: text,
+      createdAt: prev.createdAt,
+      media: prev.media,
+      syncStatus: prev.syncStatus,
+      game: prev.game,
+      replyToId: prev.replyToId,
+      editedAt: DateTime.now().toUtc(),
+    ).toMap();
+    messages[baseId] = baseMessages;
+    await _writeMessages(messages);
+    _notifyStreamListeners(baseId, await _getMessagesForBase(baseId));
+  }
+
+  @override
+  Future<void> deleteMessage({
+    required String baseId,
+    required String messageId,
+  }) async {
+    final messages = _readMessages();
+    final baseMessages = List<Map<String, dynamic>>.from(
+        (messages[baseId] ?? <Map<String, dynamic>>[]) as Iterable<dynamic>);
+    final before = baseMessages.length;
+    baseMessages.removeWhere((r) => r['id'] == messageId);
+    if (baseMessages.length == before) return;
+    messages[baseId] = baseMessages;
+    await _writeMessages(messages);
+
+    final messageIds = _readMessageIds();
+    if (messageIds.remove(messageId) != null) {
+      await _writeMessageIds(messageIds);
+    }
+    _notifyStreamListeners(baseId, await _getMessagesForBase(baseId));
   }
 
   @override

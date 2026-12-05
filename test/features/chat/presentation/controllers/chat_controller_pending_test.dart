@@ -42,6 +42,7 @@ class _ScriptedRepo implements ChatRepository {
     List<MediaRef> media = const [],
     MessageId? messageId,
     ChatGame? game,
+    MessageId? replyToId,
   }) async {
     calls.add(SendCall(messageId, content, media, game));
     if (gate != null) await gate!.future;
@@ -68,6 +69,21 @@ class _ScriptedRepo implements ChatRepository {
     int limit = 50,
   }) async =>
       const Right(<Message>[]);
+
+  @override
+  Future<Either<Failure, void>> editMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+    required String text,
+  }) async =>
+      const Right(null);
+
+  @override
+  Future<Either<Failure, void>> deleteMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+  }) async =>
+      const Right(null);
 }
 
 class SendCall {

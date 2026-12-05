@@ -545,7 +545,8 @@ service cloud.firestore {
         allow create: if isMember(baseId)
           && hasSchemaV1()
           && request.resource.data.keys().hasOnly([
-            'authorUid', 'text', 'createdAt', 'schemaVersion', 'mediaPaths', 'game'
+            'authorUid', 'text', 'createdAt', 'schemaVersion', 'mediaPaths',
+            'game', 'replyToId'
           ])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.text is string
@@ -556,9 +557,33 @@ service cloud.firestore {
             request.resource.data.text.size() > 0
             || request.resource.data.mediaPaths.size() > 0
           )
-          && (!('game' in request.resource.data) || isValidLocalGame());
+          && (!('game' in request.resource.data) || isValidLocalGame())
+          && (
+            !('replyToId' in request.resource.data)
+            || (
+              request.resource.data.replyToId is string
+              && request.resource.data.replyToId.size() >= 1
+              && request.resource.data.replyToId.size() <= 128
+              && !('game' in request.resource.data)
+            )
+          );
 
-        allow update: if false;
+        // Author-only text edit. Media and game never change here.
+        allow update: if isMember(baseId)
+          && existingSchemaV1()
+          && resource.data.authorUid == request.auth.uid
+          && !('game' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['text', 'editedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasAll(['editedAt'])
+          && request.resource.data.editedAt == request.time
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 4000
+          && (
+            request.resource.data.text.size() > 0
+            || request.resource.data.mediaPaths.size() > 0
+          );
 
         // Authors can't delete their own game results (no reroll by
         // deletion). The base owner can still remove any message.

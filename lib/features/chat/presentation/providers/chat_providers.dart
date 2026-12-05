@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_game_repository.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_outbox.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
+import 'package:moonbase_skeleton/features/chat/domain/usecases/delete_message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/usecases/edit_message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/play_chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/stream_messages.dart';
@@ -40,3 +42,7 @@ final streamMessagesUseCaseProvider =
     Provider((ref) => StreamMessages(ref.read(chatRepositoryProvider)));
 final listMessagesUseCaseProvider =
     Provider((ref) => ListMessages(ref.read(chatRepositoryProvider)));
+final editMessageUseCaseProvider =
+    Provider((ref) => EditMessage(ref.read(chatRepositoryProvider)));
+final deleteMessageUseCaseProvider =
+    Provider((ref) => DeleteMessage(ref.read(chatRepositoryProvider)));

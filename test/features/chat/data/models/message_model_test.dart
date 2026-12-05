@@ -324,5 +324,113 @@ void main() {
 
       expect(model.toFirestore().containsKey('game'), isFalse);
     });
+
+    test('toMap/fromMap keeps replyToId; toFirestore emits it without game', () {
+      final model = MessageModel(
+        id: 'm-r',
+        baseId: 'b1',
+        userId: 'u1',
+        content: 're: hi',
+        createdAt: DateTime.utc(2026, 6, 22, 12, 0),
+        replyToId: 'orig-1',
+      );
+
+      final restored = MessageModel.fromMap(model.toMap());
+      expect(restored.replyToId, 'orig-1');
+      expect(restored.toEntity().replyToId, 'orig-1'.mid);
+
+      final payload = model.toFirestore();
+      expect(payload['replyToId'], 'orig-1');
+      expect(payload.containsKey('editedAt'), isFalse);
+    });
+
+    test('toFirestore omits replyToId when game is set', () {
+      final model = MessageModel(
+        id: 'm-g',
+        baseId: 'b1',
+        userId: 'u1',
+        content: 'coin',
+        createdAt: DateTime.utc(2026, 6, 22, 12, 0),
+        replyToId: 'should-not-write',
+        game: const CoinFlipGame(
+          source: GameSource.local,
+          face: CoinFace.heads,
+        ),
+      );
+
+      expect(model.toFirestore().containsKey('replyToId'), isFalse);
+    });
+
+    test('fromFirestore keeps editedAt null when missing or pending null', () {
+      final missing = MessageModel.fromFirestore('m1', 'b1', {
+        'authorUid': 'u1',
+        'text': 'hi',
+        'createdAt': Timestamp.fromDate(DateTime.utc(2026, 8, 4, 15, 0)),
+        'schemaVersion': 1,
+        'mediaPaths': <String>[],
+      });
+      expect(missing.editedAt, isNull);
+
+      final pending = MessageModel.fromFirestore('m2', 'b1', {
+        'authorUid': 'u1',
+        'text': 'edited',
+        'createdAt': Timestamp.fromDate(DateTime.utc(2026, 8, 4, 15, 0)),
+        'editedAt': null,
+        'schemaVersion': 1,
+        'mediaPaths': <String>[],
+      });
+      expect(pending.editedAt, isNull);
+      expect(pending.content, 'edited');
+    });
+
+    test('fromFirestore maps resolved editedAt Timestamp', () {
+      final restored = MessageModel.fromFirestore('m1', 'b1', {
+        'authorUid': 'u1',
+        'text': 'edited',
+        'createdAt': Timestamp.fromDate(DateTime.utc(2026, 8, 4, 15, 0)),
+        'editedAt': Timestamp.fromDate(DateTime.utc(2026, 8, 5, 10, 0)),
+        'schemaVersion': 1,
+        'mediaPaths': <String>[],
+      });
+      expect(restored.editedAt, DateTime.utc(2026, 8, 5, 10, 0));
+      expect(restored.toEntity().editedAt, DateTime.utc(2026, 8, 5, 10, 0));
+    });
+
+    test('fromFirestore maps replyToId', () {
+      final restored = MessageModel.fromFirestore('m1', 'b1', {
+        'authorUid': 'u1',
+        'text': 're',
+        'createdAt': Timestamp.fromDate(DateTime.utc(2026, 8, 4, 15, 0)),
+        'replyToId': 'orig',
+        'schemaVersion': 1,
+        'mediaPaths': <String>[],
+      });
+      expect(restored.replyToId, 'orig');
+    });
+
+    test('isPendingCreateEcho is true only for pending null createdAt', () {
+      expect(
+        isPendingCreateEcho(hasPendingWrites: true, createdAt: null),
+        isTrue,
+      );
+      expect(
+        isPendingCreateEcho(
+          hasPendingWrites: true,
+          createdAt: Timestamp.fromDate(DateTime.utc(2026, 1, 1)),
+        ),
+        isFalse,
+      );
+      expect(
+        isPendingCreateEcho(hasPendingWrites: false, createdAt: null),
+        isFalse,
+      );
+    });
+
+    test('editFirestorePayload is text + serverTimestamp editedAt only', () {
+      final payload = MessageModel.editFirestorePayload('new');
+      expect(payload.keys.toSet(), {'text', 'editedAt'});
+      expect(payload['text'], 'new');
+      expect(payload['editedAt'], isA<FieldValue>());
+    });
   });
 }
