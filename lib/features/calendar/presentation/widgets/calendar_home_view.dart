@@ -303,7 +303,8 @@ class _ReadyBody extends ConsumerWidget {
     );
   }
 
-  /// Today's stories, then each person's chat photos, oldest share first.
+  /// Today's stories, then each person's chat photos and videos, oldest share
+  /// first.
   Widget? _photos(BuildContext context, WidgetRef ref) {
     final isToday = selected == vm.todayKey;
     final stories = ref.watch(storiesHeadingProvider).asData?.value;

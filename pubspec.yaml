@@ -43,6 +43,7 @@ dependencies:
   firebase_messaging: 16.5.0
   moonbase_ring:
     path: packages/moonbase_ring
+  video_compress_next: ^0.1.2
 
 dev_dependencies:
   flutter_test:
@@ -51,6 +52,8 @@ dev_dependencies:
   flutter_launcher_icons: ^0.13.1
   mocktail: ^1.0.3
   fake_async: ^1.3.1
+  # Test-only: FakeVideoPlayerPlatform for MediaPreview dispose/init tests.
+  video_player_platform_interface: ^6.6.0
 
 flutter:
   uses-material-design: true

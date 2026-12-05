@@ -6,6 +6,7 @@ import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/platform_settings.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_pick_request.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
@@ -39,10 +40,13 @@ class _StubPickAndPersist extends PickAndPersistMedia {
   _StubPickAndPersist(this.result) : super(_DummyPicker());
 
   final Either<Failure, MediaRef?> result;
+  MediaPickRequest? lastRequest;
 
   @override
-  Future<Either<Failure, MediaRef?>> call(MediaPickRequest params) async =>
-      result;
+  Future<Either<Failure, MediaRef?>> call(MediaPickRequest params) async {
+    lastRequest = params;
+    return result;
+  }
 }
 
 void main() {
@@ -158,4 +162,41 @@ void main() {
     expect(find.text('Camera (Video)'), findsNothing);
     expect(find.text('Video Library'), findsNothing);
   });
+
+  testWidgets(
+    'Camera (Video) passes maxDuration = videoMaxDurationDefault',
+    (tester) async {
+      final stub = _StubPickAndPersist(const Right(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            pickAndPersistMediaUseCaseProvider.overrideWith((ref) => stub),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => MediaPickerSheet.show(context, baseId),
+                  child: const Text('Attach'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Attach'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camera (Video)'));
+      await tester.pumpAndSettle();
+
+      expect(stub.lastRequest, isNotNull);
+      expect(
+        stub.lastRequest!.maxDuration,
+        MediaConstraints.videoMaxDurationDefault,
+      );
+      expect(stub.lastRequest!.kind, MediaType.video);
+      expect(stub.lastRequest!.source, MediaSource.camera);
+    },
+  );
 }

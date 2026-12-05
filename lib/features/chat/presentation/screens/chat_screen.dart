@@ -9,6 +9,7 @@ import 'package:moonbase_skeleton/core/presentation/debug_error_details.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
+import 'package:moonbase_skeleton/features/chat/domain/chat_media_policy.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
@@ -33,6 +34,7 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/member_pr
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_group.dart';
 import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_target.dart';
@@ -64,26 +66,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
-  void _stageMedia(MediaRef ref) {
-    setState(() {
-      _stagedMedia = [..._stagedMedia, ref];
-    });
+  /// Stages [picked], enforcing one-video-alone vs photos (replaces the other
+  /// kind and snacks). Deletes bytes for any media dropped from the strip.
+  void _stagePicked(List<MediaRef> picked) {
+    if (picked.isEmpty) return;
+    final result = stageExclusiveChatMedia(
+      current: _stagedMedia,
+      picked: picked,
+    );
+
+    setState(() => _stagedMedia = result.next);
+
+    if (result.showAloneSnack && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(ChatMediaPolicy.videoAloneSnack)),
+      );
+    }
+
+    for (final m in result.dropped) {
+      unawaited(_deleteStagedBytes(m));
+    }
   }
 
-  Future<void> _unstageMedia(MediaRef m) async {
-    setState(() {
-      _stagedMedia = _stagedMedia.where((s) => s.id != m.id).toList();
-    });
-    // Clean up the bytes we wrote when the user picked this media. The
-    // bytes were persisted by PickAndPersistMedia; an explicit × is a
-    // "throw it away" signal, not a "keep an orphan" one.
+  void _stageMedia(MediaRef media) => _stagePicked([media]);
+
+  Future<void> _deleteStagedBytes(MediaRef m) async {
     final deleteMedia = ref.read(deleteMediaUseCaseProvider);
     final result = await deleteMedia(m.storageKey);
     result.match(
       (failure) {
-        // Best-effort delete failure is non-fatal — the file may be GC'd
-        // by a future sweep. Plain copy on the snackbar; raw detail stays
-        // on the debug long-press.
         if (mounted) {
           showFailureSnackBar(
             context,
@@ -96,6 +107,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  Future<void> _unstageMedia(MediaRef m) async {
+    setState(() {
+      _stagedMedia = _stagedMedia.where((s) => s.id != m.id).toList();
+    });
+    // Clean up the bytes we wrote when the user picked this media. The
+    // bytes were persisted by PickAndPersistMedia; an explicit × is a
+    // "throw it away" signal, not a "keep an orphan" one.
+    await _deleteStagedBytes(m);
+  }
+
   /// Clear-on-send (bug B-c): the composer empties the instant the user taps
   /// send; the message shows up as a pending bubble and every outcome
   /// (success, failure, retry) is reported through `ChatState`, never
@@ -106,7 +127,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _showErrorSnackBar(
         text.length > kMessageMaxLen
             ? 'That message is too long.'
-            : 'Write something or add a photo.',
+            : 'Write something or add a photo or video.',
       );
       return;
     }
@@ -396,8 +417,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             baseId: vm.selectedBase!.id,
             stagedMedia: _stagedMedia,
             onStage: _stageMedia,
+            onStageMany: _stagePicked,
             onUnstage: _unstageMedia,
             onOpenToybox: _openToybox,
+            isSending: chatState.pending.any(
+              (p) =>
+                  p.message.baseId == vm.selectedBase!.id &&
+                  (p.message.syncStatus == SyncStatus.uploading ||
+                      p.message.syncStatus == SyncStatus.localOnly) &&
+                  p.message.media.any((m) => m.type == MediaType.video),
+            ),
           ),
         ],
       ),

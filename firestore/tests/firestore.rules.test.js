@@ -888,7 +888,7 @@ describe('messages mediaPaths', () => {
     );
   });
 
-  test('non-jpg leaf is rejected', async () => {
+  test('non-jpg / non-mp4 leaf is rejected', async () => {
     await seedOwnerBaseWithMemberRow();
     await assertFails(
       setDoc(
@@ -906,6 +906,66 @@ describe('messages mediaPaths', () => {
       setDoc(
         doc(aliceDb(), 'bases', BASE, 'messages', 'notUuid'),
         messageDoc(ALICE, 'bad', [`bases/${BASE}/media/not-a-uuid.jpg`]),
+      ),
+    );
+  });
+
+  const mp4A = `bases/${BASE}/media/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.mp4`;
+  const mp4B = `bases/${BASE}/media/ffffffff-1111-2222-3333-444444444444.mp4`;
+  const crossBaseMp4 =
+    'bases/otherBase/media/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.mp4';
+
+  test('one .mp4 mediaPath is allowed', async () => {
+    await seedOwnerBaseWithMemberRow();
+    await assertSucceeds(
+      setDoc(
+        doc(aliceDb(), 'bases', BASE, 'messages', 'oneMp4'),
+        messageDoc(ALICE, 'clip', [mp4A]),
+      ),
+    );
+  });
+
+  test('.mp4 + .jpg mix is denied', async () => {
+    await seedOwnerBaseWithMemberRow();
+    await assertFails(
+      setDoc(
+        doc(aliceDb(), 'bases', BASE, 'messages', 'mix'),
+        messageDoc(ALICE, 'mix', [mp4A, pathA]),
+      ),
+    );
+  });
+
+  test('two .mp4 paths are denied', async () => {
+    await seedOwnerBaseWithMemberRow();
+    await assertFails(
+      setDoc(
+        doc(aliceDb(), 'bases', BASE, 'messages', 'twoMp4'),
+        messageDoc(ALICE, 'two', [mp4A, mp4B]),
+      ),
+    );
+  });
+
+  test('1–4 .jpg still allowed (unchanged)', async () => {
+    await seedOwnerBaseWithMemberRow();
+    await assertSucceeds(
+      setDoc(
+        doc(aliceDb(), 'bases', BASE, 'messages', 'fourJpg'),
+        messageDoc(ALICE, 'photos', [
+          pathA,
+          pathB,
+          `bases/${BASE}/media/11111111-1111-1111-1111-111111111111.jpg`,
+          `bases/${BASE}/media/22222222-2222-2222-2222-222222222222.jpg`,
+        ]),
+      ),
+    );
+  });
+
+  test('.mp4 under another base path is denied', async () => {
+    await seedOwnerBaseWithMemberRow();
+    await assertFails(
+      setDoc(
+        doc(aliceDb(), 'bases', BASE, 'messages', 'crossMp4'),
+        messageDoc(ALICE, 'cross', [crossBaseMp4]),
       ),
     );
   });

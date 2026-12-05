@@ -28,12 +28,13 @@ the full acceptance list below) is not closed by that sync.
   iOS 15.0.
 - Automatic signing is checked in without a developer team. Selecting a
   Personal Team is a reversible, Mac-local step.
-- The camera purpose string covers chat photos and video calls; the photo-library string describes photos only.
-  `NSMicrophoneUsageDescription` explains calls, `UIBackgroundModes`
-  includes `audio`, and the unused photo-library write permission is
-  absent.
-- The cloud chat contract remains JPEG images only: at most four attachments,
-  caption optional, empty message denied, and video choices hidden/rejected.
+- The camera purpose string covers chat photos and videos plus video calls;
+  the photo-library string covers photos and videos; the microphone string
+  covers calls and recording a chat video. `UIBackgroundModes` includes
+  `audio`, and the unused photo-library write permission is absent.
+- Chat carries JPEG photos (up to four) or one short video per message,
+  caption optional, empty message denied. Video is compressed on device
+  before upload.
 - `.github/workflows/ios.yml` is now an unsigned macOS preflight. It does not
   import certificates, download profiles, call Fastlane, or upload to
   TestFlight. GitHub workflow `185513668` remains manually disabled until an
@@ -97,18 +98,20 @@ instead of upgrading Flutter during the device pass.
 
 ### Images and permissions
 
-The chat attachment sheet exposes only **Camera (Photo)** and
-**Photo Library**. Cloud upload always normalizes the selected bytes to JPEG
-and writes `bases/{baseId}/media/{uuid}.jpg` with `image/jpeg`.
+The chat attachment sheet exposes **Camera (Photo)**, **Camera (Video)**,
+**Photo Library**, and **Video Library**. Photos upload as JPEG at
+`bases/{baseId}/media/{uuid}.jpg`. A message may carry up to four photos, or
+one short video (transcoded on the phone to 720p H.264 MP4, 30 s / 50 MB
+caps) at `bases/{baseId}/media/{uuid}.mp4` — never mixed.
 
-`image_picker` uses PHPicker on iOS 14+. PHPicker can select photos without a
+`image_picker` uses PHPicker on iOS 14+. PHPicker can select media without a
 broad photo-library authorization prompt; that is expected, not a skipped
-test. HEIC/HEIF selection and conversion must still be proved on a physical
-device because the simulator cannot provide equivalent evidence.
+test. HEIC/HEIF selection and conversion, and camera video recording capped
+at 30 s, must still be proved on a physical device because the simulator
+cannot provide equivalent evidence.
 
-Chat attachments never offer video. Calls ask for the microphone when you
-join, and for the camera only when you turn video on. Video upload/playback
-in chat is not an acceptance case.
+Calls ask for the microphone when you join, and for the camera only when you
+turn video on. Chat video recording also needs the microphone.
 
 ## 1. Mac pre-registration and bundle-ID proof
 

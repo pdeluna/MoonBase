@@ -176,6 +176,11 @@ class MediaPickerSheet extends ConsumerWidget {
       baseId: baseId,
       kind: kind,
       source: source,
+      // Camera (and gallery) honor this where the OS supports it — stops
+      // recording at the chat video cap instead of rejecting afterwards.
+      maxDuration: kind == MediaType.video
+          ? MediaConstraints.videoMaxDurationDefault
+          : null,
     );
     final Either<Failure, MediaRef?> result = await useCase(request);
 

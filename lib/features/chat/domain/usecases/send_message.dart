@@ -14,6 +14,7 @@ import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 
 /// Reads the bytes of a staged attachment given the URI resolved by the
@@ -47,8 +48,9 @@ class SendMessageParams {
   final MessageId? messageId;
 
   /// Zero or more media attachments. Capped per message by
-  /// `MediaConstraints.maxMediaPerMessageDefault` (default 4). The use case
-  /// also rejects the call when this is empty AND [content] is blank.
+  /// `MediaConstraints.maxMediaPerMessageDefault` (default 4 photos) or
+  /// exactly one video alone. The use case also rejects the call when this is
+  /// empty AND [content] is blank.
   final List<MediaRef> media;
 
   /// Offline chat-game result. Must be `GameSource.local`; [content] carries
@@ -65,10 +67,10 @@ class SendMessageParams {
 ///    (non-empty media list) must be present. Both empty → `Left(ValidationFailure)`.
 /// 2. **Text length cap.** Trimmed text length must not exceed
 ///    `kMessageMaxLen`.
-/// 3. **Media count cap.** `media.length` must not exceed
-///    `MediaConstraints.maxMediaPerMessageDefault` (default 4).
+/// 3. **Media count / shape.** Up to 4 photos, or exactly one video alone
+///    (no mix). Mirrors Firestore `mediaPaths` rules.
 /// 4. **Media type policy.** Every attachment must be allowed by
-///    [ChatMediaPolicy]. The current Firebase contract is images-only.
+///    [ChatMediaPolicy].
 /// 5. **Game rule.** A `game` must be `GameSource.local` and carry no media.
 ///
 /// Validation failures return `Left(Failure)` with a user-facing message.
@@ -79,11 +81,11 @@ class SendMessageParams {
 /// ## Week 5 task 3 pass 2 — upload-then-create
 ///
 /// When [SendMessageParams.media] is non-empty, each staged attachment is
-/// read from [stagingStorage] and uploaded via [cloudStorage] (the pass-1
-/// `FirebaseMediaStorage`, which compresses to JPEG and throws typed
-/// `Failure`s). The message doc is created **once, after all uploads
-/// resolve**, with the returned cloud paths as the attachments' storage keys
-/// — never create-then-patch (Firestore rules deny message updates).
+/// uploaded via [cloudStorage] (images: bytes + JPEG compress; video: file
+/// path + transcode + `putFile`). The message doc is created **once, after
+/// all uploads resolve**, with the returned cloud paths as the attachments'
+/// storage keys — never create-then-patch (Firestore rules deny message
+/// updates).
 ///
 /// **All-or-nothing:** if any upload fails, no message is created and the
 /// first failure is returned as `Left`. Attachments uploaded before the
@@ -91,7 +93,7 @@ class SendMessageParams {
 /// below; client cleanup is impossible (Storage ADR denies client deletes)
 /// and deferred to the Admin-cleanup trigger row.
 ///
-/// **Guard obligation honored:** `putBytes` throws typed failures; every
+/// **Guard obligation honored:** cloud put APIs throw typed failures; every
 /// staging-read + upload runs inside `guard(...)`, so failures surface as
 /// `Left(Failure)`, never a raw throw.
 class SendMessage implements UseCase<Message, SendMessageParams> {
@@ -122,19 +124,26 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
         return const Left(ValidationFailure('That message is too long.'));
       }
       return const Left(ValidationFailure(
-        'Write something or add a photo.',
-      ));
-    }
-
-    if (media.length > MediaConstraints.maxMediaPerMessageDefault) {
-      return const Left(ValidationFailure(
-        'You can add up to ${MediaConstraints.maxMediaPerMessageDefault} photos.',
+        'Write something or add a photo or video.',
       ));
     }
 
     if (media.any((m) => !ChatMediaPolicy.allows(m.type))) {
       return const Left(MediaUnsupportedFailure(
-        "Videos can't be sent in chat yet.",
+        "That file type isn't supported.",
+      ));
+    }
+
+    final videoCount = media.where((m) => m.type == MediaType.video).length;
+    final imageCount = media.where((m) => m.type == MediaType.image).length;
+    if (videoCount > 0 && (imageCount > 0 || videoCount > 1)) {
+      return const Left(ValidationFailure(
+        'A video has to be sent on its own.',
+      ));
+    }
+    if (imageCount > MediaConstraints.maxMediaPerMessageDefault) {
+      return const Left(ValidationFailure(
+        'You can add up to 4 photos, or 1 video.',
       ));
     }
 
@@ -173,7 +182,7 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
   /// Uploads every staged attachment sequentially; aborts on the first
   /// failure (all-or-nothing). On success returns the attachments with
   /// [MediaRef.storageKey] rewritten to the canonical cloud path returned
-  /// by [MediaStorage.putBytes].
+  /// by [MediaStorage.putBytes] / [MediaStorage.putFile].
   Future<Either<Failure, List<MediaRef>>> _uploadAll(
     List<MediaRef> media,
   ) async {
@@ -181,6 +190,15 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
     for (final m in media) {
       final result = await guard(() async {
         final uri = await stagingStorage.resolveUri(m.storageKey);
+        if (m.type == MediaType.video) {
+          final filePath = Uri.parse(uri).toFilePath();
+          final cloudPath = await cloudStorage.putFile(
+            key: m.storageKey,
+            filePath: filePath,
+            mimeType: m.mimeType ?? 'video/mp4',
+          );
+          return m.copyWith(storageKey: cloudPath);
+        }
         final bytes = await _readStagedBytes(uri);
         final cloudPath = await cloudStorage.putBytes(
           key: m.storageKey,

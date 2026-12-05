@@ -157,6 +157,10 @@ void main() {
       expect(result, isA<Left<Failure, Message>>());
       final failure = (result as Left<Failure, Message>).value;
       expect(failure, isA<ValidationFailure>());
+      expect(
+        failure.message,
+        'Write something or add a photo or video.',
+      );
       verifyZeroInteractions(repo);
       verifyZeroInteractions(cloud);
     });
@@ -187,21 +191,70 @@ void main() {
       expect(failure, isA<ValidationFailure>());
       expect(
         failure.message,
-        contains('${MediaConstraints.maxMediaPerMessageDefault}'),
+        'You can add up to 4 photos, or 1 video.',
       );
       verifyZeroInteractions(repo);
       // Validation runs before any upload — no orphan on a rejected payload.
       verifyZeroInteractions(cloud);
     });
 
-    test('rejects video before staging reads or cloud upload', () async {
-      final result = await useCase(params(media: [_videoRef()]));
+    test('uploads a single video via putFile then creates the message',
+        () async {
+      final media = [_videoRef()];
+      when(() => staging.resolveUri(any()))
+          .thenAnswer((_) async => 'file:///staged/video.mp4');
+      when(() => cloud.putFile(
+            key: any(named: 'key'),
+            filePath: any(named: 'filePath'),
+            mimeType: any(named: 'mimeType'),
+          )).thenAnswer(
+        (inv) async => _cloudPathFor(inv.namedArguments[#key] as String),
+      );
+      stubRepoSuccess('', media);
+
+      final result = await useCase(params(content: '', media: media));
+
+      expect(result, isA<Right<Failure, Message>>());
+      final putFilePath = verify(() => cloud.putFile(
+            key: 'b1/video_0.mp4',
+            filePath: captureAny(named: 'filePath'),
+            mimeType: 'video/mp4',
+          )).captured.single as String;
+      expect(putFilePath, contains('staged'));
+      expect(putFilePath, contains('video.mp4'));
+      verifyNever(() => cloud.putBytes(
+            key: any(named: 'key'),
+            bytes: any(named: 'bytes'),
+            mimeType: any(named: 'mimeType'),
+          ));
+      final sent = verify(() => repo.sendMessage(
+            baseId: any(named: 'baseId'),
+            userId: any(named: 'userId'),
+            content: '',
+            media: captureAny(named: 'media'),
+            game: any(named: 'game'),
+          )).captured.single as List<MediaRef>;
+      expect(sent.single.storageKey, 'bases/b1/media/video_0.mp4');
+    });
+
+    test('rejects a video mixed with a photo', () async {
+      final result = await useCase(params(media: [_mediaRef(), _videoRef()]));
 
       expect(result, isA<Left<Failure, Message>>());
       final failure = (result as Left<Failure, Message>).value;
-      expect(failure, isA<MediaUnsupportedFailure>());
-      expect(failure.message, "Videos can't be sent in chat yet.");
+      expect(failure, isA<ValidationFailure>());
+      expect(failure.message, 'A video has to be sent on its own.');
       verifyZeroInteractions(staging);
+      verifyZeroInteractions(cloud);
+      verifyZeroInteractions(repo);
+    });
+
+    test('rejects two videos', () async {
+      final result = await useCase(params(media: [_videoRef(), _videoRef()]));
+
+      expect(result, isA<Left<Failure, Message>>());
+      final failure = (result as Left<Failure, Message>).value;
+      expect(failure.message, 'A video has to be sent on its own.');
       verifyZeroInteractions(cloud);
       verifyZeroInteractions(repo);
     });

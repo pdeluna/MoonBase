@@ -79,6 +79,7 @@ import 'package:moonbase_skeleton/features/media/data/datasources/image_picker_m
 import 'package:moonbase_skeleton/features/media/data/datasources/local_file_media_storage.dart';
 import 'package:moonbase_skeleton/features/media/data/datasources/resolving_media_storage.dart';
 import 'package:moonbase_skeleton/features/media/data/firebase_storage_retry.dart';
+import 'package:moonbase_skeleton/features/media/data/video_transcoder.dart';
 import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
 
 import 'package:moonbase_skeleton/features/reactions/data/datasources/reaction_firestore_data_source.dart';
@@ -144,7 +145,10 @@ void main() async {
     local: localMediaStorage,
     cloud: cloudMediaStorage,
   );
-  final mediaPicker = ImagePickerMediaPicker(storage: localMediaStorage);
+  final mediaPicker = ImagePickerMediaPicker(
+    storage: localMediaStorage,
+    videoDurationProbe: probeVideoDurationWithCompressor,
+  );
 
   final profileFirestore = ProfileFirestoreDataSource();
   final callRepository = CallRepositoryImpl(

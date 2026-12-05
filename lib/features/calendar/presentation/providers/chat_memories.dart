@@ -8,7 +8,7 @@ import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_prov
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 
-/// Consecutive persisted image messages on one local day by one author.
+/// Consecutive persisted photo/video messages on one local day by one author.
 ///
 /// [media] keeps send order.
 @immutable
@@ -19,10 +19,11 @@ class DayShare {
   final List<MediaRef> media;
 }
 
-/// Chat images for the selected base, one list of shares per local day.
+/// Chat photos and videos for the selected base, one list of shares per local
+/// day.
 ///
-/// Shares are oldest first. Back-to-back image messages from the same person
-/// on that day are one share.
+/// Shares are oldest first. Back-to-back photo/video messages from the same
+/// person on that day are one share.
 final chatMemoriesProvider = StreamProvider<Map<DayKey, List<DayShare>>>((ref) {
   final base = ref.watch(effectiveSelectedBaseProvider);
   if (base == null) {
@@ -32,47 +33,47 @@ final chatMemoriesProvider = StreamProvider<Map<DayKey, List<DayShare>>>((ref) {
 });
 
 Map<DayKey, List<DayShare>> _bucket(ChatFeed feed) {
-  final images =
+  final items =
       <({int index, DateTime at, UserId author, List<MediaRef> media})>[];
   var index = 0;
   for (final message in feed.messages) {
     final order = index++;
     if (message.isPending) continue;
-    // Remove when chat video ships (December MVP) — memories should include clips.
+    // Photos and videos count as memories; other media types do not.
     final media = <MediaRef>[
       for (final item in message.media)
-        if (item.type == MediaType.image) item,
+        if (item.type == MediaType.image || item.type == MediaType.video) item,
     ];
     if (media.isEmpty) continue;
-    images.add((
+    items.add((
       index: order,
       at: message.createdAt,
       author: message.userId,
       media: media,
     ));
   }
-  images.sort((a, b) {
+  items.sort((a, b) {
     final byTime = a.at.compareTo(b.at);
     if (byTime != 0) return byTime;
     return a.index.compareTo(b.index);
   });
 
   final grouped = <DayKey, List<DayShare>>{};
-  for (final photo in images) {
+  for (final item in items) {
     final shares = grouped.putIfAbsent(
-      DayKey.fromLocal(photo.at),
+      DayKey.fromLocal(item.at),
       () => [],
     );
-    if (shares.isNotEmpty && shares.last.author == photo.author) {
+    if (shares.isNotEmpty && shares.last.author == item.author) {
       final last = shares.removeLast();
       shares.add(
         DayShare(
           author: last.author,
-          media: [...last.media, ...photo.media],
+          media: [...last.media, ...item.media],
         ),
       );
     } else {
-      shares.add(DayShare(author: photo.author, media: photo.media));
+      shares.add(DayShare(author: item.author, media: item.media));
     }
   }
   return grouped;

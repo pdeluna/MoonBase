@@ -6,6 +6,7 @@ import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/media/data/datasources/local_file_media_storage.dart';
 import 'package:moonbase_skeleton/features/media/data/datasources/resolving_media_storage.dart';
 import 'package:moonbase_skeleton/features/media/data/firebase_storage_path.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 
 class _FakeCloudStorage implements MediaStorage {
@@ -24,11 +25,29 @@ class _FakeCloudStorage implements MediaStorage {
       key;
 
   @override
+  Future<String> putFile({
+    required String key,
+    required String filePath,
+    required String mimeType,
+  }) async =>
+      key;
+
+  @override
   Future<String> resolveUri(String key) async {
     resolveCalls.add(key);
     final err = resolveError;
     if (err != null) throw err;
     return downloadUrl;
+  }
+
+
+  @override
+  String? posterKeyFor(String videoKey) {
+    try {
+      return posterPathFor(cloudStoragePathFromKey(videoKey));
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -101,6 +120,26 @@ void main() {
       expect(cloud.resolveCalls, [cloudPath]);
     });
 
+    test('cloud .mp4 key prefers local mp4 sibling (sender local-first)',
+        () async {
+      final videoCloud = storagePathFor(
+        baseId: 'base1'.bid,
+        uuid: uuid,
+        type: MediaType.video,
+      );
+      await local.putBytes(
+        key: 'base1/$uuid.mp4',
+        bytes: <int>[4, 5, 6],
+        mimeType: 'video/mp4',
+      );
+
+      final uri = await storage.resolveUri(videoCloud);
+
+      expect(uri, startsWith('file://'));
+      expect(uri, contains('$uuid.mp4'));
+      expect(cloud.resolveCalls, isEmpty);
+    });
+
     test('cloud key with no local sibling uses cloud resolveUri', () async {
       final uri = await storage.resolveUri(cloudPath);
 
@@ -116,6 +155,31 @@ void main() {
         () => storage.resolveUri(cloudPath),
         throwsA(isA<StateError>()),
       );
+    });
+
+    test('derived .poster.jpg path goes to cloud (never local staging)',
+        () async {
+      final videoCloud = storagePathFor(
+        baseId: 'base1'.bid,
+        uuid: uuid,
+        type: MediaType.video,
+      );
+      final poster = posterPathFor(videoCloud);
+
+      final uri = await storage.resolveUri(poster);
+
+      expect(uri, 'https://example.com/tokenized.jpg');
+      expect(cloud.resolveCalls, [poster]);
+    });
+
+    test('posterKeyFor is null for local keys and derived for cloud .mp4', () {
+      expect(storage.posterKeyFor('base1/$uuid.mp4'), isNull);
+      final videoCloud = storagePathFor(
+        baseId: 'base1'.bid,
+        uuid: uuid,
+        type: MediaType.video,
+      );
+      expect(storage.posterKeyFor(videoCloud), posterPathFor(videoCloud));
     });
   });
 

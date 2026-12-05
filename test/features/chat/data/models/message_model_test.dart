@@ -226,6 +226,25 @@ void main() {
       expect(restored.media.single.syncStatus, SyncStatus.synced);
     });
 
+    test('fromFirestore sets MediaType.video for .mp4 mediaPaths', () {
+      const uuid = '550e8400-e29b-41d4-a716-446655440000';
+      final path = storagePathFor(
+        baseId: 'base1'.bid,
+        uuid: uuid,
+        type: MediaType.video,
+      );
+      final restored = MessageModel.fromFirestore('mid1', 'base1', {
+        'authorUid': 'uid_bob',
+        'text': 'clip',
+        'createdAt': Timestamp.fromDate(DateTime.utc(2026, 8, 4, 15, 0)),
+        'schemaVersion': 1,
+        'mediaPaths': [path],
+      });
+
+      expect(restored.media.single.type, MediaType.video);
+      expect(restored.media.single.storageKey, path);
+    });
+
     test('fromFirestore uses newest-end now() when createdAt is null (pending)',
         () {
       final before = DateTime.now().toUtc();

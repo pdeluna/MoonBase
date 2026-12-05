@@ -192,7 +192,7 @@ Doc id is the same 6-char **code** as `bases/{baseId}/invites/{code}`.
 | `text` | string | Message body; max **4000** chars. May be empty only when `mediaPaths` is non-empty |
 | `createdAt` | timestamp | Write via `serverTimestamp()`; pending local null maps to newest-end `DateTime.now()` in the client DS |
 | `schemaVersion` | number | `1` |
-| `mediaPaths` | string[] | Always present (use `[]` for text-only). 0–4 Storage paths for **this** base: `bases/{baseId}/media/{uuid}.jpg`. Paths only — never download URLs. |
+| `mediaPaths` | string[] | Always present (use `[]` for text-only). Paths only — never download URLs. Either **1–4** `.jpg` paths or **exactly one** `.mp4` path for **this** base: `bases/{baseId}/media/{uuid}.jpg` \| `.mp4`. No mixing; no poster. |
 
 Doc id is **client-generated** (UUID). Stream: `orderBy('createdAt')` + post-map re-sort so pending nulls do not leap from oldest→newest.
 At least one of trimmed `text` or `mediaPaths` must be non-empty.
@@ -639,9 +639,13 @@ empty path list remains denied.
 
 ### Message `mediaPaths` (Storage path refs)
 
-**ADR:** Message docs store **Storage object paths** in `mediaPaths: string[]`, not download URLs. Client derives a download reference via the SDK (`ref(storage, path)`) at render time so access still flows through Storage rules. Always write `mediaPaths` (use `[]` for text-only). Rules: list, size ≤ 4, each entry a whole-string match of `bases/{baseId}/media/{uuid}.jpg` (UUID v4 leaf + `.jpg` — Option B + tight leaf). Path builder: Dart `storagePathFor` in `lib/features/media/data/firebase_storage_path.dart` — sole constructor for cloud paths. Picker stays format-open; task 3 compresses diverse image picks to JPEG before upload.
+**ADR:** Message docs store **Storage object paths** in `mediaPaths: string[]`, not download URLs. Client derives a download reference via the SDK (`ref(storage, path)`) at render time so access still flows through Storage rules. Always write `mediaPaths` (use `[]` for text-only). Rules: list; either 1–4 `.jpg` leaves or exactly one `.mp4` leaf; each entry a whole-string match of `bases/{baseId}/media/{uuid}.jpg` or `.mp4` (UUID v4 leaf — Option B + tight leaf). Path builder: Dart `storagePathFor` in `lib/features/media/data/firebase_storage_path.dart` — sole constructor for cloud paths. Picker stays format-open; images compress to JPEG before upload; videos transcode on device before upload.
 
-Domain `Message.media` / `MediaRef` round-trip is **lossy** on Firestore: only the path is persisted; width/height/mimeType/sizeBytes/thumbnailKey/duration are not. `fromFirestore` rebuilds image `MediaRef`s with those fields null and `syncStatus: synced`.
+Domain `Message.media` / `MediaRef` round-trip is **lossy** on Firestore: only the path is persisted; width/height/mimeType/sizeBytes/thumbnailKey/duration are not. `fromFirestore` rebuilds `MediaRef`s from the leaf extension (`.jpg` → image, `.mp4` → video) with those fields null and `syncStatus: synced`.
+
+### Chat video `.mp4` media paths (2026-12)
+
+**ADR:** A chat message may attach **one short video alone**, or **1–4 photos**, never both. There is no poster frame path. Media type is inferred from the Storage leaf extension (`.mp4` → video, `.jpg` → image). The phone transcodes the staged original to **720p H.264** MP4 before upload; Storage rules cap a `.mp4` object at **50 MB** (`video/mp4`). Client duration cap is **30 s** (`MediaConstraints.videoMaxDurationDefault`), enforced at pick/record and again before upload. Games keep `mediaPaths: []`.
 
 ### Nickname copy — advisory
 
