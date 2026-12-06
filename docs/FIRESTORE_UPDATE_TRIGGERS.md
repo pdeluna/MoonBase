@@ -44,9 +44,9 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 28 | Precise location (`ACCESS_FINE_LOCATION`) has no Play declaration | Before the first Play Store release | Play Console location declaration, or coarse-only plus the location button |
 | 29 | geolocator's `GeolocatorLocationService` (`foregroundServiceType="location"`) is merged in but never started | Before the first Play Store release | Remove it with `tools:node="remove"` after a device check that foreground fixes still work |
 | 30 | Location is foreground only | The family needs updates while the app is closed | Background permission, iOS Always, a location foreground service and Play review; the iOS CI guard must be changed on purpose |
-| 31 | No place names (D1) | The family asks to see "where" without opening Maps | `geocoding` on the sharer's phone plus an optional `placeLabel` (rules `hasOnly` + codec) — additive, no `schemaVersion` bump |
+| 31 | Place names are town / district level, looked up offline | Street-level addresses are wanted | A geocoder sees coordinates (Google on Android, Apple on iOS), or offline street data (large) — decide the privacy trade-off first |
 | 32 | No "ask for location" | The family wants a fresh location from someone who hasn't opened the app | A push through the Phase B notification path that opens the app; the answer is still a foreground share |
-| 33 | Globe zoom stops around city level | Street level inside the app is wanted | Bigger texture (13500×6750) or a tile map — a tile server would see which areas the family looks at |
+| 33 | Globe zoom stops around region scale (bundled 3600×1800 texture) | Street level inside the app is wanted | A tile map, weighing that a tile server would see which areas the family looks at. A bigger texture doesn't work: past 4096 px it exceeds some phones' GPU texture limit |
 | 34 | Invites can't be revoked or expired from the app, and there's no remove-member UI | Before location sharing is turned on widely on kids' phones, or a code leaks | Invite expiry / revoke UI (rules already allow owner delete and `expiresAt`) + remove-member UI, with #27 |
 
 ---
@@ -414,13 +414,13 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 
 ---
 
-## 31 — No place names
+## 31 — Place names stop at town / district level
 
-**Parked as:** D1. The globe shows the city and Open in Maps shows the street.
+**Parked as:** rows show the nearest populated place within 50 km from a bundled GeoNames list, looked up on the viewer's phone. No service sees coordinates.
 
-**Trigger:** the family asks to see "where" without opening Maps.
+**Trigger:** street-level addresses are wanted.
 
-**Change:** the sharer's phone looks up a name with `geocoding` and writes an optional `placeLabel`; a failed lookup never blocks a share. Rules `hasOnly` gains the key; additive, no `schemaVersion` bump. One more iOS pod.
+**Change:** either a geocoding service (Android's geocoder sends coordinates to Google, iOS's to Apple), or offline street data per region, which is large. Decide which party, if any, may see members' coordinates before choosing.
 
 ---
 
@@ -434,13 +434,13 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 
 ---
 
-## 33 — Globe zoom stops around city level
+## 33 — Globe zoom stops around region scale
 
-**Parked as:** the bundled texture is 3600×1800, about 11 km per pixel at the equator.
+**Parked as:** the bundled texture is 3600×1800, about 11 km per pixel at the equator. Flights end at `kGlobeFocusZoom` (about 2,000 km across on a phone); pinch stops at `kGlobeMaxZoom`.
 
 **Trigger:** street level inside the app is wanted.
 
-**Change:** the 13500×6750 texture (bigger app, slower decode), or a tile map. A tile server learns which areas the family looks at, so weigh that before choosing it.
+**Change:** a tile map, weighing that a tile server learns which areas the family looks at. A bigger single texture isn't an option: anything over 4096 px wide exceeds some phones' GPU texture limit, and the package keeps a decoded copy in memory as well.
 
 ---
 

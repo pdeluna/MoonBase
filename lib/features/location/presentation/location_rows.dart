@@ -21,6 +21,7 @@ class LocationRow {
     required this.agoLabel,
     required this.isApproximate,
     required this.isStale,
+    this.place,
   });
 
   final UserId uid;
@@ -32,6 +33,10 @@ class LocationRow {
   final bool isApproximate;
   final bool isStale;
 
+  /// The nearest populated place, looked up on this phone; null until the
+  /// place list has loaded, or if nothing is within 50 km.
+  final String? place;
+
   @override
   bool operator ==(Object other) =>
       other is LocationRow &&
@@ -42,7 +47,8 @@ class LocationRow {
       other.lng == lng &&
       other.agoLabel == agoLabel &&
       other.isApproximate == isApproximate &&
-      other.isStale == isStale;
+      other.isStale == isStale &&
+      other.place == place;
 
   @override
   int get hashCode => Object.hash(
@@ -54,6 +60,7 @@ class LocationRow {
         agoLabel,
         isApproximate,
         isStale,
+        place,
       );
 }
 
@@ -69,6 +76,7 @@ List<LocationRow> buildLocationRows({
   required List<BaseMember>? members,
   required UserId me,
   required DateTime now,
+  String? Function(double lat, double lng)? placeOf,
 }) {
   final nicknames = <UserId, String>{
     for (final m in members ?? const <BaseMember>[]) m.userId: m.nickname.trim(),
@@ -94,6 +102,7 @@ List<LocationRow> buildLocationRows({
         agoLabel: capturedAgo(l.capturedAt, now: now),
         isApproximate: isApproximate(l),
         isStale: isStale(l, now: now),
+        place: placeOf?.call(l.lat, l.lng),
       ),
   ]);
 }

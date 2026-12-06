@@ -16,10 +16,12 @@ import 'package:moonbase_skeleton/features/location/domain/entities/member_locat
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/stop_sharing_location.dart';
+import 'package:moonbase_skeleton/features/location/data/places/place_index.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/globe_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_launch.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/place_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/share_location_dialog.dart';
@@ -88,6 +90,9 @@ void main() {
     Base? selected,
     bool noBase = false,
   }) async {
+    tester.view.physicalSize = const Size(1080, 2700);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final feed = LocationFeed(
       locations: locations,
       freshness: LocationFreshness.live,
@@ -116,6 +121,11 @@ void main() {
             launched.add(uri);
             return true;
           }),
+          placeIndexProvider.overrideWith(
+            (ref) async => PlaceIndex.fromPlaces(
+              const [Place(35.6640, 139.6982, 'Shibuya')],
+            ),
+          ),
         ],
         child: const MaterialApp(home: Scaffold(body: LocationTab())),
       ),
@@ -199,14 +209,17 @@ void main() {
       ],
     );
 
-    final names = tester
-        .widgetList<ListTile>(find.byType(ListTile))
-        .map((t) => t.title)
-        .whereType<Text>()
-        .map((t) => t.data)
-        .where((s) => s == 'You' || s == 'Mom' || s == 'Dad')
-        .toList();
-    expect(names, ['You', 'Dad', 'Mom']);
+    double topOf(String uid) =>
+        tester.getTopLeft(find.byKey(ValueKey('location-row-$uid'))).dy;
+    expect(topOf('me'), lessThan(topOf('dad')));
+    expect(topOf('dad'), lessThan(topOf('mom')));
+    for (final name in ['You', 'Dad', 'Mom']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(
+      find.text(LocationRowTile.placeText('Shibuya')),
+      findsNWidgets(3),
+    );
     expect(find.text('1 min ago'), findsOneWidget);
     expect(find.text('38 min ago'), findsOneWidget);
     expect(find.text('3 h ago'), findsOneWidget);
@@ -232,10 +245,19 @@ void main() {
     expect(find.text(LocationTab.nobodyCopy), findsOneWidget);
   });
 
+  testWidgets('the list takes the bottom quarter of the tab', (tester) async {
+    await pumpTab(tester, locations: [at('me'), at('mom'), at('dad')]);
+
+    final tab = tester.getSize(find.byType(LocationTab));
+    final list = tester.getSize(find.byKey(const Key('location-list')));
+
+    expect(list.height, closeTo(tab.height / 4, 1));
+  });
+
   testWidgets('Open in Maps launches the coordinates link', (tester) async {
     await pumpTab(tester, locations: [at('mom')]);
 
-    await tester.tap(find.text(LocationRowTile.openMapsLabel));
+    await tester.tap(find.byTooltip(LocationRowTile.openMapsLabel));
     await tester.pump();
 
     expect(launched.single.queryParameters['query'], '35.659500,139.700500');

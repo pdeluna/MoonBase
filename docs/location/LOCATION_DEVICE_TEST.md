@@ -32,12 +32,16 @@ Tick each line, and note the build and the date.
 
 ## Globe
 
-- [ ] **G1.** The Location tab shows Earth at night on a starfield, with a labelled pin per sharer. On opening, it turns to face you, or the newest sharer if you aren't sharing.
-- [ ] **G2.** Drag turns the globe and pinch zooms it, stopping around city level. **A horizontal swipe on the globe turns it and doesn't open the base sidebar.** A swipe on the list still opens the sidebar.
-- [ ] **G3.** Tapping a row (not Open in Maps) turns the globe to that member. Tapping the same row again after dragging away turns back.
-- [ ] **G4.** Your pin is blue and larger. Pins older than an hour are faint.
-- [ ] **G5.** In airplane mode, the globe still renders fully; it uses no network.
-- [ ] **G6.** On the older phone, dragging feels smooth and opening the tab doesn't stutter for long. Leaving the tab stops all globe work.
+- [ ] **G1.** The globe fills the top three quarters of the Location tab: Earth at night on a starfield, with a labelled pin for every sharer. On opening, it flies in to you (or to the newest sharer if you aren't sharing) and ends at region scale.
+- [ ] **G2.** Tapping a row flies the globe to that member: it turns and zooms together, pulling back halfway on long flights (for example Winnipeg to Manila). Tapping a pin does the same.
+- [ ] **G3.** Every sharer's pin and name label stays on without tapping. Pins on the far side of the Earth are hidden until the globe turns to them.
+- [ ] **G4.** Drag turns the globe and pinch zooms. **A horizontal swipe on the globe turns it and doesn't open the base sidebar.** A swipe on the list still opens the sidebar.
+- [ ] **G5.** The list keeps to the bottom quarter and scrolls when there are more sharers than fit. Pull-to-refresh still works on it. The switch floats at the top of the globe.
+- [ ] **G6.** Your pin is blue and larger. Pins older than an hour are faint.
+- [ ] **G7.** In airplane mode, the globe still renders fully; it uses no network.
+- [ ] **G8.** On the older phone, flights look smooth and opening the tab doesn't stutter for long. Leaving the tab stops all globe work.
+- [ ] **G9.** Zoomed all the way out, pins are small and names are hidden (except the person last flown to). Pinch in: pins grow and names appear from about country scale.
+- [ ] **G10.** Each row shows "near ..." with a sensible town or district next to the name. In airplane mode, place names still show; the lookup uses no network.
 
 ## Not covered here
 

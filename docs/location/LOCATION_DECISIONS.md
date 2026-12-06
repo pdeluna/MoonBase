@@ -13,12 +13,12 @@ Living log for the Location tab (branch `feature/location-sharing`, Dec 2026). C
 
 | ID | Decision |
 |----|----------|
-| D1 | No place names. The globe answers "which city", Open in Maps answers "which street". |
+| D1 | **Place names, looked up offline.** Each row shows the nearest populated place within 50 km ("near Shibuya"), from a bundled GeoNames list, on the viewer's phone. No geocoding service sees anyone's coordinates (Android's geocoder would send them to Google). Town or district level, not streets. |
 | D2 | Tab label **Location**, `Icons.location_on_outlined` / `Icons.location_on`, index 2 (Home, Chats, Location, Profile). `chatsHomeTab` stays 1. |
 | D3 | Automatic refreshes at most once per **2 minutes** per base. Turning sharing on and pull-to-refresh skip the throttle. A failed attempt still counts, so a revoked permission can't cause a retry on every resume. |
 | D4 | "approx." when `accuracyM > 100`. |
 | D5 | OS location problems are typed failures and are the only ones that offer settings: services off → phone location settings; permanently denied → app settings; denied / no fix → Try again. A rules denial stays `PermissionDeniedFailure` with no settings button. |
-| D6 | In-app **globe**: `flutter_earth_globe` 2.3.0 (pure Dart, MIT) with a bundled NASA Black Marble 2016 texture (3600×1800). No network requests, no API key, no iOS pod. Zoom stops around city level. |
+| D6 | The **globe is the main view** (top three quarters of the tab). The list of sharers takes the bottom quarter and scrolls, and the switch floats on the globe. `flutter_earth_globe` 2.3.0 (pure Dart, MIT) with a bundled NASA Black Marble 2016 texture (3600×1800): no network requests, no API key, no iOS pod. It opens by flying in to you (or the newest sharer); tapping a row or a pin flies to that member. Every sharer's pin and label is always on; far-side pins are hidden until the globe turns to them. Flights end at region scale (`kGlobeFocusZoom`, about 2,000 km across): the texture blurs past that, and a bigger one would exceed some phones' 4096 px texture limit. |
 | D7 | Rows and globe pins older than **60 minutes** are dimmed. |
 | D8 | Sort: **you first**, then newest `capturedAt` first; ties by uid so the order never flickers. |
 
@@ -31,5 +31,7 @@ Living log for the Location tab (branch `feature/location-sharing`, Dec 2026). C
 - **Fix:** high accuracy, 10 s limit, then the last-known fix only if it is at most 2 minutes old, keeping its own time.
 - **Names load separately.** `listMembersForBase` is a one-shot read that can hang on dual-stack Wi-Fi while the feed is cached. Rows render from the feed straight away with "A base member", names fill in when members load, and only then are non-members' rows hidden.
 - **Ports.** `DeviceLocation` returns `Either` (no second throwing port beside `MediaStorage`). `GeolocatorPlatform` is injected so tests never touch platform channels.
-- **Globe gestures.** The base sidebar opens on any horizontal swipe (18 px slop); the globe's drag needs 36 px. The globe gets a local `touchSlop: 4` so swiping the globe turns it and swiping the list still opens the sidebar.
+- **Globe panel.** `flutter_earth_globe` sizes its canvas from `MediaQuery.size`, assuming it fills the screen. In a panel that put the sphere half a screen down, out of view; the first device pass found it, because widget tests turn the globe off. `globePanelMediaQuery` gives the globe the panel's size, and the panel is clipped. The same helper sets a local `touchSlop: 4`: the base sidebar opens on any horizontal swipe (18 px slop) and the globe's drag needs 36 px, so the smaller slop lets swiping the globe turn it while swiping the list still opens the sidebar.
+- **Globe flights.** Turning uses the package's animated `focusOnCoordinates`; zoom runs alongside on our own `AnimationController` through `setZoom`, because the package's zoom animation is private. `flyZoomAt` pulls back by up to 2 zoom levels halfway on far-side flights (`flyDip`), so a long flight reads as up, over and down.
 - **Globe pins leave out "x ago"**, so the 30-second label tick doesn't re-create pins; only changed pins are removed and re-added.
+- **Pins scale with zoom.** The package draws pins at a fixed pixel size, so they're restyled through `updatePoint` when the zoom crosses a quarter step (`zoomStyleStep`), from flights and pinches (`onZoomChanged`) alike. Labels show from zoom 1.5, plus the pin the globe last flew to.

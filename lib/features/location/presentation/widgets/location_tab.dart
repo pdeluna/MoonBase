@@ -18,6 +18,7 @@ import 'package:moonbase_skeleton/features/location/presentation/location_launch
 import 'package:moonbase_skeleton/features/location/presentation/location_rows.dart';
 import 'package:moonbase_skeleton/features/location/presentation/maps_uri.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/place_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/cached_locations_banner.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/share_location_dialog.dart';
@@ -28,8 +29,6 @@ class LocationTab extends ConsumerWidget {
 
   static const noBaseCopy = 'Pick a base to see who is sharing their location.';
   static const toggleTitle = 'Share my location with this base';
-  static const toggleSubtitle =
-      'Updates when you open MoonBase with this base selected';
   static const nobodyCopy = 'Nobody in this base is sharing their location.';
   static const feedErrorCopy = "Couldn't load locations.";
   static const namesErrorCopy = "Couldn't load names.";
@@ -106,25 +105,74 @@ class _LocationBody extends ConsumerWidget {
 
     // A5: the toggle reads the unfiltered feed.
     final sharing = feed.isSharing(me);
+    final places = ref.watch(placeIndexProvider).valueOrNull;
     final rows = buildLocationRows(
       feed: feed,
       members: membersAsync.valueOrNull,
       me: me,
       now: now,
+      placeOf: places == null ? null : (lat, lng) => places.nearest(lat, lng),
     );
 
+    final globeOn = ref.watch(locationGlobeEnabledProvider);
+
+    // The globe is the main view (top three quarters). The list of sharers
+    // takes the bottom quarter and scrolls; the switch floats on the globe.
     return Column(
       children: [
-        if (actions.busy) const LinearProgressIndicator(),
-        CachedLocationsBanner(
-          freshness: feed.freshness,
-          hasRows: rows.isNotEmpty,
-        ),
-        if (ref.watch(locationGlobeEnabledProvider))
-          SizedBox(
-            height: kLocationGlobeHeight,
-            child: LocationGlobe(pins: globePinsFor(rows)),
+        Expanded(
+          flex: 3,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (globeOn)
+                LocationGlobe(pins: globePinsFor(rows))
+              else
+                const ColoredBox(color: LocationGlobe.spaceColor),
+              Positioned(
+                left: 12,
+                right: 12,
+                top: 8,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CachedLocationsBanner(
+                      freshness: feed.freshness,
+                      hasRows: rows.isNotEmpty,
+                    ),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: SwitchListTile(
+                        key: const Key('location-sharing-switch'),
+                        dense: true,
+                        title: const Text(LocationTab.toggleTitle),
+                        value: sharing,
+                        onChanged: actions.busy
+                            ? null
+                            : (on) {
+                                if (on) {
+                                  unawaited(
+                                    _confirmAndTurnOn(context, controller),
+                                  );
+                                } else {
+                                  unawaited(controller.turnOff());
+                                }
+                              },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (actions.busy)
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  child: LinearProgressIndicator(),
+                ),
+            ],
           ),
+        ),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () async {
@@ -135,28 +183,13 @@ class _LocationBody extends ConsumerWidget {
               }
             },
             child: ListView(
+              key: const Key('location-list'),
               physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
               children: [
-                Card(
-                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                  child: SwitchListTile(
-                    key: const Key('location-sharing-switch'),
-                    title: const Text(LocationTab.toggleTitle),
-                    subtitle: const Text(LocationTab.toggleSubtitle),
-                    value: sharing,
-                    onChanged: actions.busy
-                        ? null
-                        : (on) {
-                            if (on) {
-                              unawaited(_confirmAndTurnOn(context, controller));
-                            } else {
-                              unawaited(controller.turnOff());
-                            }
-                          },
-                  ),
-                ),
                 if (membersAsync.hasError)
                   ListTile(
+                    dense: true,
                     leading: const Icon(Icons.info_outline),
                     title: const Text(LocationTab.namesErrorCopy),
                     trailing: TextButton(

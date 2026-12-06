@@ -63,6 +63,7 @@ flutter:
   assets:
   - assets/images/logo.png
   - assets/images/earth_night_3600.jpg
+  - assets/geo/places.tsv.gz
   fonts:
     - family: Roboto
       fonts:

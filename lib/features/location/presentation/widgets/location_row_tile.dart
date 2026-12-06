@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_rows.dart';
 
-/// One sharer: name, "x ago", "approx." when rough (D4), dimmed when older
-/// than an hour (D7), and Open in Maps.
+/// One sharer: name and nearest place, "x ago", "approx." when rough (D4),
+/// dimmed when older than an hour (D7), and an Open in Maps button.
 class LocationRowTile extends StatelessWidget {
   const LocationRowTile({
     super.key,
@@ -18,8 +18,11 @@ class LocationRowTile extends StatelessWidget {
   final LocationRow row;
   final VoidCallback onOpenMaps;
 
-  /// Tapping the row (not the Maps button) turns the globe to this member.
+  /// Tapping the row (not the Maps button) flies the globe to this member.
   final VoidCallback? onTap;
+
+  /// "near Shibuya". The nearest populated place, looked up on this phone.
+  static String placeText(String place) => 'near $place';
 
   @override
   Widget build(BuildContext context) {
@@ -27,18 +30,44 @@ class LocationRowTile extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final initial =
         row.name.isEmpty ? '?' : row.name.characters.first.toUpperCase();
+    final place = row.place;
     return Opacity(
       opacity: row.isStale ? staleOpacity : 1,
       child: ListTile(
         key: ValueKey('location-row-${row.uid.value}'),
+        dense: true,
         onTap: onTap,
         tileColor:
             row.isMe ? scheme.primaryContainer.withValues(alpha: 0.35) : null,
         leading: CircleAvatar(child: Text(initial)),
-        title: Text(row.name),
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(row.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            if (place != null) ...[
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  placeText(place),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ],
+        ),
         subtitle: Row(
           children: [
-            Text(row.agoLabel),
+            Flexible(
+              child: Text(
+                row.agoLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             if (row.isApproximate) ...[
               const SizedBox(width: 8),
               Container(
@@ -56,10 +85,10 @@ class LocationRowTile extends StatelessWidget {
             ],
           ],
         ),
-        trailing: TextButton.icon(
+        trailing: IconButton(
+          tooltip: openMapsLabel,
           onPressed: onOpenMaps,
-          icon: const Icon(Icons.open_in_new, size: 18),
-          label: const Text(openMapsLabel),
+          icon: const Icon(Icons.map_outlined),
         ),
       ),
     );
