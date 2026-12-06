@@ -198,24 +198,34 @@ async function deviceMessages(
         recipientUid: uid,
         sentAtMs: content.sentAtMs,
       };
+      const title = content.baseName;
+      const body = `${content.senderName}: ${content.preview}`;
       if (platform === "android") {
         messages.push({
           token,
           devicePath: device.ref.path,
           platform: "android",
           data,
-          android: { priority: "high", ttl: CHAT_ANDROID_TTL_MS },
+          notification: { title, body },
+          android: {
+            priority: "high",
+            ttl: CHAT_ANDROID_TTL_MS,
+            notification: {
+              channelId: "chat_messages_v1",
+              tag: content.baseId,
+              visibility: "private",
+            },
+          },
         });
         continue;
       }
       if (platform === "ios") {
-        const body = `${content.senderName}: ${content.preview}`;
         messages.push({
           token,
           devicePath: device.ref.path,
           platform: "ios",
           data,
-          notification: { title: content.baseName, body },
+          notification: { title, body },
           apns: {
             headers: {
               "apns-push-type": "alert",
@@ -223,7 +233,7 @@ async function deviceMessages(
             },
             payload: {
               aps: {
-                alert: { title: content.baseName, body },
+                alert: { title, body },
                 sound: "default",
                 category: "CHAT_MESSAGE",
                 "thread-id": content.baseId,

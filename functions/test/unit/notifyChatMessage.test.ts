@@ -153,13 +153,24 @@ describe("AdminChatMessageSender payload shape", () => {
     sentAtMs: "1700000000000",
   };
 
-  test("Android is data-only, high priority, 24h ttl", async () => {
+  test("Android is a notification message with channel and tag", async () => {
+    const title = "Family";
+    const body = "Ada: hello";
     const android: AndroidChatMessage = {
       token: "token-android",
       devicePath: "users/bob/devices/phone",
       platform: "android",
       data,
-      android: { priority: "high", ttl: CHAT_ANDROID_TTL_MS },
+      notification: { title, body },
+      android: {
+        priority: "high",
+        ttl: CHAT_ANDROID_TTL_MS,
+        notification: {
+          channelId: "chat_messages_v1",
+          tag: "base1",
+          visibility: "private",
+        },
+      },
     };
     const sent: unknown[] = [];
     const messaging = {
@@ -176,13 +187,24 @@ describe("AdminChatMessageSender payload shape", () => {
       [
         {
           token: "token-android",
+          notification: { title, body },
           data,
-          android: { priority: "high", ttl: CHAT_ANDROID_TTL_MS },
+          android: {
+            priority: "high",
+            ttl: CHAT_ANDROID_TTL_MS,
+            notification: {
+              channelId: "chat_messages_v1",
+              tag: "base1",
+              visibility: "private",
+            },
+          },
         },
       ],
     ]);
-    expect((sent[0] as object[])[0]).not.toHaveProperty("notification");
-    expect((sent[0] as object[])[0]).not.toHaveProperty("apns");
+    const mapped = (sent[0] as AndroidChatMessage[])[0];
+    expect(mapped.android.notification.tag).toBe("base1");
+    expect(mapped.android.notification.channelId).toBe("chat_messages_v1");
+    expect(mapped).not.toHaveProperty("apns");
   });
 
   test("iOS is an APNs alert with category and thread-id", async () => {

@@ -20,9 +20,18 @@ export interface AndroidChatMessage {
   devicePath: string;
   platform: "android";
   data: ChatMessageData;
+  notification: {
+    title: string;
+    body: string;
+  };
   android: {
     priority: "high";
     ttl: typeof CHAT_ANDROID_TTL_MS;
+    notification: {
+      channelId: "chat_messages_v1";
+      tag: string;
+      visibility: "private";
+    };
   };
 }
 
@@ -78,10 +87,19 @@ export class AdminChatMessageSender implements ChatMessageSender {
         if (message.platform === "android") {
           return {
             token: message.token,
+            notification: {
+              title: message.notification.title,
+              body: message.notification.body,
+            },
             data,
             android: {
               priority: message.android.priority,
               ttl: message.android.ttl,
+              notification: {
+                channelId: message.android.notification.channelId,
+                tag: message.android.notification.tag,
+                visibility: message.android.notification.visibility,
+              },
             },
           };
         }

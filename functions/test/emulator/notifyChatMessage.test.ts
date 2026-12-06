@@ -87,6 +87,8 @@ async function seedMessage(overrides: Record<string, unknown> = {}): Promise<voi
 }
 
 function androidMessage(token: string, deviceId: string, uid = BOB): ChatMessage {
+  const title = "Family";
+  const body = "Ada: hello";
   return {
     token,
     devicePath: devicePath(uid, deviceId),
@@ -101,7 +103,16 @@ function androidMessage(token: string, deviceId: string, uid = BOB): ChatMessage
       recipientUid: uid,
       sentAtMs: String(CREATED_MS),
     },
-    android: { priority: "high", ttl: CHAT_ANDROID_TTL_MS },
+    notification: { title, body },
+    android: {
+      priority: "high",
+      ttl: CHAT_ANDROID_TTL_MS,
+      notification: {
+        channelId: "chat_messages_v1",
+        tag: BASE,
+        visibility: "private",
+      },
+    },
   };
 }
 
@@ -211,6 +222,14 @@ describe("notifyChatMessage", () => {
         iosMessage(BOB_IOS_TOKEN, "iphone"),
       ]),
     );
+    const android = sender.messages.find(
+      (message) => message.platform === "android",
+    );
+    expect(android?.platform).toBe("android");
+    if (android?.platform === "android") {
+      expect(android.android.notification.tag).toBe(BASE);
+      expect(android.android.notification.channelId).toBe("chat_messages_v1");
+    }
   });
 
   test("a missing base name falls back to MoonBase", async () => {
