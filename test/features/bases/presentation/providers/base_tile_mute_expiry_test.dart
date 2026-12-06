@@ -13,10 +13,10 @@ import 'package:moonbase_skeleton/features/notifications/presentation/providers/
 void main() {
   test('timed mute clears the tile icon when it expires', () {
     fakeAsync((async) {
-      const Base base = Base(
-        id: BaseId('base1'),
+      final Base base = Base(
+        id: const BaseId('base1'),
         name: 'Family',
-        ownerUserId: UserId('bob'),
+        ownerUserId: const UserId('bob'),
         createdAt: DateTime.utc(2024, 1, 1),
       );
       final DateTime until = clock.now().add(const Duration(hours: 1));
