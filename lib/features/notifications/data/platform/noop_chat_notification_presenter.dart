@@ -10,21 +10,22 @@ class NoopChatNotificationPresenter implements ChatNotificationPresenter {
     required String baseName,
     required String senderName,
     required String preview,
+    required String recipientUid,
     DateTime? sentAt,
   }) async {}
 
   @override
   Future<void> appendOwnReply({
     required String baseId,
-    required String baseName,
     required String text,
+    String? baseName,
   }) async {}
 
   @override
   Future<void> appendStatus({
     required String baseId,
-    required String baseName,
     required String text,
+    String? baseName,
   }) async {}
 
   @override

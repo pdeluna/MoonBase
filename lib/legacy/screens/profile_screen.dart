@@ -11,6 +11,7 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/user_colo
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/answer_without_unlocking_switch.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/call_sounds_switch.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/reply_without_unlocking_switch.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_alerts_switch.dart';
 import 'package:moonbase_skeleton/features/theme/presentation/providers/theme_providers.dart';
 
@@ -113,8 +114,10 @@ class ProfileScreen extends ConsumerWidget {
             },
           ),
           const CallSoundsSwitch(),
-          if (defaultTargetPlatform == TargetPlatform.android)
+          if (defaultTargetPlatform == TargetPlatform.android) ...[
             const AnswerWithoutUnlockingSwitch(),
+            const ReplyWithoutUnlockingSwitch(),
+          ],
           if (bases != null && bases.isNotEmpty) ...[
             const ListTile(
               title: Text(

@@ -17,7 +17,11 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/call_pro
 import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:moonbase_skeleton/chat_push.dart';
+import 'package:moonbase_skeleton/core/di/providers.dart';
+import 'package:moonbase_skeleton/features/calls/data/platform/device_lock_for_platform.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/local_chat_notification_presenter.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/chat_notification_payload.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/decide_notification_open.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
@@ -131,14 +135,23 @@ final chatLocalNotificationBindingProvider = Provider<void>((ref) {
   if (presenter is! LocalChatNotificationPresenter) return;
 
   void onTapPayload(String? payload) {
-    final String baseId = payload?.trim() ?? '';
-    if (baseId.isEmpty) return;
+    final String? baseId = chatNotificationBaseId(payload);
+    if (baseId == null || baseId.isEmpty) return;
     ref.read(pendingNotificationBaseIdProvider.notifier).state = baseId;
   }
 
   void onResponse(NotificationResponse response) {
-    // Reply actions are Part 3. Body taps use the payload base id.
-    if (response.actionId == kChatReplyActionId) return;
+    if (response.actionId == kChatReplyActionId) {
+      unawaited(
+        dispatchFlnChatNotificationResponse(
+          response,
+          presenter: presenter,
+          deviceLock: deviceLockForPlatform(),
+          prefs: ref.read(sharedPrefsProvider),
+        ),
+      );
+      return;
+    }
     onTapPayload(response.payload);
   }
 

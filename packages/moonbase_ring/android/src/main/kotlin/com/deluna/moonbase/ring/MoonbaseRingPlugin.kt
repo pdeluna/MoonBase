@@ -287,6 +287,10 @@ class MoonbaseRingPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewInten
                     }
                     requestDismissKeyguard(activity, result)
                 }
+                "isDeviceLocked" -> {
+                    val keyguard = context.getSystemService(KeyguardManager::class.java)
+                    result.success(keyguard?.isKeyguardLocked == true)
+                }
                 else -> result.notImplemented()
             }
         } catch (error: Exception) {

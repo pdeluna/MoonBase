@@ -1,5 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:moonbase_skeleton/chat_push.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/chat_notification_payload.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/keep_last.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
 
@@ -91,6 +92,7 @@ class LocalChatNotificationPresenter implements ChatNotificationPresenter {
     required String baseName,
     required String senderName,
     required String preview,
+    required String recipientUid,
     DateTime? sentAt,
   }) async {
     await ensureInitialized();
@@ -105,6 +107,7 @@ class LocalChatNotificationPresenter implements ChatNotificationPresenter {
     await _showStack(
       baseId: baseId,
       baseName: baseName,
+      recipientUid: recipientUid,
       messages: keepLastN(messages, kChatStackMaxMessages),
     );
   }
@@ -112,16 +115,19 @@ class LocalChatNotificationPresenter implements ChatNotificationPresenter {
   @override
   Future<void> appendOwnReply({
     required String baseId,
-    required String baseName,
     required String text,
+    String? baseName,
   }) async {
     await ensureInitialized();
-    final List<Message> messages = await _readStack(baseId);
+    final MessagingStyleInformation? style = await _readStyle(baseId);
+    final List<Message> messages =
+        List<Message>.of(style?.messages ?? const <Message>[]);
     // null person = "you" in MessagingStyle (see FLN Message.person docs).
     messages.add(Message(text, DateTime.now(), null));
     await _showStack(
       baseId: baseId,
-      baseName: baseName,
+      baseName: _resolveBaseName(baseName, style),
+      recipientUid: await _readRecipientUid(baseId),
       messages: keepLastN(messages, kChatStackMaxMessages),
       silent: true,
     );
@@ -130,17 +136,20 @@ class LocalChatNotificationPresenter implements ChatNotificationPresenter {
   @override
   Future<void> appendStatus({
     required String baseId,
-    required String baseName,
     required String text,
+    String? baseName,
   }) async {
     await ensureInitialized();
-    final List<Message> messages = await _readStack(baseId);
+    final MessagingStyleInformation? style = await _readStyle(baseId);
+    final List<Message> messages =
+        List<Message>.of(style?.messages ?? const <Message>[]);
     messages.add(
       Message(text, DateTime.now(), const Person(name: 'MoonBase', bot: true)),
     );
     await _showStack(
       baseId: baseId,
-      baseName: baseName,
+      baseName: _resolveBaseName(baseName, style),
+      recipientUid: await _readRecipientUid(baseId),
       messages: keepLastN(messages, kChatStackMaxMessages),
       silent: true,
     );
@@ -153,20 +162,51 @@ class LocalChatNotificationPresenter implements ChatNotificationPresenter {
   }
 
   Future<List<Message>> _readStack(String baseId) async {
+    final MessagingStyleInformation? style = await _readStyle(baseId);
+    return List<Message>.of(style?.messages ?? const <Message>[]);
+  }
+
+  Future<MessagingStyleInformation?> _readStyle(String baseId) {
     final AndroidFlutterLocalNotificationsPlugin? android = _plugin
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
-    final MessagingStyleInformation? style =
-        await android?.getActiveNotificationMessagingStyle(
-      id: kChatNotificationId,
-      tag: baseId,
-    );
-    return List<Message>.of(style?.messages ?? const <Message>[]);
+    return android?.getActiveNotificationMessagingStyle(
+          id: kChatNotificationId,
+          tag: baseId,
+        ) ??
+        Future<MessagingStyleInformation?>.value(null);
+  }
+
+  Future<String> _readRecipientUid(String baseId) async {
+    final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    final List<ActiveNotification>? active =
+        await android?.getActiveNotifications();
+    if (active == null) return '';
+    for (final ActiveNotification notification in active) {
+      if (notification.id == kChatNotificationId &&
+          notification.tag == baseId) {
+        return parseChatNotificationPayload(notification.payload)
+                ?.recipientUid ??
+            '';
+      }
+    }
+    return '';
+  }
+
+  String _resolveBaseName(String? baseName, MessagingStyleInformation? style) {
+    final String? fromArg = baseName?.trim();
+    if (fromArg != null && fromArg.isNotEmpty) return fromArg;
+    final String? fromStyle = style?.conversationTitle?.trim();
+    if (fromStyle != null && fromStyle.isNotEmpty) return fromStyle;
+    return 'MoonBase';
   }
 
   Future<void> _showStack({
     required String baseId,
     required String baseName,
+    required String recipientUid,
     required List<Message> messages,
     bool silent = false,
   }) async {
@@ -207,7 +247,10 @@ class LocalChatNotificationPresenter implements ChatNotificationPresenter {
       title: baseName,
       body: messages.isEmpty ? null : messages.last.text,
       notificationDetails: NotificationDetails(android: android),
-      payload: baseId,
+      payload: encodeChatNotificationPayload(
+        baseId: baseId,
+        recipientUid: recipientUid,
+      ),
     );
   }
 }

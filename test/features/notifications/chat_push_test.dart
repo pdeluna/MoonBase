@@ -166,6 +166,7 @@ class _RecordingChat implements ChatNotificationPresenter {
     required String baseName,
     required String senderName,
     required String preview,
+    required String recipientUid,
     DateTime? sentAt,
   }) async {
     shown += 1;
@@ -174,15 +175,15 @@ class _RecordingChat implements ChatNotificationPresenter {
   @override
   Future<void> appendOwnReply({
     required String baseId,
-    required String baseName,
     required String text,
+    String? baseName,
   }) async {}
 
   @override
   Future<void> appendStatus({
     required String baseId,
-    required String baseName,
     required String text,
+    String? baseName,
   }) async {}
 
   @override
