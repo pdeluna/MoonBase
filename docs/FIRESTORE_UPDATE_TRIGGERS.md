@@ -147,6 +147,8 @@ not another text-predicate exception.
 
 **Parked as:** no ownership transfer; no last-owner-leave; do not build.
 
+**Member leave (Dec 2026):** members can leave from the app: long-press a base in the sidebar, then **Leave Base**. `LeaveBase` deletes the member's `locations/{uid}` doc first, because only a member can delete their own, and stops if that fails. Owners aren't offered Leave until this trigger is picked up.
+
 **Rules (today):** no transfer path; base update pins `ownerUid` (~117: `request.resource.data.ownerUid == resource.data.ownerUid`).
 
 **Trigger:** “hand off or abandon my base” becomes a feature.

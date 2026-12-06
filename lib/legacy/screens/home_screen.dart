@@ -115,7 +115,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           actions: [
             IconButton(
               onPressed: () {
-                final selectedBase = ref.read(refactored.selectedBaseProvider);
+                // Same provider as the app bar title, which falls back to
+                // the last-accessed base on launch.
+                final selectedBase =
+                    ref.read(refactored.effectiveSelectedBaseProvider);
                 if (selectedBase != null) {
                   context.go('/invites');
                 } else {

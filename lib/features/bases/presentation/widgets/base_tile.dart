@@ -108,7 +108,7 @@ class BaseTile extends ConsumerWidget {
             // Base not found
           }
         },
-        onLongPress: vm.isOwner ? onLongPress : null,
+        onLongPress: onLongPress,
       ),
     );
   }
