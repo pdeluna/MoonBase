@@ -26,5 +26,6 @@ include V3 (video tiles and camera controls).
 | 18 | The person on your stage turns their camera off, then on | Your stage falls back, then returns to them |
 | 19 | Grid toggle with two cameras on, then with three or four people (mixed camera and audio) | Grid shows only video people as equal tiles that fill the screen (two split top and bottom); audio-only people stay small avatars above; tapping a tile returns to stage view with that person |
 | 20 | Control bar | Mute, speaker, camera, flip (only with the camera on), ring and leave all work |
+| 21 | Stage view with video | The staged person fills the whole screen edge to edge; the timer, strip and controls float over it and stay readable on bright and dark video. Tapping the video hides and shows them |
 
 iOS checks are pending the Mac day.

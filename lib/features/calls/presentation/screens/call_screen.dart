@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
@@ -60,6 +61,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   /// Grid vs stage view. Ignored in the voice layout; resets on dispose.
   var _gridView = false;
 
+  /// Stage-view chrome (status, strip, name chip, controls). Resets when
+  /// switching views or when the screen is disposed.
+  var _overlaysVisible = true;
+
   CallScope get _scope => CallScope.base(BaseId(widget.baseId));
 
   @override
@@ -91,78 +96,104 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final layout = resolveCallStage(state.participants, _selectedStage);
     final bool videoLayout = layout.staged != null;
     final bool showGrid = videoLayout && _gridView;
+    final bool stageFullscreen = videoLayout && !showGrid;
     final bool canPopNavigator = Navigator.of(context).canPop();
+
+    final scaffold = Scaffold(
+      extendBodyBehindAppBar: stageFullscreen,
+      appBar: AppBar(
+        title: const Text('Call'),
+        backgroundColor: stageFullscreen ? Colors.transparent : null,
+        elevation: stageFullscreen ? 0 : null,
+        scrolledUnderElevation: stageFullscreen ? 0 : null,
+        forceMaterialTransparency: stageFullscreen,
+        foregroundColor: stageFullscreen ? Colors.white : null,
+        // Locked accept uses go(), so the stack is empty and implyLeading
+        // would hide Back. Always show it and route through [_onBack].
+        leading: BackButton(onPressed: () => _onBack(claim)),
+        actions: [
+          if (videoLayout)
+            IconButton(
+              key: const Key('call-view-toggle'),
+              icon: Icon(
+                showGrid ? Icons.view_agenda : Icons.grid_view,
+              ),
+              tooltip: showGrid ? 'Stage view' : 'Grid view',
+              onPressed: () {
+                setState(() {
+                  _gridView = !_gridView;
+                  _overlaysVisible = true;
+                });
+              },
+            ),
+        ],
+      ),
+      body: stageFullscreen
+          ? _FullscreenStage(
+              layout: layout,
+              scope: _scope,
+              state: state,
+              claim: claim,
+              baseId: widget.baseId,
+              showToggles: showToggles,
+              overlaysVisible: _overlaysVisible,
+              onToggleOverlays: () {
+                setState(() => _overlaysVisible = !_overlaysVisible);
+              },
+              onSelectStrip: _selectStage,
+            )
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: DefaultTextStyle.merge(
+                    style: Theme.of(context).textTheme.titleMedium,
+                    child: state.connectedSince != null
+                        ? Row(
+                            children: [
+                              Text(_status(state)),
+                              const Text(' · '),
+                              CallElapsedText(since: state.connectedSince!),
+                            ],
+                          )
+                        : Text(_status(state)),
+                  ),
+                ),
+                Expanded(
+                  child: videoLayout
+                      ? _GridBody(
+                          layout: layout,
+                          scope: _scope,
+                          onSelect: _selectAndStage,
+                        )
+                      : _VoiceGrid(
+                          participants: state.participants,
+                          scope: _scope,
+                        ),
+                ),
+                _ControlBar(
+                  scope: _scope,
+                  state: state,
+                  claim: claim,
+                  baseId: widget.baseId,
+                  showToggles: showToggles,
+                ),
+              ],
+            ),
+    );
+
     return PopScope(
       canPop: claim == null && canPopNavigator,
       onPopInvokedWithResult: (bool didPop, Object? result) {
         if (didPop) return;
         _onBack(claim);
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Call'),
-          // Locked accept uses go(), so the stack is empty and implyLeading
-          // would hide Back. Always show it and route through [_onBack].
-          leading: BackButton(onPressed: () => _onBack(claim)),
-          actions: [
-            if (videoLayout)
-              IconButton(
-                key: const Key('call-view-toggle'),
-                icon: Icon(
-                  showGrid ? Icons.view_agenda : Icons.grid_view,
-                ),
-                tooltip: showGrid ? 'Stage view' : 'Grid view',
-                onPressed: () {
-                  setState(() => _gridView = !_gridView);
-                },
-              ),
-          ],
-        ),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: DefaultTextStyle.merge(
-                style: Theme.of(context).textTheme.titleMedium,
-                child: state.connectedSince != null
-                    ? Row(
-                        children: [
-                          Text(_status(state)),
-                          const Text(' · '),
-                          CallElapsedText(since: state.connectedSince!),
-                        ],
-                      )
-                    : Text(_status(state)),
-              ),
-            ),
-            Expanded(
-              child: videoLayout
-                  ? (showGrid
-                      ? _GridBody(
-                          layout: layout,
-                          scope: _scope,
-                          onSelect: _selectAndStage,
-                        )
-                      : _StageBody(
-                          layout: layout,
-                          scope: _scope,
-                          onSelectStrip: _selectStage,
-                        ))
-                  : _VoiceGrid(
-                      participants: state.participants,
-                      scope: _scope,
-                    ),
-            ),
-            _ControlBar(
-              scope: _scope,
-              state: state,
-              claim: claim,
-              baseId: widget.baseId,
-              showToggles: showToggles,
-            ),
-          ],
-        ),
-      ),
+      child: stageFullscreen
+          ? AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle.light,
+              child: scaffold,
+            )
+          : scaffold,
     );
   }
 
@@ -174,6 +205,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     setState(() {
       _selectedStage = userId;
       _gridView = false;
+      _overlaysVisible = true;
     });
   }
 
@@ -247,6 +279,258 @@ String _status(CallState state) {
   }
 }
 
+const _overlayFade = Duration(milliseconds: 200);
+const _overlayScrim = Color(0x8C000000); // black ~55%
+
+/// FaceTime-style stage: edge-to-edge video with floating chrome.
+class _FullscreenStage extends StatelessWidget {
+  const _FullscreenStage({
+    required this.layout,
+    required this.scope,
+    required this.state,
+    required this.claim,
+    required this.baseId,
+    required this.showToggles,
+    required this.overlaysVisible,
+    required this.onToggleOverlays,
+    required this.onSelectStrip,
+  });
+
+  final CallStageLayout layout;
+  final CallScope scope;
+  final CallState state;
+  final LockedCall? claim;
+  final String baseId;
+  final bool showToggles;
+  final bool overlaysVisible;
+  final VoidCallback onToggleOverlays;
+  final ValueChanged<UserId> onSelectStrip;
+
+  @override
+  Widget build(BuildContext context) {
+    final staged = layout.staged!;
+    final stripHasItems =
+        layout.stripVideo.isNotEmpty || layout.audioOnly.isNotEmpty;
+    const statusStyle = TextStyle(
+      color: Colors.white,
+      fontSize: 16,
+      fontWeight: FontWeight.w500,
+      shadows: [
+        Shadow(blurRadius: 6, color: Color(0x99000000)),
+      ],
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onToggleOverlays,
+            child: _StageFill(
+              key: ValueKey('stage-${staged.userId.value}'),
+              participant: staged,
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            ignoring: !overlaysVisible,
+            child: AnimatedOpacity(
+              opacity: overlaysVisible ? 1 : 0,
+              duration: _overlayFade,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [_overlayScrim, Color(0x00000000)],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    // Sit below the transparent app bar.
+                    padding: const EdgeInsets.only(top: kToolbarHeight),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: DefaultTextStyle.merge(
+                            style: statusStyle,
+                            child: state.connectedSince != null
+                                ? Row(
+                                    children: [
+                                      Text(_status(state)),
+                                      const Text(' · '),
+                                      CallElapsedText(
+                                        since: state.connectedSince!,
+                                      ),
+                                    ],
+                                  )
+                                : Text(_status(state)),
+                          ),
+                        ),
+                        if (stripHasItems)
+                          _ParticipantStrip(
+                            video: layout.stripVideo,
+                            audioOnly: layout.audioOnly,
+                            scope: scope,
+                            onSelectVideo: onSelectStrip,
+                            floating: true,
+                          ),
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            ignoring: !overlaysVisible,
+            child: AnimatedOpacity(
+              opacity: overlaysVisible ? 1 : 0,
+              duration: _overlayFade,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), _overlayScrim],
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        child: _StageNameChip(
+                          key: const Key('stage-name-chip'),
+                          participant: staged,
+                        ),
+                      ),
+                      _ControlBar(
+                        scope: scope,
+                        state: state,
+                        claim: claim,
+                        baseId: baseId,
+                        showToggles: showToggles,
+                        overVideo: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Edge-to-edge stage video: cover fit, no padding, corners, or border.
+class _StageFill extends ConsumerWidget {
+  const _StageFill({
+    super.key,
+    required this.participant,
+  });
+
+  final CallParticipant participant;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final presentation = ref.watch(
+      memberPresentationProvider(participant.userId.value),
+    );
+    final name = _participantName(presentation.nickname, participant);
+    final colors = Theme.of(context).colorScheme;
+    final avatar = _Avatar(
+      name: name,
+      background: colors.surfaceContainerHighest,
+      nameColor: presentation.nameColor,
+    );
+    if (!participant.isCameraOn) return avatar;
+    return ref.watch(callVideoViewsProvider).participantVideo(
+          participant.userId,
+          source: CallVideoSource.camera,
+          isLocal: participant.isLocal,
+          placeholder: avatar,
+          fit: CallVideoFit.cover,
+        );
+  }
+}
+
+class _StageNameChip extends ConsumerWidget {
+  const _StageNameChip({
+    super.key,
+    required this.participant,
+  });
+
+  final CallParticipant participant;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final presentation = ref.watch(
+      memberPresentationProvider(participant.userId.value),
+    );
+    final name = _participantName(presentation.nickname, participant);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                name,
+                style: const TextStyle(color: Colors.white),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+              ),
+            ),
+            if (participant.isLocal) ...[
+              const SizedBox(width: 4),
+              const Text('(you)', style: TextStyle(color: Colors.white70)),
+            ],
+            if (participant.isMuted) ...[
+              const SizedBox(width: 6),
+              const Icon(Icons.mic_off, size: 16, color: Colors.white, semanticLabel: 'Muted'),
+            ],
+            if (participant.isSpeaking) ...[
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.graphic_eq,
+                size: 16,
+                color: Colors.white,
+                semanticLabel: 'Speaking',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Today's tile grid for voice (no cameras on).
 class _VoiceGrid extends StatelessWidget {
   const _VoiceGrid({
@@ -296,47 +580,6 @@ class _VoiceGrid extends StatelessWidget {
   }
 }
 
-class _StageBody extends StatelessWidget {
-  const _StageBody({
-    required this.layout,
-    required this.scope,
-    required this.onSelectStrip,
-  });
-
-  final CallStageLayout layout;
-  final CallScope scope;
-  final ValueChanged<UserId> onSelectStrip;
-
-  @override
-  Widget build(BuildContext context) {
-    final staged = layout.staged!;
-    final stripHasItems =
-        layout.stripVideo.isNotEmpty || layout.audioOnly.isNotEmpty;
-    return Column(
-      children: [
-        if (stripHasItems)
-          _ParticipantStrip(
-            video: layout.stripVideo,
-            audioOnly: layout.audioOnly,
-            scope: scope,
-            onSelectVideo: onSelectStrip,
-          ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: _ParticipantTile(
-              key: ValueKey('stage-${staged.userId.value}'),
-              participant: staged,
-              scope: scope,
-              fit: CallVideoFit.contain,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _GridBody extends StatelessWidget {
   const _GridBody({
     required this.layout,
@@ -372,15 +615,46 @@ class _ParticipantStrip extends StatelessWidget {
     required this.audioOnly,
     required this.scope,
     required this.onSelectVideo,
+    this.floating = false,
   });
 
   final List<CallParticipant> video;
   final List<CallParticipant> audioOnly;
   final CallScope scope;
   final ValueChanged<UserId> onSelectVideo;
+  final bool floating;
 
   @override
   Widget build(BuildContext context) {
+    Widget videoTile(CallParticipant participant) {
+      final tile = SizedBox(
+        width: 96,
+        height: 128,
+        child: _ParticipantTile(
+          key: ValueKey('strip-${participant.userId.value}'),
+          participant: participant,
+          scope: scope,
+          fit: CallVideoFit.cover,
+          compact: true,
+          onTap: () => onSelectVideo(participant.userId),
+        ),
+      );
+      if (!floating) return tile;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: tile,
+      );
+    }
+
     return SizedBox(
       height: 136,
       child: SingleChildScrollView(
@@ -390,18 +664,7 @@ class _ParticipantStrip extends StatelessWidget {
           children: [
             for (var i = 0; i < video.length; i++) ...[
               if (i > 0) const SizedBox(width: 8),
-              SizedBox(
-                width: 96,
-                height: 128,
-                child: _ParticipantTile(
-                  key: ValueKey('strip-${video[i].userId.value}'),
-                  participant: video[i],
-                  scope: scope,
-                  fit: CallVideoFit.cover,
-                  compact: true,
-                  onTap: () => onSelectVideo(video[i].userId),
-                ),
-              ),
+              videoTile(video[i]),
             ],
             if (video.isNotEmpty && audioOnly.isNotEmpty)
               const SizedBox(width: 8),
@@ -541,6 +804,7 @@ class _ControlBar extends ConsumerWidget {
     required this.claim,
     required this.baseId,
     required this.showToggles,
+    this.overVideo = false,
   });
 
   final CallScope scope;
@@ -548,102 +812,145 @@ class _ControlBar extends ConsumerWidget {
   final LockedCall? claim;
   final String baseId;
   final bool showToggles;
+  final bool overVideo;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
     final controller = ref.read(callControllerProvider(scope).notifier);
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            if (showToggles) ...[
-              Semantics(
-                toggled: state.isMuted,
-                button: true,
-                child: IconButton(
-                  icon: Icon(state.isMuted ? Icons.mic_off : Icons.mic),
-                  tooltip: state.isMuted ? 'Unmute' : 'Mute',
-                  onPressed: () {
-                    unawaited(controller.toggleMute());
-                  },
-                ),
-              ),
-              Semantics(
-                toggled: state.isSpeakerOn,
-                button: true,
-                child: IconButton(
-                  icon: Icon(
-                    state.isSpeakerOn ? Icons.volume_up : Icons.volume_down,
-                  ),
-                  tooltip: state.isSpeakerOn ? 'Speaker on' : 'Speaker off',
-                  onPressed: () {
-                    unawaited(controller.toggleSpeaker());
-                  },
-                ),
-              ),
-              Semantics(
-                toggled: state.isCameraOn,
-                button: true,
-                child: IconButton(
-                  key: const Key('call-camera'),
-                  icon: Icon(
-                    state.isCameraOn ? Icons.videocam : Icons.videocam_off,
-                  ),
-                  tooltip: 'Camera',
-                  onPressed: state.isCameraChanging
-                      ? null
-                      : () {
-                          unawaited(controller.toggleCamera());
-                        },
-                ),
-              ),
-              if (state.isCameraOn)
-                IconButton(
-                  icon: const Icon(Icons.cameraswitch),
-                  tooltip: 'Flip camera',
-                  onPressed: () {
-                    unawaited(controller.switchCamera());
-                  },
-                ),
-              if (claim == null && state.callId != null)
-                IconButton(
-                  key: const Key('call-ring'),
-                  icon: const Icon(Icons.notifications_active),
-                  tooltip: 'Ring',
-                  onPressed: () {
-                    final callId = state.callId;
-                    if (callId == null) return;
-                    unawaited(
-                      RingSheet.show(
-                        context,
-                        RingScope(
-                          baseId: BaseId(baseId),
-                          callId: callId,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-            ],
-            IconButton.filled(
-              style: IconButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: colors.onError,
-              ),
-              icon: const Icon(Icons.call_end),
-              tooltip: 'Leave',
+
+    Widget toggleButton({
+      Key? key,
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback? onPressed,
+      required bool toggled,
+    }) {
+      final button = overVideo
+          ? IconButton.filledTonal(
+              key: key,
+              icon: Icon(icon),
+              tooltip: tooltip,
+              onPressed: onPressed,
+            )
+          : IconButton(
+              key: key,
+              icon: Icon(icon),
+              tooltip: tooltip,
+              onPressed: onPressed,
+            );
+      return Semantics(
+        toggled: toggled,
+        button: true,
+        child: button,
+      );
+    }
+
+    final bar = Padding(
+      padding: EdgeInsets.fromLTRB(8, 4, 8, overVideo ? 8 : 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          if (showToggles) ...[
+            toggleButton(
+              icon: state.isMuted ? Icons.mic_off : Icons.mic,
+              tooltip: state.isMuted ? 'Unmute' : 'Mute',
+              toggled: state.isMuted,
               onPressed: () {
-                unawaited(controller.leave());
+                unawaited(controller.toggleMute());
               },
             ),
+            toggleButton(
+              icon: state.isSpeakerOn ? Icons.volume_up : Icons.volume_down,
+              tooltip: state.isSpeakerOn ? 'Speaker on' : 'Speaker off',
+              toggled: state.isSpeakerOn,
+              onPressed: () {
+                unawaited(controller.toggleSpeaker());
+              },
+            ),
+            toggleButton(
+              key: const Key('call-camera'),
+              icon: state.isCameraOn ? Icons.videocam : Icons.videocam_off,
+              tooltip: 'Camera',
+              toggled: state.isCameraOn,
+              onPressed: state.isCameraChanging
+                  ? null
+                  : () {
+                      unawaited(controller.toggleCamera());
+                    },
+            ),
+            if (state.isCameraOn)
+              overVideo
+                  ? IconButton.filledTonal(
+                      icon: const Icon(Icons.cameraswitch),
+                      tooltip: 'Flip camera',
+                      onPressed: () {
+                        unawaited(controller.switchCamera());
+                      },
+                    )
+                  : IconButton(
+                      icon: const Icon(Icons.cameraswitch),
+                      tooltip: 'Flip camera',
+                      onPressed: () {
+                        unawaited(controller.switchCamera());
+                      },
+                    ),
+            if (claim == null && state.callId != null)
+              overVideo
+                  ? IconButton.filledTonal(
+                      key: const Key('call-ring'),
+                      icon: const Icon(Icons.notifications_active),
+                      tooltip: 'Ring',
+                      onPressed: () {
+                        final callId = state.callId;
+                        if (callId == null) return;
+                        unawaited(
+                          RingSheet.show(
+                            context,
+                            RingScope(
+                              baseId: BaseId(baseId),
+                              callId: callId,
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  : IconButton(
+                      key: const Key('call-ring'),
+                      icon: const Icon(Icons.notifications_active),
+                      tooltip: 'Ring',
+                      onPressed: () {
+                        final callId = state.callId;
+                        if (callId == null) return;
+                        unawaited(
+                          RingSheet.show(
+                            context,
+                            RingScope(
+                              baseId: BaseId(baseId),
+                              callId: callId,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
           ],
-        ),
+          IconButton.filled(
+            style: IconButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
+            icon: const Icon(Icons.call_end),
+            tooltip: 'Leave',
+            onPressed: () {
+              unawaited(controller.leave());
+            },
+          ),
+        ],
       ),
     );
+
+    if (overVideo) return bar;
+    return SafeArea(top: false, child: bar);
   }
 }
 
@@ -809,7 +1116,11 @@ class _AudioOnlyAvatar extends ConsumerWidget {
                     ),
                     child: const Padding(
                       padding: EdgeInsets.all(2),
-                      child: Icon(Icons.mic_off, size: 16, semanticLabel: 'Muted'),
+                      child: Icon(
+                        Icons.mic_off,
+                        size: 16,
+                        semanticLabel: 'Muted',
+                      ),
                     ),
                   ),
                 ),

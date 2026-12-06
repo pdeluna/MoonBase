@@ -753,8 +753,7 @@ void main() {
     expect(find.byTooltip('Grid view'), findsOneWidget);
   });
 
-  testWidgets('stage passes contain fit; strip and grid pass cover',
-      (tester) async {
+  testWidgets('stage, strip and grid all pass cover fit', (tester) async {
     const callId = CallId('call-1');
     const localOn = CallParticipant(
       userId: UserId('alice'),
@@ -816,11 +815,8 @@ void main() {
     );
     await openCall(tester, router);
 
-    expect(
-      recorder.fitsFor('bob-bob-bob'),
-      contains(CallVideoFit.contain),
-    );
-    expect(recorder.fitsFor('alice'), contains(CallVideoFit.cover));
+    expect(recorder.fitsFor('bob-bob-bob'), everyElement(CallVideoFit.cover));
+    expect(recorder.fitsFor('alice'), everyElement(CallVideoFit.cover));
 
     recorder.calls.clear();
     await tester.tap(find.byKey(const Key('call-view-toggle')));
@@ -828,6 +824,293 @@ void main() {
 
     expect(recorder.fitsFor('alice'), everyElement(CallVideoFit.cover));
     expect(recorder.fitsFor('bob-bob-bob'), everyElement(CallVideoFit.cover));
+  });
+
+  testWidgets('stage tile fills the screen edge to edge', (tester) async {
+    const callId = CallId('call-1');
+    const localOn = CallParticipant(
+      userId: UserId('alice'),
+      displayName: 'Ada',
+      isLocal: true,
+      isSpeaking: false,
+      isMuted: true,
+      isCameraOn: true,
+    );
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [localOn];
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+    final router = await pumpShell(tester);
+    await openCall(tester, router);
+
+    final stageSize =
+        tester.getSize(find.byKey(const ValueKey('stage-alice')));
+    final callScaffold = find.byWidgetPredicate(
+      (widget) => widget is Scaffold && widget.appBar != null,
+    );
+    expect(stageSize, tester.getSize(callScaffold));
+  });
+
+  testWidgets('stage app bar is transparent and body extends behind it',
+      (tester) async {
+    const callId = CallId('call-1');
+    const localOn = CallParticipant(
+      userId: UserId('alice'),
+      displayName: 'Ada',
+      isLocal: true,
+      isSpeaking: false,
+      isMuted: true,
+      isCameraOn: true,
+    );
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [localOn, _remote];
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+    final router = await pumpShell(tester);
+    await openCall(tester, router);
+
+    Scaffold callScaffold() {
+      return tester
+          .widgetList<Scaffold>(find.byType(Scaffold))
+          .firstWhere((scaffold) => scaffold.appBar != null);
+    }
+
+    var scaffold = callScaffold();
+    var appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(scaffold.extendBodyBehindAppBar, isTrue);
+    expect(appBar.backgroundColor, Colors.transparent);
+    expect(appBar.forceMaterialTransparency, isTrue);
+
+    await tester.tap(find.byKey(const Key('call-view-toggle')));
+    await tester.pump();
+    scaffold = callScaffold();
+    appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(scaffold.extendBodyBehindAppBar, isFalse);
+    expect(appBar.forceMaterialTransparency, isFalse);
+
+    harness.media.emit(
+      const CallSessionSnapshot(
+        state: CallSessionState.connected,
+        callId: callId,
+      ),
+      participants: const [_local, _remote],
+    );
+    await tester.pump();
+    scaffold = callScaffold();
+    expect(scaffold.extendBodyBehindAppBar, isFalse);
+  });
+
+  testWidgets('tapping the stage toggles overlays; grid switch resets them',
+      (tester) async {
+    const callId = CallId('call-1');
+    const localOn = CallParticipant(
+      userId: UserId('alice'),
+      displayName: 'Ada',
+      isLocal: true,
+      isSpeaking: false,
+      isMuted: true,
+      isCameraOn: true,
+    );
+    const remoteOn = CallParticipant(
+      userId: UserId('bob-bob-bob'),
+      displayName: 'Grace',
+      isLocal: false,
+      isSpeaking: false,
+      isMuted: false,
+      isCameraOn: true,
+    );
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [localOn, remoteOn];
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+    final router = await pumpShell(tester);
+    await openCall(tester, router);
+
+    expect(find.byTooltip('Leave').hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('strip-alice')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('stage-name-chip')).hitTestable(),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('stage-bob-bob-bob')));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Leave').hitTestable(), findsNothing);
+    expect(
+      find.byKey(const ValueKey('strip-alice')).hitTestable(),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('stage-name-chip')).hitTestable(),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('call-view-toggle')).hitTestable(), findsOneWidget);
+    expect(find.byType(BackButton).hitTestable(), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('stage-bob-bob-bob')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Leave').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('stage-bob-bob-bob')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Leave').hitTestable(), findsNothing);
+
+    await tester.tap(find.byKey(const Key('call-view-toggle')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('call-view-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Leave').hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const Key('stage-name-chip')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('stage shows the avatar placeholder while the track is missing',
+      (tester) async {
+    const callId = CallId('call-1');
+    const remoteOn = CallParticipant(
+      userId: UserId('bob-bob-bob'),
+      displayName: 'Grace',
+      isLocal: false,
+      isSpeaking: false,
+      isMuted: false,
+      isCameraOn: true,
+    );
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [_local, remoteOn];
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+    final router = GoRouter(
+      initialLocation: '/chat',
+      routes: [
+        GoRoute(
+          path: '/chat',
+          builder: (_, __) => const Scaffold(body: Text('chat-home')),
+        ),
+        GoRoute(
+          path: callRoutePath,
+          builder: (_, state) => CallScreen(
+            baseId: state.pathParameters['baseId']!,
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...harness.overrides,
+          callVideoViewsProvider.overrideWithValue(
+            const _PlaceholderReturningVideoViews(),
+          ),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await openCall(tester, router);
+
+    final stage = find.byKey(const ValueKey('stage-bob-bob-bob'));
+    expect(stage, findsOneWidget);
+    expect(find.descendant(of: stage, matching: find.text('G')), findsOneWidget);
+  });
+
+  testWidgets('stage name chip shows name and mute/speaking icons',
+      (tester) async {
+    const callId = CallId('call-1');
+    const remoteOn = CallParticipant(
+      userId: UserId('bob-bob-bob'),
+      displayName: 'Grace',
+      isLocal: false,
+      isSpeaking: true,
+      isMuted: true,
+      isCameraOn: true,
+    );
+    harness.media.current = const CallSessionSnapshot(
+      state: CallSessionState.connected,
+      callId: callId,
+    );
+    harness.media.currentParticipants = const [_local, remoteOn];
+    harness.repo.seed = LiveCallFeed(
+      call: Call(
+        id: callId,
+        scope: harness.scope,
+        status: CallStatus.live,
+        createdBy: const UserId('alice'),
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+      fromCache: false,
+    );
+    harness.start();
+    final router = await pumpShell(tester);
+    await openCall(tester, router);
+
+    final chip = find.byKey(const Key('stage-name-chip'));
+    expect(chip, findsOneWidget);
+    expect(find.descendant(of: chip, matching: find.text('Grace')), findsOneWidget);
+    expect(
+      find.descendant(of: chip, matching: find.byIcon(Icons.mic_off)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: chip, matching: find.byIcon(Icons.graphic_eq)),
+      findsOneWidget,
+    );
+    // Stage fill has no full-width name bar — only the chip names the stage.
+    final stage = find.byKey(const ValueKey('stage-bob-bob-bob'));
+    expect(find.descendant(of: stage, matching: find.text('Grace')), findsNothing);
   });
 
   testWidgets('control bar mic, speaker, camera, flip, ring and leave',
@@ -963,4 +1246,19 @@ class _RecordingVideoViews implements CallVideoViews {
     calls.add((id: id, fit: fit));
     return Container(key: Key('video-${id.value}'));
   }
+}
+
+/// Mimics a subscribed participant whose track has not arrived yet.
+class _PlaceholderReturningVideoViews implements CallVideoViews {
+  const _PlaceholderReturningVideoViews();
+
+  @override
+  Widget participantVideo(
+    UserId id, {
+    required CallVideoSource source,
+    required bool isLocal,
+    required Widget placeholder,
+    CallVideoFit fit = CallVideoFit.cover,
+  }) =>
+      placeholder;
 }
