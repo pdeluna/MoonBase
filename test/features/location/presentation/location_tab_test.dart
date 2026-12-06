@@ -1,0 +1,355 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:moonbase_skeleton/core/either.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
+import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
+import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
+    as bases;
+import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/stop_sharing_location.dart';
+import 'package:moonbase_skeleton/features/location/data/places/place_index.dart';
+import 'package:moonbase_skeleton/features/location/presentation/globe/globe_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/location_launch.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_view_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/place_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/share_location_dialog.dart';
+
+class _MockShare extends Mock implements ShareMyLocation {}
+
+class _MockStop extends Mock implements StopSharingLocation {}
+
+void main() {
+  final now = DateTime.utc(2026, 12, 20, 12);
+  final base = Base(
+    id: 'base1'.bid,
+    name: 'Family',
+    ownerUserId: 'mom'.uid,
+    createdAt: DateTime.utc(2026),
+  );
+
+  late _MockShare share;
+  late _MockStop stop;
+  late List<Uri> launched;
+
+  setUpAll(() {
+    registerFallbackValue(
+      ShareMyLocationParams(
+        baseId: base.id,
+        uid: 'me'.uid,
+        mayAskPermission: false,
+      ),
+    );
+    registerFallbackValue(
+      StopSharingLocationParams(baseId: base.id, uid: 'me'.uid),
+    );
+  });
+
+  setUp(() {
+    share = _MockShare();
+    stop = _MockStop();
+    launched = [];
+    when(() => share(any())).thenAnswer((_) async => const Right(null));
+    when(() => stop(any())).thenAnswer((_) async => const Right(null));
+  });
+
+  MemberLocation at(
+    String uid, {
+    Duration ago = Duration.zero,
+    double accuracyM = 10,
+  }) =>
+      MemberLocation(
+        uid: uid.uid,
+        lat: 35.6595,
+        lng: 139.7005,
+        accuracyM: accuracyM,
+        capturedAt: now.subtract(ago),
+      );
+
+  BaseMember member(String uid, String nickname) => BaseMember(
+        userId: uid.uid,
+        role: 'member',
+        nickname: nickname,
+        joinedAt: DateTime.utc(2026),
+      );
+
+  Future<void> pumpTab(
+    WidgetTester tester, {
+    List<MemberLocation> locations = const [],
+    Base? selected,
+    bool noBase = false,
+  }) async {
+    tester.view.physicalSize = const Size(1080, 2700);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final feed = LocationFeed(
+      locations: locations,
+      freshness: LocationFreshness.live,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          locationGlobeEnabledProvider.overrideWithValue(false),
+          locationStreetMapEnabledProvider.overrideWithValue(false),
+          bases.effectiveSelectedBaseProvider
+              .overrideWith((ref) => noBase ? null : (selected ?? base)),
+          currentUserIdProvider.overrideWithValue('me'),
+          baseLocationFeedProvider
+              .overrideWith((ref, baseId) => Stream.value(feed)),
+          locationMembersProvider.overrideWith(
+            (ref, baseId) async => [
+              member('me', 'Philip'),
+              member('mom', 'Mom'),
+              member('dad', 'Dad'),
+            ],
+          ),
+          locationNowProvider.overrideWith((ref) => Stream.value(now)),
+          locationClockProvider.overrideWithValue(() => now),
+          shareMyLocationUseCaseProvider.overrideWithValue(share),
+          stopSharingLocationUseCaseProvider.overrideWithValue(stop),
+          mapsLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return true;
+          }),
+          placeIndexProvider.overrideWith(
+            (ref) async => PlaceIndex.fromPlaces(
+              const [Place(35.6640, 139.6982, 'Shibuya')],
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: LocationTab())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+  }
+
+  bool switchValue(WidgetTester tester) => tester
+      .widget<SwitchListTile>(find.byKey(const Key('location-sharing-switch')))
+      .value;
+
+  testWidgets('with no base selected, asks the user to pick one',
+      (tester) async {
+    await pumpTab(tester, noBase: true);
+
+    expect(find.text(LocationTab.noBaseCopy), findsOneWidget);
+  });
+
+  testWidgets('the switch reads the feed: off without my doc', (tester) async {
+    await pumpTab(tester, locations: [at('mom')]);
+
+    expect(switchValue(tester), isFalse);
+  });
+
+  testWidgets('the switch reads the feed: on with my doc', (tester) async {
+    await pumpTab(tester, locations: [at('me')]);
+
+    expect(switchValue(tester), isTrue);
+  });
+
+  testWidgets('turning on asks first, and Cancel shares nothing',
+      (tester) async {
+    await pumpTab(tester);
+
+    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.pumpAndSettle();
+    expect(find.text(ShareLocationDialog.title), findsOneWidget);
+    expect(find.text(ShareLocationDialog.whoCopy('Family')), findsOneWidget);
+
+    await tester.tap(find.text(ShareLocationDialog.cancelLabel));
+    await tester.pumpAndSettle();
+
+    verifyNever(() => share(any()));
+  });
+
+  testWidgets('Share in the dialog shares, and may ask for permission',
+      (tester) async {
+    await pumpTab(tester);
+
+    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ShareLocationDialog.shareLabel));
+    await tester.pumpAndSettle();
+
+    final p = verify(() => share(captureAny())).captured.single
+        as ShareMyLocationParams;
+    expect(p.baseId, base.id);
+    expect(p.uid, 'me'.uid);
+    expect(p.mayAskPermission, isTrue);
+  });
+
+  testWidgets('turning off stops sharing with no dialog', (tester) async {
+    await pumpTab(tester, locations: [at('me')]);
+
+    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(ShareLocationDialog.title), findsNothing);
+    verify(() => stop(any())).called(1);
+  });
+
+  testWidgets('rows: you first, names, labels, approx, stale rows dimmed',
+      (tester) async {
+    await pumpTab(
+      tester,
+      locations: [
+        at('dad', ago: const Duration(minutes: 38), accuracyM: 900),
+        at('mom', ago: const Duration(hours: 3)),
+        at('me', ago: const Duration(minutes: 1)),
+      ],
+    );
+
+    double topOf(String uid) =>
+        tester.getTopLeft(find.byKey(ValueKey('location-row-$uid'))).dy;
+    expect(topOf('me'), lessThan(topOf('dad')));
+    expect(topOf('dad'), lessThan(topOf('mom')));
+    for (final name in ['You', 'Dad', 'Mom']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(
+      find.text(LocationRowTile.placeText('Shibuya')),
+      findsNWidgets(3),
+    );
+    expect(find.text('1 min ago'), findsOneWidget);
+    expect(find.text('38 min ago'), findsOneWidget);
+    expect(find.text('3 h ago'), findsOneWidget);
+    expect(find.text(LocationRowTile.approxLabel), findsOneWidget);
+
+    double opacityOf(String uid) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byKey(ValueKey('location-row-$uid')),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    final opacities = [opacityOf('me'), opacityOf('dad'), opacityOf('mom')];
+    expect(opacities, [1.0, 1.0, LocationRowTile.staleOpacity]);
+  });
+
+  testWidgets('nobody sharing shows the empty message', (tester) async {
+    await pumpTab(tester);
+
+    expect(find.text(LocationTab.nobodyCopy), findsOneWidget);
+  });
+
+  testWidgets('the list takes the bottom quarter of the tab', (tester) async {
+    await pumpTab(tester, locations: [at('me'), at('mom'), at('dad')]);
+
+    final tab = tester.getSize(find.byType(LocationTab));
+    final list = tester.getSize(find.byKey(const Key('location-list')));
+
+    expect(list.height, closeTo(tab.height / 4, 1));
+  });
+
+  testWidgets('Street switches the top view to the street map and back',
+      (tester) async {
+    await pumpTab(tester, locations: [at('me'), at('mom')]);
+
+    expect(find.text(LocationTab.streetLabel), findsOneWidget);
+    await tester.tap(find.byKey(const Key('location-view-toggle')));
+    await tester.pump();
+    expect(
+      find.byKey(const Key('location-street-placeholder')),
+      findsOneWidget,
+    );
+    expect(find.text(LocationTab.globeLabel), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('location-view-toggle')));
+    await tester.pump();
+    expect(
+      find.byKey(const Key('location-street-placeholder')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('no Street button when nobody is sharing', (tester) async {
+    await pumpTab(tester);
+
+    expect(find.byKey(const Key('location-view-toggle')), findsNothing);
+  });
+
+  testWidgets('Open in Maps launches the coordinates link', (tester) async {
+    await pumpTab(tester, locations: [at('mom')]);
+
+    await tester.tap(find.byTooltip(LocationRowTile.openMapsLabel));
+    await tester.pump();
+
+    expect(launched.single.queryParameters['query'], '35.659500,139.700500');
+  });
+
+  testWidgets('tapping a row asks the globe to face that member',
+      (tester) async {
+    await pumpTab(tester, locations: [at('mom')]);
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(LocationTab)));
+    final seen = <({String id, int seq})?>[];
+    final sub = container.listen<({String id, int seq})?>(
+      locationGlobeFocusProvider,
+      (previous, next) => seen.add(next),
+    );
+
+    await tester.tap(find.text('Mom'));
+    await tester.pump();
+    await tester.tap(find.text('Mom'));
+    await tester.pump();
+
+    expect(seen, [(id: 'mom', seq: 1), (id: 'mom', seq: 2)]);
+    sub.close();
+  });
+
+  Future<void> shareFailingWith(WidgetTester tester, Failure failure) async {
+    when(() => share(any())).thenAnswer((_) async => Left(failure));
+    await pumpTab(tester);
+    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ShareLocationDialog.shareLabel));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('location services off: the snackbar offers Open settings',
+      (tester) async {
+    await shareFailingWith(tester, const LocationServicesOffFailure());
+
+    expect(
+      find.text(const LocationServicesOffFailure().message),
+      findsOneWidget,
+    );
+    expect(find.text(LocationTab.openSettingsLabel), findsOneWidget);
+  });
+
+  testWidgets('permission refused: the snackbar offers Try again',
+      (tester) async {
+    await shareFailingWith(tester, const LocationPermissionFailure());
+
+    expect(find.text(LocationTab.tryAgainLabel), findsOneWidget);
+  });
+
+  testWidgets('a rules denial gets no settings button (D5)', (tester) async {
+    await shareFailingWith(tester, const PermissionDeniedFailure());
+
+    expect(find.text(LocationTab.openSettingsLabel), findsNothing);
+    expect(find.text(LocationTab.tryAgainLabel), findsNothing);
+  });
+
+  testWidgets('a timed-out write says it was saved on this phone (A3)',
+      (tester) async {
+    await shareFailingWith(tester, const NetworkTimeoutFailure());
+
+    expect(find.text(LocationTab.queuedCopy), findsOneWidget);
+  });
+}

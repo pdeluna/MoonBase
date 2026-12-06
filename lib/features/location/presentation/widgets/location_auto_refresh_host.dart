@@ -1,0 +1,85 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
+    as bases;
+import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+
+/// Zero-size, in `HomeScreen`'s `Stack` (like
+/// `CallNotificationPermissionGate`), so it lives as long as the home screen
+/// does, whichever tab is showing (A2).
+///
+/// It asks [LocationAutoRefresher] to refresh the user's own location:
+/// - when the selected base's feed first arrives (app open, base change);
+/// - when MoonBase returns to the foreground.
+///
+/// It reacts to `resumed` only, like `CallCameraPauser`. Closing the OS
+/// permission dialog can also produce `resumed`; the throttle absorbs it.
+class LocationAutoRefreshHost extends ConsumerStatefulWidget {
+  const LocationAutoRefreshHost({super.key});
+
+  @override
+  ConsumerState<LocationAutoRefreshHost> createState() =>
+      _LocationAutoRefreshHostState();
+}
+
+class _LocationAutoRefreshHostState
+    extends ConsumerState<LocationAutoRefreshHost>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _maybeRefresh();
+  }
+
+  void _maybeRefresh() {
+    if (!mounted) return;
+    final base = ref.read(bases.effectiveSelectedBaseProvider);
+    final uid = ref.read(currentUserIdProvider);
+    if (base == null || uid == null || uid.isEmpty) return;
+    final me = UserId(uid);
+    final feed = ref.read(baseLocationFeedProvider(base.id)).valueOrNull;
+    unawaited(
+      ref.read(locationAutoRefresherProvider).maybeRefresh(
+            baseId: base.id,
+            uid: me,
+            isSharing: feed?.isSharing(me) ?? false,
+          ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = ref.watch(bases.effectiveSelectedBaseProvider);
+    final uid = ref.watch(currentUserIdProvider);
+    if (base == null || uid == null || uid.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    // Watching keeps the base's feed subscription alive for the session.
+    ref.watch(baseLocationFeedProvider(base.id));
+    ref.listen<AsyncValue<LocationFeed>>(
+      baseLocationFeedProvider(base.id),
+      (previous, next) {
+        if (previous?.valueOrNull == null && next.valueOrNull != null) {
+          _maybeRefresh();
+        }
+      },
+    );
+    return const SizedBox.shrink();
+  }
+}

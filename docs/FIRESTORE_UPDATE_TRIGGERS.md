@@ -40,6 +40,18 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 24 | "Answer without unlocking" is a per-device setting anyone can change | Owner call controls add parent-managed settings | `memberSettings` field + plugin mirror |
 | 25 | Decline is local only | Callers need an instant "declined" state | `ringCall` decline action + `endedReason: declined` + sheet label |
 | 26 | `phoneCall` foreground service type undeclared to Play | Before the first Play Store release | Play Console declaration (no code) |
+| 27 | Location docs outlive leave / removal / `deleteBase` | Leave or remove-member UI ships, or `deleteBase` is next changed | Delete `locations/{uid}` in the same transaction; add a `deleteBase` sweep. Rules already allow it — no rules change |
+| 28 | Precise location (`ACCESS_FINE_LOCATION`) has no Play declaration | Before the first Play Store release | Play Console location declaration, or coarse-only plus the location button |
+| 29 | geolocator's `GeolocatorLocationService` (`foregroundServiceType="location"`) is merged in but never started | Before the first Play Store release | Remove it with `tools:node="remove"` after a device check that foreground fixes still work |
+| 30 | Location is foreground only | The family needs updates while the app is closed | Background permission, iOS Always, a location foreground service and Play review; the iOS CI guard must be changed on purpose |
+| 31 | Place names are town / district level, looked up offline | Street-level addresses are wanted | A geocoder sees coordinates (Google on Android, Apple on iOS), or offline street data (large) — decide the privacy trade-off first |
+| 32 | No "ask for location" | The family wants a fresh location from someone who hasn't opened the app | A push through the Phase B notification path that opens the app; the answer is still a foreground share |
+| 33 | **Partly resolved:** the globe stops at region scale; street level is the Google street map (D9) | — | See #35 for an offline street map |
+| 34 | Invites can't be revoked or expired from the app, and there's no remove-member UI | Before location sharing is turned on widely on kids' phones, or a code leaks | Invite expiry / revoke UI (rules already allow owner delete and `expiresAt`) + remove-member UI, with #27 |
+| 35 | The in-app street map uses Google, which sees the areas viewed | Google seeing viewed areas stops being acceptable, or offline maps are wanted for travel | Offline street packs (OpenStreetMap data per region) from Firebase Storage, drawn with `flutter_map`; replace `LocationStreetMap` |
+| 36 | The Android Maps key trusts only this PC's debug SHA-1 (release is signed with the debug key) | Building Android on another computer, or a real release keystore | Copy `debug.keystore`, or a second key chosen per build type in Gradle |
+| 37 | The globe's province and state lines and city names cover Canada, the US, Japan and the Philippines only | A sharer lives in or travels to another country | Add the country to `PROVINCE_COUNTRIES` and `CITY_COUNT` in `tool/build_globe_overlay.py`, run it, commit the asset |
+| 38 | Workarounds for two `flutter_earth_globe` 2.3.0 bugs: mirrored sun longitude and the atmosphere box shifting the Earth | Any upgrade of `flutter_earth_globe` | Re-test G11 and G17 with each workaround removed; keep only what's still needed |
 
 ---
 
@@ -134,6 +146,8 @@ not another text-predicate exception.
 ## 6 — Owner leave / transfer deferred
 
 **Parked as:** no ownership transfer; no last-owner-leave; do not build.
+
+**Member leave (Dec 2026):** members can leave from the app: long-press a base in the sidebar, then **Leave Base**. `LeaveBase` deletes the member's `locations/{uid}` doc first, because only a member can delete their own, and stops if that fails. Owners aren't offered Leave until this trigger is picked up.
 
 **Rules (today):** no transfer path; base update pins `ownerUid` (~117: `request.resource.data.ownerUid == resource.data.ownerUid`).
 
@@ -365,3 +379,128 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 | [`../firestore/tests/`](../firestore/tests/) | Firestore emulator deny/allow matrix |
 | [`../storage/tests/`](../storage/tests/) | Storage emulator deny/allow matrix |
 | [CLOUD_FIRESTORE_TEST_EXPANSION.md](CLOUD_FIRESTORE_TEST_EXPANSION.md) | Broader cloud test expansion plan |
+
+## 27 — Location docs outlive leave, removal and `deleteBase`
+
+**Parked as:** nothing deletes `locations/{uid}` when a member leaves or is removed, because neither flow has UI yet, and `deleteBase` doesn't sweep `locations` (same as `memberSettings`). Once members load, the client hides rows for uids that aren't members. Rules already allow the member (while still a member) and the owner to delete the doc.
+
+**Trigger:** leave or remove-member UI ships, or `deleteBase` is next changed.
+
+**Change:** delete `locations/{uid}` inside the same `runTransaction` as the membership change; add `locations` to the `deleteBase` sweep. No rules change.
+
+---
+
+## 28 — Precise location has no Play declaration
+
+**Parked as:** the app asks for `ACCESS_FINE_LOCATION` (users can still choose Approximate). Google Play now requires a declaration for precise location, enforced from late January 2027 for apps targeting Android 17. MoonBase isn't on Play.
+
+**Trigger:** before the first Play Store release.
+
+**Change:** fill in the Play Console declaration, or drop to coarse only and use Android's location button.
+
+---
+
+## 29 — geolocator's location foreground service is merged in but unused
+
+**Parked as:** `geolocator_android` declares `GeolocatorLocationService` with `foregroundServiceType="location"`. MoonBase never starts it (no `foregroundNotificationConfig`) and doesn't declare `FOREGROUND_SERVICE_LOCATION`.
+
+**Trigger:** before the first Play Store release (same review as #26).
+
+**Change:** `tools:node="remove"` on that service in the app manifest, then a device check that foreground fixes still work.
+
+---
+
+## 30 — Location is foreground only
+
+**Parked as:** no `ACCESS_BACKGROUND_LOCATION`, no iOS Always, no location background mode, no foreground service. CI fails on the iOS side if any of those appear.
+
+**Trigger:** the family needs updates while MoonBase is closed.
+
+**Change:** a separate project — permissions, a foreground service, Play background-location review, and a deliberate change to `tool/validate_ios_readiness.dart`. Re-read the child-safety notes first.
+
+---
+
+## 31 — Place names stop at town / district level
+
+**Parked as:** rows show the nearest populated place within 50 km from a bundled GeoNames list, looked up on the viewer's phone. No service sees coordinates.
+
+**Trigger:** street-level addresses are wanted.
+
+**Change:** either a geocoding service (Android's geocoder sends coordinates to Google, iOS's to Apple), or offline street data per region, which is large. Decide which party, if any, may see members' coordinates before choosing.
+
+---
+
+## 32 — No "ask for location"
+
+**Parked as:** a member's location only updates when they open MoonBase.
+
+**Trigger:** the family wants a fresh location from someone who hasn't opened the app.
+
+**Change:** a push through the Phase B path ("Mom asked where you are") that opens the app. The answer stays a foreground share, so no background permission is needed.
+
+---
+
+## 33 — Globe zoom stops at region scale
+
+**Partly resolved (Dec 2026):** street level is now the Google street map behind the Street button (D9). The globe itself still stops around region scale; its texture can't get sharper without exceeding phones' GPU texture limit.
+
+---
+
+## 34 — Invites and membership can't be managed from the app
+
+**Parked as:** invites can have `maxUses` but the app can't set `expiresAt` or revoke a code, and there's no remove-member UI. With location sharing, a leaked code is more serious than for photos.
+
+**Trigger:** before location sharing is turned on widely on kids' phones, or as soon as a code leaks.
+
+**Change:** invite expiry and revoke in the invites screen (rules already allow owner delete and `expiresAt`), and remove-member UI that also deletes the member's location doc (#27).
+
+---
+
+## 35 — The street map uses Google
+
+**Parked as:** `LocationStreetMap` is the Google Maps SDK. Google sees which map areas are loaded while someone has the street map open, so it can infer roughly where members are. Open in Maps already hands Google exact coordinates.
+
+**Trigger:** that stops being acceptable, or offline maps are wanted for travel.
+
+**Change:** build OpenStreetMap region packs (vector tiles), host them in Firebase Storage, download per region on demand, and draw them with `flutter_map`. Replace `LocationStreetMap` behind the same Street button. Credit OpenStreetMap (ODbL).
+
+---
+
+## 36 — Maps key fingerprints
+
+**Parked as:** the Android key allows `com.deluna.moonbase` with this PC's debug SHA-1. Release builds are signed with the debug key (`build.gradle.kts`), so that one fingerprint covers both.
+
+**Trigger:** building Android on another computer (the map turns grey there), or creating a real release keystore for Play.
+
+**Change:** copy `%USERPROFILE%\.android\debug.keystore` to the other computer, or add the new fingerprint. If the console won't take a second row for the same package, use a second key and pick it per build type through Gradle `manifestPlaceholders`.
+
+---
+
+## 37 — Globe lines and cities for more countries
+
+**Parked as:** `assets/geo/globe_overlay.geojson` has country lines for the whole world, but province and state lines and city names only for Canada, the US, Japan and the Philippines (D10).
+
+**Trigger:** a sharer lives in or travels to another country.
+
+**Change:**
+1. Download the three Natural Earth files listed in the tool's docstring.
+2. Add the country's ISO code to `PROVINCE_COUNTRIES`, and to `CITY_COUNT` with how many cities to show.
+3. Run `python tool/build_globe_overlay.py <folder>` from the repo root.
+4. Commit the new asset.
+
+Check the tool's printed list of dropped cities, and the size: the file is about 185 KB now, and province lines for a big country add tens of KB.
+
+---
+
+## 38 — `flutter_earth_globe` workarounds
+
+**Parked as:** two workarounds in `LocationGlobe` (D10):
+1. `packageSunPosition` passes the sun's longitude negated, because the shader's day/night test uses its own reversed longitude.
+2. `atmosphereThickness: 0`, because a glow box wider than the canvas shifts the drawn Earth against the label layer.
+
+**Trigger:** upgrading the package.
+
+**Change:** read its changelog for these. With each workaround removed in turn, re-run G11 (day side in the right place) and G17 (dots on their cities at zoom 4). Keep a workaround only if its check fails without it.
+
+---
+

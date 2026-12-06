@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/viewmodels/sidebar_vm.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/base_tile.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/create_base_dialog.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/join_base_dialog.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/widgets/leave_base_dialog.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/update_base_dialog.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/delete_base_dialog.dart';
 import 'package:moonbase_skeleton/legacy/widgets/moon_spinner.dart';
@@ -302,7 +305,7 @@ class RefactoredSidebar extends ConsumerWidget {
           key: ValueKey(base.id.value),
           baseId: base.id.value,
           onTap: onBaseSelected,
-          onLongPress: () => _showBaseOptions(context, base),
+          onLongPress: () => _showBaseOptions(context, ref, base),
         );
       },
     );
@@ -322,47 +325,66 @@ class RefactoredSidebar extends ConsumerWidget {
     );
   }
 
-  void _showBaseOptions(BuildContext context, Base base) {
+  /// Owners can update or delete a base; members can leave it. Owners
+  /// can't leave yet (ownership transfer is trigger #6).
+  void _showBaseOptions(BuildContext context, WidgetRef ref, Base base) {
+    final me = ref.read(currentUserIdProvider);
+    final isOwner = me != null && base.ownerUserId == me.uid;
     showModalBottomSheet<void>(
       context: context,
-      builder: (context) => Container(
+      builder: (sheetContext) => Container(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               'Base Options',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
             ),
             const SizedBox(height: 20),
-            ListTile(
-              leading: const Icon(Icons.edit),
-              title: const Text('Update Base'),
-              subtitle:
-                  Text('Change the name and description of "${base.name}"'),
-              onTap: () {
-                Navigator.of(context).pop();
-                _showUpdateDialog(context, base);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete, color: Colors.red),
-              title: const Text('Delete Base',
-                  style: TextStyle(color: Colors.red)),
-              subtitle:
-                  const Text('Permanently delete this base and all its data'),
-              onTap: () {
-                Navigator.of(context).pop();
-                _showDeleteDialog(context, base);
-              },
-            ),
+            if (isOwner) ...[
+              ListTile(
+                leading: const Icon(Icons.edit),
+                title: const Text('Update Base'),
+                subtitle:
+                    Text('Change the name and description of "${base.name}"'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _showUpdateDialog(context, base);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete, color: Colors.red),
+                title: const Text('Delete Base',
+                    style: TextStyle(color: Colors.red)),
+                subtitle:
+                    const Text('Permanently delete this base and all its data'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _showDeleteDialog(context, base);
+                },
+              ),
+            ] else
+              ListTile(
+                key: const Key('base-options-leave'),
+                leading: const Icon(Icons.logout, color: Colors.red),
+                title: const Text('Leave Base',
+                    style: TextStyle(color: Colors.red)),
+                subtitle: Text(
+                  'Leave "${base.name}" and delete your shared location there',
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _showLeaveDialog(context, base);
+                },
+              ),
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => Navigator.of(sheetContext).pop(),
                 child: const Text('Cancel'),
               ),
             ),
@@ -386,6 +408,16 @@ class RefactoredSidebar extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (context) => DeleteBaseDialog(
+        baseId: base.id.value,
+        baseName: base.name,
+      ),
+    );
+  }
+
+  void _showLeaveDialog(BuildContext context, Base base) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => LeaveBaseDialog(
         baseId: base.id.value,
         baseName: base.name,
       ),

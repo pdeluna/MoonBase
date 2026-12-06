@@ -1,0 +1,40 @@
+import 'package:moonbase_skeleton/core/either.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/core/usecase.dart';
+import 'package:moonbase_skeleton/features/location/domain/repositories/device_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/repositories/location_repository.dart';
+
+class ShareMyLocationParams {
+  const ShareMyLocationParams({
+    required this.baseId,
+    required this.uid,
+    required this.mayAskPermission,
+  });
+
+  final BaseId baseId;
+  final UserId uid;
+
+  /// True when the user acted (turned sharing on, pulled to refresh).
+  /// False for automatic refreshes, which must never show the OS prompt.
+  final bool mayAskPermission;
+}
+
+/// Gets a fix, then writes it. No fix, no write. Same shape as `JoinCall`.
+class ShareMyLocation implements UseCase<void, ShareMyLocationParams> {
+  const ShareMyLocation(this.repo, this.device);
+
+  final LocationRepository repo;
+  final DeviceLocation device;
+
+  @override
+  Future<Either<Failure, void>> call(ShareMyLocationParams p) async {
+    final fix = await device.currentFix(mayAskPermission: p.mayAskPermission);
+    switch (fix) {
+      case Left(:final value):
+        return Left(value);
+      case Right(:final value):
+        return repo.shareLocation(baseId: p.baseId, uid: p.uid, fix: value);
+    }
+  }
+}

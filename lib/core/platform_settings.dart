@@ -30,3 +30,28 @@ Future<bool> _defaultOpenAppSettings() async {
 void resetOpenAppSettingsHandler() {
   openAppSettingsHandler = _defaultOpenAppSettings;
 }
+
+/// Opens the phone's location settings on Android, where location services
+/// can be switched on. Other platforms land on this app's settings page.
+/// Same injectable-handler pattern as [openAppPermissionSettings].
+Future<bool> openPhoneLocationSettings() => openLocationSettingsHandler();
+
+/// Injectable handler for tests. Defaults to
+/// [AppSettings.openAppSettings] with [AppSettingsType.location].
+Future<bool> Function() openLocationSettingsHandler =
+    _defaultOpenLocationSettings;
+
+Future<bool> _defaultOpenLocationSettings() async {
+  try {
+    await AppSettings.openAppSettings(type: AppSettingsType.location);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Restores [openLocationSettingsHandler] after tests override it.
+@visibleForTesting
+void resetOpenLocationSettingsHandler() {
+  openLocationSettingsHandler = _defaultOpenLocationSettings;
+}

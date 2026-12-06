@@ -51,6 +51,8 @@
 	<string>MoonBase lets you choose photos and videos to share in your base.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MoonBase uses the microphone during calls you join and when you record a video to share.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>MoonBase shares your location with one base only when you turn it on, and only while the app is open.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

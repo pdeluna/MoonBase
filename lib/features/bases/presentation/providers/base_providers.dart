@@ -12,6 +12,7 @@ import 'package:moonbase_skeleton/features/bases/domain/usecases/generate_invite
 import 'package:moonbase_skeleton/features/bases/domain/usecases/create_invite.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/list_invites.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/get_invite_by_code.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
 
 /// Wire this in app DI by overriding with your concrete impl.
 final baseRepositoryProvider = Provider<BaseRepository>((ref) {
@@ -24,8 +25,12 @@ final joinBaseUseCaseProvider =
     Provider((ref) => JoinBase(ref.read(baseRepositoryProvider)));
 final listBasesUseCaseProvider =
     Provider((ref) => ListBases(ref.read(baseRepositoryProvider)));
-final leaveBaseUseCaseProvider =
-    Provider((ref) => LeaveBase(ref.read(baseRepositoryProvider)));
+final leaveBaseUseCaseProvider = Provider(
+  (ref) => LeaveBase(
+    ref.read(baseRepositoryProvider),
+    ref.read(locationRepositoryProvider),
+  ),
+);
 final renameBaseUseCaseProvider =
     Provider((ref) => RenameBase(ref.read(baseRepositoryProvider)));
 final updateBaseUseCaseProvider =
