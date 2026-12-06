@@ -13,6 +13,8 @@ import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calenda
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calendar_home_view.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_notification_permission_prompt.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/location_auto_refresh_host.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -26,6 +28,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final pages = const [
     CalendarHomeView(),
     ChatScreen(),
+    LocationTab(),
     ProfileScreen(),
   ];
 
@@ -148,6 +151,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 baseSelected: selectedBase != null,
               ),
             ),
+            const Positioned(
+              left: 0,
+              top: 0,
+              width: 0,
+              height: 0,
+              child: LocationAutoRefreshHost(),
+            ),
           ],
         ),
         bottomNavigationBar: NavigationBar(
@@ -162,6 +172,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 icon: Icon(Icons.chat_bubble_outline),
                 selectedIcon: Icon(Icons.chat_bubble),
                 label: 'Chats'),
+            NavigationDestination(
+                icon: Icon(Icons.location_on_outlined),
+                selectedIcon: Icon(Icons.location_on),
+                label: 'Location'),
             NavigationDestination(
                 icon: Icon(Icons.person_outline),
                 selectedIcon: Icon(Icons.person),

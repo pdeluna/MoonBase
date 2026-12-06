@@ -1,0 +1,282 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:moonbase_skeleton/core/either.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
+import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
+import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
+import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
+    as bases;
+import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/stop_sharing_location.dart';
+import 'package:moonbase_skeleton/features/location/presentation/location_launch.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/share_location_dialog.dart';
+
+class _MockShare extends Mock implements ShareMyLocation {}
+
+class _MockStop extends Mock implements StopSharingLocation {}
+
+void main() {
+  final now = DateTime.utc(2026, 12, 20, 12);
+  final base = Base(
+    id: 'base1'.bid,
+    name: 'Family',
+    ownerUserId: 'mom'.uid,
+    createdAt: DateTime.utc(2026),
+  );
+
+  late _MockShare share;
+  late _MockStop stop;
+  late List<Uri> launched;
+
+  setUpAll(() {
+    registerFallbackValue(
+      ShareMyLocationParams(
+        baseId: base.id,
+        uid: 'me'.uid,
+        mayAskPermission: false,
+      ),
+    );
+    registerFallbackValue(
+      StopSharingLocationParams(baseId: base.id, uid: 'me'.uid),
+    );
+  });
+
+  setUp(() {
+    share = _MockShare();
+    stop = _MockStop();
+    launched = [];
+    when(() => share(any())).thenAnswer((_) async => const Right(null));
+    when(() => stop(any())).thenAnswer((_) async => const Right(null));
+  });
+
+  MemberLocation at(
+    String uid, {
+    Duration ago = Duration.zero,
+    double accuracyM = 10,
+  }) =>
+      MemberLocation(
+        uid: uid.uid,
+        lat: 35.6595,
+        lng: 139.7005,
+        accuracyM: accuracyM,
+        capturedAt: now.subtract(ago),
+      );
+
+  BaseMember member(String uid, String nickname) => BaseMember(
+        userId: uid.uid,
+        role: 'member',
+        nickname: nickname,
+        joinedAt: DateTime.utc(2026),
+      );
+
+  Future<void> pumpTab(
+    WidgetTester tester, {
+    List<MemberLocation> locations = const [],
+    Base? selected,
+    bool noBase = false,
+  }) async {
+    final feed = LocationFeed(
+      locations: locations,
+      freshness: LocationFreshness.live,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bases.effectiveSelectedBaseProvider
+              .overrideWith((ref) => noBase ? null : (selected ?? base)),
+          currentUserIdProvider.overrideWithValue('me'),
+          baseLocationFeedProvider
+              .overrideWith((ref, baseId) => Stream.value(feed)),
+          locationMembersProvider.overrideWith(
+            (ref, baseId) async => [
+              member('me', 'Philip'),
+              member('mom', 'Mom'),
+              member('dad', 'Dad'),
+            ],
+          ),
+          locationNowProvider.overrideWith((ref) => Stream.value(now)),
+          locationClockProvider.overrideWithValue(() => now),
+          shareMyLocationUseCaseProvider.overrideWithValue(share),
+          stopSharingLocationUseCaseProvider.overrideWithValue(stop),
+          mapsLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return true;
+          }),
+        ],
+        child: const MaterialApp(home: Scaffold(body: LocationTab())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+  }
+
+  bool switchValue(WidgetTester tester) => tester
+      .widget<SwitchListTile>(find.byKey(const Key('location-sharing-switch')))
+      .value;
+
+  testWidgets('with no base selected, asks the user to pick one',
+      (tester) async {
+    await pumpTab(tester, noBase: true);
+
+    expect(find.text(LocationTab.noBaseCopy), findsOneWidget);
+  });
+
+  testWidgets('the switch reads the feed: off without my doc', (tester) async {
+    await pumpTab(tester, locations: [at('mom')]);
+
+    expect(switchValue(tester), isFalse);
+  });
+
+  testWidgets('the switch reads the feed: on with my doc', (tester) async {
+    await pumpTab(tester, locations: [at('me')]);
+
+    expect(switchValue(tester), isTrue);
+  });
+
+  testWidgets('turning on asks first, and Cancel shares nothing',
+      (tester) async {
+    await pumpTab(tester);
+
+    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.pumpAndSettle();
+    expect(find.text(ShareLocationDialog.title), findsOneWidget);
+    expect(find.text(ShareLocationDialog.whoCopy('Family')), findsOneWidget);
+
+    await tester.tap(find.text(ShareLocationDialog.cancelLabel));
+    await tester.pumpAndSettle();
+
+    verifyNever(() => share(any()));
+  });
+
+  testWidgets('Share in the dialog shares, and may ask for permission',
+      (tester) async {
+    await pumpTab(tester);
+
+    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ShareLocationDialog.shareLabel));
+    await tester.pumpAndSettle();
+
+    final p = verify(() => share(captureAny())).captured.single
+        as ShareMyLocationParams;
+    expect(p.baseId, base.id);
+    expect(p.uid, 'me'.uid);
+    expect(p.mayAskPermission, isTrue);
+  });
+
+  testWidgets('turning off stops sharing with no dialog', (tester) async {
+    await pumpTab(tester, locations: [at('me')]);
+
+    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(ShareLocationDialog.title), findsNothing);
+    verify(() => stop(any())).called(1);
+  });
+
+  testWidgets('rows: you first, names, labels, approx, stale rows dimmed',
+      (tester) async {
+    await pumpTab(
+      tester,
+      locations: [
+        at('dad', ago: const Duration(minutes: 38), accuracyM: 900),
+        at('mom', ago: const Duration(hours: 3)),
+        at('me', ago: const Duration(minutes: 1)),
+      ],
+    );
+
+    final names = tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((t) => t.title)
+        .whereType<Text>()
+        .map((t) => t.data)
+        .where((s) => s == 'You' || s == 'Mom' || s == 'Dad')
+        .toList();
+    expect(names, ['You', 'Dad', 'Mom']);
+    expect(find.text('1 min ago'), findsOneWidget);
+    expect(find.text('38 min ago'), findsOneWidget);
+    expect(find.text('3 h ago'), findsOneWidget);
+    expect(find.text(LocationRowTile.approxLabel), findsOneWidget);
+
+    double opacityOf(String uid) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byKey(ValueKey('location-row-$uid')),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    final opacities = [opacityOf('me'), opacityOf('dad'), opacityOf('mom')];
+    expect(opacities, [1.0, 1.0, LocationRowTile.staleOpacity]);
+  });
+
+  testWidgets('nobody sharing shows the empty message', (tester) async {
+    await pumpTab(tester);
+
+    expect(find.text(LocationTab.nobodyCopy), findsOneWidget);
+  });
+
+  testWidgets('Open in Maps launches the coordinates link', (tester) async {
+    await pumpTab(tester, locations: [at('mom')]);
+
+    await tester.tap(find.text(LocationRowTile.openMapsLabel));
+    await tester.pump();
+
+    expect(launched.single.queryParameters['query'], '35.659500,139.700500');
+  });
+
+  Future<void> shareFailingWith(WidgetTester tester, Failure failure) async {
+    when(() => share(any())).thenAnswer((_) async => Left(failure));
+    await pumpTab(tester);
+    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ShareLocationDialog.shareLabel));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('location services off: the snackbar offers Open settings',
+      (tester) async {
+    await shareFailingWith(tester, const LocationServicesOffFailure());
+
+    expect(
+      find.text(const LocationServicesOffFailure().message),
+      findsOneWidget,
+    );
+    expect(find.text(LocationTab.openSettingsLabel), findsOneWidget);
+  });
+
+  testWidgets('permission refused: the snackbar offers Try again',
+      (tester) async {
+    await shareFailingWith(tester, const LocationPermissionFailure());
+
+    expect(find.text(LocationTab.tryAgainLabel), findsOneWidget);
+  });
+
+  testWidgets('a rules denial gets no settings button (D5)', (tester) async {
+    await shareFailingWith(tester, const PermissionDeniedFailure());
+
+    expect(find.text(LocationTab.openSettingsLabel), findsNothing);
+    expect(find.text(LocationTab.tryAgainLabel), findsNothing);
+  });
+
+  testWidgets('a timed-out write says it was saved on this phone (A3)',
+      (tester) async {
+    await shareFailingWith(tester, const NetworkTimeoutFailure());
+
+    expect(find.text(LocationTab.queuedCopy), findsOneWidget);
+  });
+}
