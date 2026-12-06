@@ -14,10 +14,11 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/call_pro
 ///
 /// Nothing when this base has no live call and this device is not in one.
 /// A live call this device has not joined shows how long ago it started and
-/// a Join button. Connecting shows "Connecting…", then "In call · N people"
-/// once connected. Reconnecting shows "Reconnecting…". Those three show an
-/// Open button. A cached feed adds [staleCopy] after [delay], the same
-/// wait the message cache hint uses.
+/// a Join button that starts the join and opens the call screen. Connecting
+/// shows "Connecting…", then "In call · N people" once connected.
+/// Reconnecting shows "Reconnecting…". Those three show an Open button. A
+/// cached feed adds [staleCopy] after [delay], the same wait the message
+/// cache hint uses.
 class CallBanner extends ConsumerWidget {
   const CallBanner({super.key, required this.scope});
 
@@ -70,6 +71,7 @@ class CallBanner extends ConsumerWidget {
                                   .read(callControllerProvider(scope).notifier)
                                   .join(),
                             );
+                            context.push(callLocation(scope.id));
                           },
                     child: const Text('Join'),
                   ),
