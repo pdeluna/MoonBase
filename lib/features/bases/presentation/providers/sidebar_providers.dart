@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/viewmodels/sidebar_vm.dart';
@@ -13,6 +16,7 @@ import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/entities/chat_mute_settings.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_mute_providers.dart';
 
 /// Provider for listing bases using domain entities.
@@ -107,6 +111,23 @@ final baseTileVmProvider = Provider.family<BaseTileVM?, String>((ref, baseId) {
   final sidebarVm = ref.watch(sidebarVmProvider);
   final currentUserId = ref.watch(currentUserIdProvider);
   final mute = ref.watch(chatMuteSettingsProvider(BaseId(baseId)));
+  final ChatMuteSettings settings =
+      mute.asData?.value ?? ChatMuteSettings.none;
+  // clock.now() so fake_async tests can advance past timed mutes.
+  final DateTime now = clock.now();
+  final bool isChatMuted = settings.isActiveAt(now);
+
+  // Timed mutes must clear the tile icon when they lapse without a
+  // Firestore write. Forever mutes have no timer.
+  Timer? expiry;
+  if (isChatMuted && !settings.isForever) {
+    final DateTime until = settings.mutedUntil!;
+    final Duration delay = until.difference(now);
+    if (!delay.isNegative) {
+      expiry = Timer(delay, ref.invalidateSelf);
+    }
+  }
+  ref.onDispose(() => expiry?.cancel());
 
   if (sidebarVm.isLoading || sidebarVm.hasError) return null;
 
@@ -116,8 +137,6 @@ final baseTileVmProvider = Provider.family<BaseTileVM?, String>((ref, baseId) {
     final isOwner =
         currentUserId != null && base.ownerUserId == currentUserId.uid;
     final avatarColor = UserColorUtils.getColorForUserId(base.id.value);
-    final isChatMuted =
-        mute.asData?.value.isActiveAt(DateTime.now()) ?? false;
 
     return BaseTileVM.fromBase(
       base,
