@@ -8,6 +8,9 @@ gradle-wrapper.jar
 /local.properties
 GeneratedPluginRegistrant.java
 .cxx/
+hs_err_pid*.log
+java_pid*.hprof
+replay_pid*.log
 
 # Remember to never publicly share your keystore.
 # See https://flutter.dev/to/reference-keystore
