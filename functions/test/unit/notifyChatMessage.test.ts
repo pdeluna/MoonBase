@@ -72,6 +72,34 @@ describe("chatMessagePreview", () => {
     expect(chatMessagePreview({ text: "", mediaPaths: [] })).toBe("Sent a message");
     expect(chatMessagePreview({})).toBe("Sent a message");
   });
+
+  test("media with a caption uses a short label then the text", () => {
+    const photo = "bases/b/media/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg";
+    const video = "bases/b/media/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.mp4";
+    expect(
+      chatMessagePreview({ text: "sunset", mediaPaths: [photo] }),
+    ).toBe("Photo — sunset");
+    expect(
+      chatMessagePreview({
+        text: "trip",
+        mediaPaths: [photo, photo, photo],
+      }),
+    ).toBe("3 photos — trip");
+    expect(
+      chatMessagePreview({ text: "clip", mediaPaths: [video] }),
+    ).toBe("Video — clip");
+    expect(
+      chatMessagePreview({
+        text: "dump",
+        mediaPaths: [video, photo, photo],
+      }),
+    ).toBe("3 attachments — dump");
+    const long = "a".repeat(250);
+    const clipped = chatMessagePreview({ text: long, mediaPaths: [photo] });
+    expect(clipped.startsWith("Photo — ")).toBe(true);
+    expect(clipped.endsWith("…")).toBe(true);
+    expect(clipped.length).toBe(201);
+  });
 });
 
 describe("isChatMuted", () => {

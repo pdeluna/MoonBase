@@ -32,6 +32,20 @@ export function isChatMuted(
   return until.getTime() > now.getTime();
 }
 
+function clipPreview(text: string): string {
+  return text.length <= PREVIEW_MAX
+    ? text
+    : `${text.slice(0, PREVIEW_MAX)}…`;
+}
+
+function mediaCaptionLabel(photos: number, videos: number): string {
+  if (videos > 0 && photos > 0) return `${videos + photos} attachments`;
+  if (videos === 1) return "Video";
+  if (videos > 1) return `${videos} videos`;
+  if (photos === 1) return "Photo";
+  return `${photos} photos`;
+}
+
 // Pure preview for the push. Game wins over text (game docs always carry text).
 export function chatMessagePreview(fields: {
   text?: unknown;
@@ -40,20 +54,23 @@ export function chatMessagePreview(fields: {
 }): string {
   if (fields.game != null) return "Played a game";
 
-  if (typeof fields.text === "string") {
-    const trimmed = fields.text.trim();
-    if (trimmed.length > 0) {
-      return trimmed.length <= PREVIEW_MAX
-        ? trimmed
-        : `${trimmed.slice(0, PREVIEW_MAX)}…`;
-    }
-  }
-
+  const trimmed =
+    typeof fields.text === "string" ? fields.text.trim() : "";
   const paths = Array.isArray(fields.mediaPaths)
     ? fields.mediaPaths.filter((path): path is string => typeof path === "string")
     : [];
   const videos = paths.filter((path) => path.endsWith(".mp4"));
   const photos = paths.filter((path) => path.endsWith(".jpg"));
+  const hasMedia = videos.length > 0 || photos.length > 0;
+
+  if (trimmed.length > 0 && hasMedia) {
+    return clipPreview(
+      `${mediaCaptionLabel(photos.length, videos.length)} — ${trimmed}`,
+    );
+  }
+  if (trimmed.length > 0) {
+    return clipPreview(trimmed);
+  }
   if (videos.length > 0 && photos.length > 0) {
     return `Sent ${videos.length + photos.length} attachments`;
   }
