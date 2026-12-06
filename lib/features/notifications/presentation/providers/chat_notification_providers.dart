@@ -6,6 +6,7 @@ import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/router.dart';
 
 /// Override at app root with the platform presenter.
@@ -14,8 +15,14 @@ final chatNotificationPresenterProvider =
   throw UnimplementedError('Provide ChatNotificationPresenter in main.dart');
 });
 
-/// Current home bottom-nav index. [HomeScreen] is the only writer.
-final homeTabIndexProvider = StateProvider<int>((ref) => 0);
+/// Current home bottom-nav index. [HomeScreen] writes the selection.
+/// Watching the signed-in uid resets to tab 0 when the account changes.
+final homeTabIndexProvider = StateProvider<int>((ref) {
+  ref.watch(
+    signedInUserIdProvider.select((async) => async.asData?.value?.value),
+  );
+  return 0;
+});
 
 /// App lifecycle for derived "chat is visible" checks.
 final appLifecycleProvider =
