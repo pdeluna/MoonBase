@@ -48,6 +48,30 @@ describe("chatMessagePreview", () => {
       }),
     ).toBe("Played a game");
   });
+
+  test("multiple videos, mixed media, and empty fallback", () => {
+    expect(
+      chatMessagePreview({
+        text: "",
+        mediaPaths: [
+          "bases/b/media/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.mp4",
+          "bases/b/media/ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee.mp4",
+        ],
+      }),
+    ).toBe("Sent 2 videos");
+    expect(
+      chatMessagePreview({
+        text: "",
+        mediaPaths: [
+          "bases/b/media/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.mp4",
+          "bases/b/media/bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg",
+          "bases/b/media/cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg",
+        ],
+      }),
+    ).toBe("Sent 3 attachments");
+    expect(chatMessagePreview({ text: "", mediaPaths: [] })).toBe("Sent a message");
+    expect(chatMessagePreview({})).toBe("Sent a message");
+  });
 });
 
 describe("isChatMuted", () => {

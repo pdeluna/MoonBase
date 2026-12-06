@@ -52,11 +52,16 @@ export function chatMessagePreview(fields: {
   const paths = Array.isArray(fields.mediaPaths)
     ? fields.mediaPaths.filter((path): path is string => typeof path === "string")
     : [];
-  if (paths.length === 1 && paths[0].endsWith(".mp4")) return "Sent a video";
+  const videos = paths.filter((path) => path.endsWith(".mp4"));
   const photos = paths.filter((path) => path.endsWith(".jpg"));
+  if (videos.length > 0 && photos.length > 0) {
+    return `Sent ${videos.length + photos.length} attachments`;
+  }
+  if (videos.length === 1) return "Sent a video";
+  if (videos.length > 1) return `Sent ${videos.length} videos`;
   if (photos.length === 1) return "Sent a photo";
   if (photos.length > 1) return `Sent ${photos.length} photos`;
-  return "";
+  return "Sent a message";
 }
 
 // Notifies other members that a chat message was created. Edits never reach
