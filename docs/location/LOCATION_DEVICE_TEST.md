@@ -37,10 +37,10 @@ Tick each line, and note the build and the date.
 - [ ] **G3.** Each city with sharers has one pin with a name label, on without tapping. Pins on the far side of the Earth are hidden until the globe turns to them.
 - [ ] **G4.** Drag turns the globe and pinch zooms. **A horizontal swipe on the globe turns it and doesn't open the base sidebar.** A swipe on the list still opens the sidebar.
 - [ ] **G5.** The list keeps to the bottom quarter and scrolls when there are more sharers than fit. Pull-to-refresh still works on it. The switch floats at the top of the globe.
-- [ ] **G6.** Your pin is blue and larger. Pins older than an hour are faint.
+- [ ] **G6.** Your pin, or your city's pin, is blue. A pin is faint only when every location on it is older than an hour.
 - [ ] **G7.** In airplane mode, the globe still renders fully; it uses no network.
 - [ ] **G8.** On the older phone, flights look smooth and opening the tab doesn't stutter for long. Leaving the tab stops all globe work.
-- [ ] **G9.** Each sharer is a map pin whose tip sits on their location, and it keeps the same size at every zoom. Zoomed all the way out, names are hidden (except the member last picked); pinch in and names appear from about country scale. Tapping a pin flies to that member.
+- [ ] **G9.** Each pin's tip sits on the location of its first sharer, and the pin keeps the same size at every zoom. Zoomed all the way out, names are hidden (except the pin last picked); pinch in and names appear from about country scale. Tapping a pin flies to it.
 - [ ] **G10.** Each row shows "near ..." with a sensible town or district next to the name. In airplane mode, place names still show; the lookup uses no network.
 - [ ] **G11.** The day/night line matches reality. In the early morning in Winnipeg, Winnipeg and the Great Lakes are dark and daylight is over the Atlantic and Europe; in Manila and Tokyo it's evening and dark. Near sunset (about 4:30 pm in Winnipeg in December), Winnipeg is in the twilight band. Over an hour or two the line moves west.
 - [ ] **G12.** Thin white country lines everywhere. From about country scale, fainter province and state lines in Canada, the US, Japan and the Philippines. There are none zoomed all the way out, and none in other countries.
@@ -63,4 +63,4 @@ Tick each line, and note the build and the date.
 ## Not covered here
 
 - Dimming after 60 minutes, which unit and widget tests cover. Optionally, check that a row older than an hour is dimmed.
-- iPhone: the permission prompt text, Precise on and off, and Open in Maps opening Google Maps or Safari. This happens on the Mac day.
+- iPhone: the permission prompt text, Precise on and off, Open in Maps opening Google Maps or Safari, and the globe on Metal (G1, G11, G13, G17, G18; the package's shader hasn't run on an iPhone yet). This happens on the Mac day.

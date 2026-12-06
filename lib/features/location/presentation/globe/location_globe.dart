@@ -166,7 +166,7 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
     final pickedId = ref.read(locationGlobeFocusProvider)?.id;
     var start = _shown.first;
     for (final pin in _shown) {
-        if (pickedId != null && pin.shows(pickedId)) start = pin;
+      if (pickedId != null && pin.shows(pickedId)) start = pin;
     }
     _flyTo(start);
   }
@@ -202,7 +202,8 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
   /// The sun moves a quarter of a degree a minute.
   void _moveSun() {
     final sun = packageSunPosition(DateTime.now());
-    _controller.setSunPosition(longitude: sun.longitude, latitude: sun.latitude);
+    _controller.setSunPosition(
+        longitude: sun.longitude, latitude: sun.latitude);
   }
 
   void _addOverlay(GlobeOverlay overlay) {
@@ -286,8 +287,7 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
         ),
         isLabelVisible: true,
         labelOffset: const Offset(0, -GlobeCityLabel.height / 2),
-        labelBuilder: (context, point, isHovering, isVisible) =>
-            GlobeCityLabel(
+        labelBuilder: (context, point, isHovering, isVisible) => GlobeCityLabel(
           name: city.name,
           onLeft: city.labelOnLeft,
           visible: _controller.zoom >= city.minZoom,
@@ -307,7 +307,7 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
     ) {
       if (next == null || !_controller.isReady) return;
       for (final pin in _shown) {
-          if (pin.shows(next.id)) {
+        if (pin.shows(next.id)) {
           _flyTo(pin);
           return;
         }

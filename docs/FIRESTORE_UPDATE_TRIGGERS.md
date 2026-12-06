@@ -488,7 +488,7 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 3. Run `python tool/build_globe_overlay.py <folder>` from the repo root.
 4. Commit the new asset.
 
-Check the tool's printed list of dropped cities, and the size: the file is about 178 KB now, and province lines for a big country add tens of KB.
+Check the tool's printed list of dropped cities, and the size: the file is about 185 KB now, and province lines for a big country add tens of KB.
 
 ---
 
