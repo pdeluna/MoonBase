@@ -55,20 +55,25 @@ class _LeaveBaseDialogState extends ConsumerState<LeaveBaseDialog> {
     );
   }
 
-  /// Selects (and remembers) another of the user's bases, or none.
+  /// If the user was in the base they left, selects (and remembers) another
+  /// of their bases, or none. Leaving some other base keeps them where they
+  /// are.
   void _moveOffLeftBase(String uid) {
-    final others = (ref.read(basesListProvider).valueOrNull ?? const [])
-        .where((base) => base.id.value != widget.baseId)
-        .toList();
-    final next = others.isEmpty ? null : others.first;
-    ref.read(selectedBaseProvider.notifier).state = next;
-    if (next != null) {
-      ref.read(baseRepositoryProvider).setLastAccessedBase(
-            userId: UserId(uid),
-            baseId: next.id,
-          );
+    final current = ref.read(effectiveSelectedBaseProvider);
+    if (current?.id.value == widget.baseId) {
+      final others = (ref.read(basesListProvider).valueOrNull ?? const [])
+          .where((base) => base.id.value != widget.baseId)
+          .toList();
+      final next = others.isEmpty ? null : others.first;
+      ref.read(selectedBaseProvider.notifier).state = next;
+      if (next != null) {
+        ref.read(baseRepositoryProvider).setLastAccessedBase(
+              userId: UserId(uid),
+              baseId: next.id,
+            );
+      }
+      ref.invalidate(lastAccessedBaseProvider);
     }
-    ref.invalidate(lastAccessedBaseProvider);
     ref.invalidate(basesListProvider);
   }
 
