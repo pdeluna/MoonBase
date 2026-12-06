@@ -64,6 +64,8 @@ flutter:
   assets:
   - assets/images/logo.png
   - assets/images/earth_night_3600.jpg
+  - assets/images/earth_day_3600.jpg
+  - assets/geo/globe_overlay.geojson
   - assets/geo/places.tsv.gz
   fonts:
     - family: Roboto

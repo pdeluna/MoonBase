@@ -32,9 +32,9 @@ Tick each line, and note the build and the date.
 
 ## Globe
 
-- [ ] **G1.** The globe fills the top three quarters of the Location tab: Earth at night on a starfield, with a labelled pin for every sharer. On opening, it flies in to you (or to the newest sharer if you aren't sharing) and ends at region scale.
+- [ ] **G1.** The globe fills the top three quarters of the Location tab: Earth on a starfield, in daylight where the sun is up and dark with city lights where it's night, with a pin for every sharer. On opening, it flies in to you (or to the newest sharer if you aren't sharing) and ends at region scale.
 - [ ] **G2.** Tapping a row flies the globe to that member: it turns and zooms together, pulling back halfway on long flights (for example Winnipeg to Manila). Tapping a pin does the same.
-- [ ] **G3.** Every sharer's pin and name label stays on without tapping. Pins on the far side of the Earth are hidden until the globe turns to them.
+- [ ] **G3.** Each city with sharers has one pin with a name label, on without tapping. Pins on the far side of the Earth are hidden until the globe turns to them.
 - [ ] **G4.** Drag turns the globe and pinch zooms. **A horizontal swipe on the globe turns it and doesn't open the base sidebar.** A swipe on the list still opens the sidebar.
 - [ ] **G5.** The list keeps to the bottom quarter and scrolls when there are more sharers than fit. Pull-to-refresh still works on it. The switch floats at the top of the globe.
 - [ ] **G6.** Your pin is blue and larger. Pins older than an hour are faint.
@@ -42,6 +42,14 @@ Tick each line, and note the build and the date.
 - [ ] **G8.** On the older phone, flights look smooth and opening the tab doesn't stutter for long. Leaving the tab stops all globe work.
 - [ ] **G9.** Each sharer is a map pin whose tip sits on their location, and it keeps the same size at every zoom. Zoomed all the way out, names are hidden (except the member last picked); pinch in and names appear from about country scale. Tapping a pin flies to that member.
 - [ ] **G10.** Each row shows "near ..." with a sensible town or district next to the name. In airplane mode, place names still show; the lookup uses no network.
+- [ ] **G11.** The day/night line matches reality. In the early morning in Winnipeg, Winnipeg and the Great Lakes are dark and daylight is over the Atlantic and Europe; in Manila and Tokyo it's evening and dark. Near sunset (about 4:30 pm in Winnipeg in December), Winnipeg is in the twilight band. Over an hour or two the line moves west.
+- [ ] **G12.** Thin white country lines everywhere. From about country scale, fainter province and state lines in Canada, the US, Japan and the Philippines. There are none zoomed all the way out, and none in other countries.
+- [ ] **G13.** City names appear as you zoom in: the biggest first (Tokyo, Manila, New York, Toronto at country scale), smaller ones further in. No two names overlap. Each sits beside a small dot, some on the left. Every Canadian province and territory shows at least one city by zoom 4 (Charlottetown only at zoom 4).
+- [ ] **G14.** A city under a sharer's pin keeps its name, beside the pin's tip, and loses its dot. For example, Winnipeg under your own pin from about country scale. A drag that starts on a city name still turns the globe.
+- [ ] **G15.** Pins stand out on the day side too, over ocean and cloud.
+- [ ] **G16.** On the older phone, opening the tab and flights are as smooth as before the day texture. Switching tabs a few times doesn't crash it.
+- [ ] **G17.** Zoomed all the way in (zoom 4), pins and city dots sit on their city lights and coastlines, not up and to the left of them. Check Manila, Tokyo and Winnipeg.
+- [ ] **G18.** Share from both phones in Winnipeg. Each globe shows one pin, "You +1", and each list shows two rows; tapping either row flies to that pin. Street shows two markers, each at its own spot. A sharer more than 50 km away gets their own pin.
 
 ## Street map
 

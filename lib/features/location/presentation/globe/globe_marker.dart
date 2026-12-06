@@ -76,7 +76,12 @@ class GlobeMarker extends StatelessWidget {
                 Icons.location_on,
                 size: pinSize,
                 color: color,
-                shadows: const [Shadow(color: Color(0xAA000000), blurRadius: 4)],
+                // A tight dark edge, then a soft one, so the pin stands out on
+                // daylit ocean and cloud as well as on the night side.
+                shadows: const [
+                  Shadow(color: Color(0xE6000000), blurRadius: 1.5),
+                  Shadow(color: Color(0x99000000), blurRadius: 5),
+                ],
               ),
             ],
           ),

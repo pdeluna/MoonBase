@@ -15,6 +15,7 @@ void main() {
     bool isMe = false,
     bool isStale = false,
     double lat = 35.6595,
+    double lng = 139.7005,
     String agoLabel = 'just now',
   }) =>
       LocationRow(
@@ -22,7 +23,7 @@ void main() {
         name: name ?? uid,
         isMe: isMe,
         lat: lat,
-        lng: 139.7005,
+        lng: lng,
         agoLabel: agoLabel,
         isApproximate: false,
         isStale: isStale,
@@ -43,16 +44,63 @@ void main() {
       );
 
   group('globePinsFor', () {
-    test('keeps row order, names and flags', () {
+    test('keeps row order, names and flags for sharers in different cities',
+        () {
       final pins = globePinsFor([
-        row('me', name: 'You', isMe: true),
-        row('mom', name: 'Mom'),
+        row('me', name: 'You', isMe: true, lat: 49.8951, lng: -97.1384),
+        row('mom', name: 'Mom', lat: 14.5995, lng: 120.9842),
         row('bea', name: 'Bea', isStale: true),
       ]);
 
       expect(pins.map((p) => p.label).toList(), ['You', 'Mom', 'Bea']);
       expect(pins.first.isMe, isTrue);
       expect(pins.last.isStale, isTrue);
+      expect(pins.every((p) => p.otherIds.isEmpty), isTrue);
+    });
+
+    test('sharers in the same city share one pin, at the first of them', () {
+      final pins = globePinsFor([
+        row('me', name: 'You', isMe: true, lat: 49.8951, lng: -97.1384),
+        row('mom', name: 'Mom', lat: 14.5995, lng: 120.9842),
+        // 10 km from you, then 11 km from Mom (Quezon City).
+        row('dad', name: 'Dad', lat: 49.98, lng: -97.08),
+        row('bea', name: 'Bea', lat: 14.676, lng: 121.0437),
+      ]);
+
+      expect(pins.map((p) => p.label).toList(), ['You +1', 'Mom +1']);
+      expect(pins.first.id, 'me');
+      expect(pins.first.lat, 49.8951);
+      expect(pins.first.otherIds, ['dad']);
+      expect(pins.first.isMe, isTrue);
+      expect(pins.last.isMe, isFalse);
+      expect(pins.first.shows('dad'), isTrue);
+      expect(pins.first.shows('me'), isTrue);
+      expect(pins.first.shows('bea'), isFalse);
+      expect(pins.last.shows('bea'), isTrue);
+    });
+
+    test('more than 50 km apart is a different city', () {
+      // Winnipeg and Portage la Prairie, about 80 km west.
+      final pins = globePinsFor([
+        row('me', name: 'You', isMe: true, lat: 49.8951, lng: -97.1384),
+        row('dad', name: 'Dad', lat: 49.973, lng: -98.2926),
+      ]);
+
+      expect(pins.map((p) => p.label).toList(), ['You', 'Dad']);
+    });
+
+    test('a shared pin is faint only when everyone on it is stale', () {
+      final oneFresh = globePinsFor([
+        row('mom', name: 'Mom', isStale: true),
+        row('dad', name: 'Dad'),
+      ]);
+      final allStale = globePinsFor([
+        row('mom', name: 'Mom', isStale: true),
+        row('dad', name: 'Dad', isStale: true),
+      ]);
+
+      expect(oneFresh.single.isStale, isFalse);
+      expect(allStale.single.isStale, isTrue);
     });
 
     test('a new "x ago" label alone does not change the pins', () {

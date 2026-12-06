@@ -1,4 +1,6 @@
 # Location feature assets
 
 - `assets/images/earth_night_3600.jpg`: NASA Earth Observatory, Earth at Night (Black Marble) 2016 color global map, 3600x1800 (0.1°). Source: https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps. NASA imagery; credit NASA Earth Observatory.
+- `assets/images/earth_day_3600.jpg`: NASA Earth Observatory, Blue Marble: Next Generation with topography, August 2004 (`world.topo.200408.3x5400x2700.jpg`), resized to 3600x1800. Source: https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/. NASA imagery; credit NASA Earth Observatory (Reto Stöckli).
+- `assets/geo/globe_overlay.geojson`: made with Natural Earth (naturalearthdata.com), public domain. Country lines from `ne_50m_admin_0_boundary_lines_land`, province and state lines from `ne_10m_admin_1_states_provinces_lines`, and city names from `ne_10m_populated_places_simple`. Built with `tool/build_globe_overlay.py`; Cebu's population is corrected to Metro Cebu's 2020 census figure (PSA).
 - `assets/geo/places.tsv.gz`: populated places (latitude, longitude, name) from GeoNames `cities1000` (geonames.org), licensed CC BY 4.0. Built with `tool/build_places.dart`; also credited on Flutter's licence page.

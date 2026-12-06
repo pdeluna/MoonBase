@@ -50,6 +50,8 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 34 | Invites can't be revoked or expired from the app, and there's no remove-member UI | Before location sharing is turned on widely on kids' phones, or a code leaks | Invite expiry / revoke UI (rules already allow owner delete and `expiresAt`) + remove-member UI, with #27 |
 | 35 | The in-app street map uses Google, which sees the areas viewed | Google seeing viewed areas stops being acceptable, or offline maps are wanted for travel | Offline street packs (OpenStreetMap data per region) from Firebase Storage, drawn with `flutter_map`; replace `LocationStreetMap` |
 | 36 | The Android Maps key trusts only this PC's debug SHA-1 (release is signed with the debug key) | Building Android on another computer, or a real release keystore | Copy `debug.keystore`, or a second key chosen per build type in Gradle |
+| 37 | The globe's province and state lines and city names cover Canada, the US, Japan and the Philippines only | A sharer lives in or travels to another country | Add the country to `PROVINCE_COUNTRIES` and `CITY_COUNT` in `tool/build_globe_overlay.py`, run it, commit the asset |
+| 38 | Workarounds for two `flutter_earth_globe` 2.3.0 bugs: mirrored sun longitude and the atmosphere box shifting the Earth | Any upgrade of `flutter_earth_globe` | Re-test G11 and G17 with each workaround removed; keep only what's still needed |
 
 ---
 
@@ -469,6 +471,34 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 **Trigger:** building Android on another computer (the map turns grey there), or creating a real release keystore for Play.
 
 **Change:** copy `%USERPROFILE%\.android\debug.keystore` to the other computer, or add the new fingerprint. If the console won't take a second row for the same package, use a second key and pick it per build type through Gradle `manifestPlaceholders`.
+
+---
+
+## 37 — Globe lines and cities for more countries
+
+**Parked as:** `assets/geo/globe_overlay.geojson` has country lines for the whole world, but province and state lines and city names only for Canada, the US, Japan and the Philippines (D10).
+
+**Trigger:** a sharer lives in or travels to another country.
+
+**Change:**
+1. Download the three Natural Earth files listed in the tool's docstring.
+2. Add the country's ISO code to `PROVINCE_COUNTRIES`, and to `CITY_COUNT` with how many cities to show.
+3. Run `python tool/build_globe_overlay.py <folder>` from the repo root.
+4. Commit the new asset.
+
+Check the tool's printed list of dropped cities, and the size: the file is about 178 KB now, and province lines for a big country add tens of KB.
+
+---
+
+## 38 — `flutter_earth_globe` workarounds
+
+**Parked as:** two workarounds in `LocationGlobe` (D10):
+1. `packageSunPosition` passes the sun's longitude negated, because the shader's day/night test uses its own reversed longitude.
+2. `atmosphereThickness: 0`, because a glow box wider than the canvas shifts the drawn Earth against the label layer.
+
+**Trigger:** upgrading the package.
+
+**Change:** read its changelog for these. With each workaround removed in turn, re-run G11 (day side in the right place) and G17 (dots on their cities at zoom 4). Keep a workaround only if its check fails without it.
 
 ---
 
