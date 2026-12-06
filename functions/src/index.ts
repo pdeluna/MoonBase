@@ -15,12 +15,14 @@ import { onRingStatusChanged as sendRingCancel } from "./calls/onRingStatusChang
 import { LivekitRoomGateway } from "./calls/roomGateway";
 import { ringCall as performRingCall } from "./calls/ringCall";
 import { AdminCallNotificationSender } from "./notifications/callNotificationSender";
+import { AdminChatMessageSender } from "./notifications/chatMessageSender";
 import { AdminRingCancelSender, AdminRingSender } from "./notifications/ringSender";
 import {
   dedupeDeviceToken as dedupeStoredTokens,
   readFcmToken,
 } from "./notifications/dedupeDeviceToken";
 import { notifyCallStarted as sendCallStartedNotifications } from "./notifications/notifyCallStarted";
+import { notifyChatMessage as sendChatMessageNotifications } from "./notifications/notifyChatMessage";
 import {
   ChatGameError,
   playChatGame as performPlayChatGame,
@@ -188,6 +190,23 @@ export const notifyCallStarted = onDocumentCreated(
       new AdminCallNotificationSender(getMessaging()),
       baseId,
       callId,
+    );
+  },
+);
+
+// Private (default auth): invoker is omitted. Create only — edits never notify.
+export const notifyChatMessage = onDocumentCreated(
+  {
+    document: "bases/{baseId}/messages/{messageId}",
+    region,
+  },
+  async (event) => {
+    const { baseId, messageId } = event.params;
+    await sendChatMessageNotifications(
+      getFirestore(),
+      new AdminChatMessageSender(getMessaging()),
+      baseId,
+      messageId,
     );
   },
 );

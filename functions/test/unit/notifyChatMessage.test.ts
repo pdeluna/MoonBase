@@ -1,0 +1,195 @@
+import type { Messaging } from "firebase-admin/messaging";
+import {
+  AdminChatMessageSender,
+  CHAT_ANDROID_TTL_MS,
+  type AndroidChatMessage,
+  type IosChatMessage,
+} from "../../src/notifications/chatMessageSender";
+import {
+  CHAT_MUTE_FOREVER,
+  chatMessagePreview,
+  isChatMuted,
+} from "../../src/notifications/notifyChatMessage";
+
+describe("chatMessagePreview", () => {
+  test("trims and cuts text at 200 with an ellipsis", () => {
+    expect(chatMessagePreview({ text: "  hello  ", mediaPaths: [] })).toBe("hello");
+    const long = "a".repeat(250);
+    expect(chatMessagePreview({ text: long, mediaPaths: [] })).toBe(`${"a".repeat(200)}…`);
+  });
+
+  test("media and game fallbacks", () => {
+    expect(
+      chatMessagePreview({
+        text: "",
+        mediaPaths: ["bases/b/media/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.mp4"],
+      }),
+    ).toBe("Sent a video");
+    expect(
+      chatMessagePreview({
+        text: "   ",
+        mediaPaths: ["bases/b/media/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg"],
+      }),
+    ).toBe("Sent a photo");
+    expect(
+      chatMessagePreview({
+        text: "",
+        mediaPaths: [
+          "bases/b/media/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg",
+          "bases/b/media/ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg",
+        ],
+      }),
+    ).toBe("Sent 2 photos");
+    expect(
+      chatMessagePreview({
+        text: "Heads",
+        mediaPaths: [],
+        game: { kind: "coin", result: "heads" },
+      }),
+    ).toBe("Played a game");
+  });
+});
+
+describe("isChatMuted", () => {
+  const now = new Date("2026-06-01T12:00:00.000Z");
+
+  test("missing settings or expired mute are not muted", () => {
+    expect(isChatMuted(null, now, { override: false })).toBe(false);
+    expect(isChatMuted({}, now, { override: false })).toBe(false);
+    expect(
+      isChatMuted(
+        { chatMutedUntil: new Date("2026-06-01T11:00:00.000Z") },
+        now,
+        { override: false },
+      ),
+    ).toBe(false);
+  });
+
+  test("an active mute and forever mute are muted", () => {
+    expect(
+      isChatMuted(
+        { chatMutedUntil: new Date("2026-06-01T13:00:00.000Z") },
+        now,
+        { override: false },
+      ),
+    ).toBe(true);
+    expect(
+      isChatMuted({ chatMutedUntil: CHAT_MUTE_FOREVER }, now, { override: false }),
+    ).toBe(true);
+  });
+
+  test("override beats an active mute", () => {
+    expect(
+      isChatMuted(
+        { chatMutedUntil: new Date("2026-06-01T13:00:00.000Z") },
+        now,
+        { override: true },
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("AdminChatMessageSender payload shape", () => {
+  const data = {
+    type: "chat_message" as const,
+    baseId: "base1",
+    messageId: "msg1",
+    baseName: "Family",
+    senderName: "Ada",
+    preview: "hello",
+    recipientUid: "bob",
+    sentAtMs: "1700000000000",
+  };
+
+  test("Android is data-only, high priority, 24h ttl", async () => {
+    const android: AndroidChatMessage = {
+      token: "token-android",
+      devicePath: "users/bob/devices/phone",
+      platform: "android",
+      data,
+      android: { priority: "high", ttl: CHAT_ANDROID_TTL_MS },
+    };
+    const sent: unknown[] = [];
+    const messaging = {
+      sendEach: async (batch: unknown[]) => {
+        sent.push(batch);
+        return { responses: [{ success: true }] };
+      },
+    } as unknown as Messaging;
+
+    const result = await new AdminChatMessageSender(messaging).sendEach([android]);
+
+    expect(result).toEqual([{ ok: true }]);
+    expect(sent).toEqual([
+      [
+        {
+          token: "token-android",
+          data,
+          android: { priority: "high", ttl: CHAT_ANDROID_TTL_MS },
+        },
+      ],
+    ]);
+    expect((sent[0] as object[])[0]).not.toHaveProperty("notification");
+    expect((sent[0] as object[])[0]).not.toHaveProperty("apns");
+  });
+
+  test("iOS is an APNs alert with category and thread-id", async () => {
+    const body = "Ada: hello";
+    const ios: IosChatMessage = {
+      token: "token-ios",
+      devicePath: "users/bob/devices/iphone",
+      platform: "ios",
+      data,
+      notification: { title: "Family", body },
+      apns: {
+        headers: {
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+        },
+        payload: {
+          aps: {
+            alert: { title: "Family", body },
+            sound: "default",
+            category: "CHAT_MESSAGE",
+            "thread-id": "base1",
+          },
+        },
+      },
+    };
+    const sent: unknown[] = [];
+    const messaging = {
+      sendEach: async (batch: unknown[]) => {
+        sent.push(batch);
+        return {
+          responses: [
+            { success: true },
+            { success: false, error: { code: "messaging/invalid-registration-token" } },
+          ],
+        };
+      },
+    } as unknown as Messaging;
+
+    const result = await new AdminChatMessageSender(messaging).sendEach([ios, ios]);
+
+    expect(result).toEqual([
+      { ok: true },
+      { ok: false, code: "messaging/invalid-registration-token" },
+    ]);
+    expect(sent).toEqual([
+      [
+        {
+          token: "token-ios",
+          notification: { title: "Family", body },
+          data,
+          apns: ios.apns,
+        },
+        {
+          token: "token-ios",
+          notification: { title: "Family", body },
+          data,
+          apns: ios.apns,
+        },
+      ],
+    ]);
+  });
+});
