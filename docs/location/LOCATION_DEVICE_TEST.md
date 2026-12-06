@@ -43,6 +43,15 @@ Tick each line, and note the build and the date.
 - [ ] **G9.** Zoomed all the way out, pins are small and names are hidden (except the person last flown to). Pinch in: pins grow and names appear from about country scale.
 - [ ] **G10.** Each row shows "near ..." with a sensible town or district next to the name. In airplane mode, place names still show; the lookup uses no network.
 
+## Street map
+
+- [ ] **S1.** With sharers, a **Street** button sits at the bottom right of the globe. It opens a Google street map on the person last picked (or you), with a marker per sharer; yours is blue.
+- [ ] **S2.** Tap a row while on the street map: the camera moves to them and shows their name, time and place. Tapping a marker does the same.
+- [ ] **S3.** Drag and pinch the map: it moves, the base sidebar doesn't open, and the list doesn't scroll.
+- [ ] **S4.** **Globe** returns to the globe, which flies to the person last picked.
+- [ ] **S5.** If the map is grey with only the Google logo, the key or its restrictions are wrong: logcat shows "Authorization failure" with the package and SHA-1 the SDK sent.
+- [ ] **S6.** (Mac day) The street map renders on the iPhone; markers and the Globe button work.
+
 ## Not covered here
 
 - Dimming after 60 minutes, which unit and widget tests cover. Optionally, check that a row older than an hour is dimmed.

@@ -46,8 +46,10 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 30 | Location is foreground only | The family needs updates while the app is closed | Background permission, iOS Always, a location foreground service and Play review; the iOS CI guard must be changed on purpose |
 | 31 | Place names are town / district level, looked up offline | Street-level addresses are wanted | A geocoder sees coordinates (Google on Android, Apple on iOS), or offline street data (large) — decide the privacy trade-off first |
 | 32 | No "ask for location" | The family wants a fresh location from someone who hasn't opened the app | A push through the Phase B notification path that opens the app; the answer is still a foreground share |
-| 33 | Globe zoom stops around region scale (bundled 3600×1800 texture) | Street level inside the app is wanted | A tile map, weighing that a tile server would see which areas the family looks at. A bigger texture doesn't work: past 4096 px it exceeds some phones' GPU texture limit |
+| 33 | **Partly resolved:** the globe stops at region scale; street level is the Google street map (D9) | — | See #35 for an offline street map |
 | 34 | Invites can't be revoked or expired from the app, and there's no remove-member UI | Before location sharing is turned on widely on kids' phones, or a code leaks | Invite expiry / revoke UI (rules already allow owner delete and `expiresAt`) + remove-member UI, with #27 |
+| 35 | The in-app street map uses Google, which sees the areas viewed | Google seeing viewed areas stops being acceptable, or offline maps are wanted for travel | Offline street packs (OpenStreetMap data per region) from Firebase Storage, drawn with `flutter_map`; replace `LocationStreetMap` |
+| 36 | The Android Maps key trusts only this PC's debug SHA-1 (release is signed with the debug key) | Building Android on another computer, or a real release keystore | Copy `debug.keystore`, or a second key chosen per build type in Gradle |
 
 ---
 
@@ -434,13 +436,9 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 
 ---
 
-## 33 — Globe zoom stops around region scale
+## 33 — Globe zoom stops at region scale
 
-**Parked as:** the bundled texture is 3600×1800, about 11 km per pixel at the equator. Flights end at `kGlobeFocusZoom` (about 2,000 km across on a phone); pinch stops at `kGlobeMaxZoom`.
-
-**Trigger:** street level inside the app is wanted.
-
-**Change:** a tile map, weighing that a tile server learns which areas the family looks at. A bigger single texture isn't an option: anything over 4096 px wide exceeds some phones' GPU texture limit, and the package keeps a decoded copy in memory as well.
+**Partly resolved (Dec 2026):** street level is now the Google street map behind the Street button (D9). The globe itself still stops around region scale; its texture can't get sharper without exceeding phones' GPU texture limit.
 
 ---
 
@@ -451,6 +449,26 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 **Trigger:** before location sharing is turned on widely on kids' phones, or as soon as a code leaks.
 
 **Change:** invite expiry and revoke in the invites screen (rules already allow owner delete and `expiresAt`), and remove-member UI that also deletes the member's location doc (#27).
+
+---
+
+## 35 — The street map uses Google
+
+**Parked as:** `LocationStreetMap` is the Google Maps SDK. Google sees which map areas are loaded while someone has the street map open, so it can infer roughly where members are. Open in Maps already hands Google exact coordinates.
+
+**Trigger:** that stops being acceptable, or offline maps are wanted for travel.
+
+**Change:** build OpenStreetMap region packs (vector tiles), host them in Firebase Storage, download per region on demand, and draw them with `flutter_map`. Replace `LocationStreetMap` behind the same Street button. Credit OpenStreetMap (ODbL).
+
+---
+
+## 36 — Maps key fingerprints
+
+**Parked as:** the Android key allows `com.deluna.moonbase` with this PC's debug SHA-1. Release builds are signed with the debug key (`build.gradle.kts`), so that one fingerprint covers both.
+
+**Trigger:** building Android on another computer (the map turns grey there), or creating a real release keystore for Play.
+
+**Change:** copy `%USERPROFILE%\.android\debug.keystore` to the other computer, or add the new fingerprint. If the console won't take a second row for the same package, use a second key and pick it per build type through Gradle `manifestPlaceholders`.
 
 ---
 

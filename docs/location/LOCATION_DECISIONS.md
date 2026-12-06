@@ -21,6 +21,7 @@ Living log for the Location tab (branch `feature/location-sharing`, Dec 2026). C
 | D6 | The **globe is the main view** (top three quarters of the tab). The list of sharers takes the bottom quarter and scrolls, and the switch floats on the globe. `flutter_earth_globe` 2.3.0 (pure Dart, MIT) with a bundled NASA Black Marble 2016 texture (3600×1800): no network requests, no API key, no iOS pod. It opens by flying in to you (or the newest sharer); tapping a row or a pin flies to that member. Every sharer's pin and label is always on; far-side pins are hidden until the globe turns to them. Flights end at region scale (`kGlobeFocusZoom`, about 2,000 km across): the texture blurs past that, and a bigger one would exceed some phones' 4096 px texture limit. |
 | D7 | Rows and globe pins older than **60 minutes** are dimmed. |
 | D8 | Sort: **you first**, then newest `capturedAt` first; ties by uid so the order never flickers. |
+| D9 | **Street map: Google Maps SDK** (`google_maps_flutter`) behind a **Street** button on the globe. It opens on the member last picked (row, pin or marker), else you or the newest sharer, at street zoom; **Globe** switches back and flies to the same person. **Trade-off accepted (Dec 2026):** Google sees which areas the in-app street map loads, and Open in Maps already sends exact coordinates to Google. Offline street maps are parked (#35). |
 
 ## Engineering decisions
 
@@ -35,3 +36,6 @@ Living log for the Location tab (branch `feature/location-sharing`, Dec 2026). C
 - **Globe flights.** Turning uses the package's animated `focusOnCoordinates`; zoom runs alongside on our own `AnimationController` through `setZoom`, because the package's zoom animation is private. `flyZoomAt` pulls back by up to 2 zoom levels halfway on far-side flights (`flyDip`), so a long flight reads as up, over and down.
 - **Globe pins leave out "x ago"**, so the 30-second label tick doesn't re-create pins; only changed pins are removed and re-added.
 - **Pins scale with zoom.** The package draws pins at a fixed pixel size, so they're restyled through `updatePoint` when the zoom crosses a quarter step (`zoomStyleStep`), from flights and pinches (`onZoomChanged`) alike. Labels show from zoom 1.5, plus the pin the globe last flew to.
+- **One selection, two views.** `locationGlobeFocusProvider` holds the member last picked. Row taps, globe pin taps and map marker taps set it; the globe flies and the street map moves its camera.
+- **Street map gestures.** `EagerGestureRecognizer` makes the map claim every gesture that starts on it, so the base sidebar can't steal swipes. No my-location dot (it would need another permission prompt), no Maps toolbar.
+- **Maps keys.** One per platform, created in Google Cloud (not the Firebase auto-created keys), restricted to MoonBase and to that platform's Maps SDK, and committed like the Firebase config. Release builds are signed with the debug key, so one Android SHA-1 covers both (trigger #36).

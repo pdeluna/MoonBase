@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// decode that the test environment doesn't provide. The app never does.
 final locationGlobeEnabledProvider = Provider<bool>((ref) => true);
 
-/// A row tap asks the globe to fly to that member. [seq] grows with every
-/// tap, so tapping the same row twice flies back to them.
+/// The member last picked: a row tap, a globe pin tap or a street-map marker
+/// tap. The globe and the street map both follow it. [seq] grows with every
+/// pick, so picking the same member again moves back to them.
 final locationGlobeFocusProvider =
     StateProvider.autoDispose<({String id, int seq})?>((ref) => null);

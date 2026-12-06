@@ -21,6 +21,7 @@ import 'package:moonbase_skeleton/features/location/presentation/globe/globe_pro
 import 'package:moonbase_skeleton/features/location/presentation/location_launch.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_view_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/place_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
@@ -101,6 +102,7 @@ void main() {
       ProviderScope(
         overrides: [
           locationGlobeEnabledProvider.overrideWithValue(false),
+          locationStreetMapEnabledProvider.overrideWithValue(false),
           bases.effectiveSelectedBaseProvider
               .overrideWith((ref) => noBase ? null : (selected ?? base)),
           currentUserIdProvider.overrideWithValue('me'),
@@ -252,6 +254,33 @@ void main() {
     final list = tester.getSize(find.byKey(const Key('location-list')));
 
     expect(list.height, closeTo(tab.height / 4, 1));
+  });
+
+  testWidgets('Street switches the top view to the street map and back',
+      (tester) async {
+    await pumpTab(tester, locations: [at('me'), at('mom')]);
+
+    expect(find.text(LocationTab.streetLabel), findsOneWidget);
+    await tester.tap(find.byKey(const Key('location-view-toggle')));
+    await tester.pump();
+    expect(
+      find.byKey(const Key('location-street-placeholder')),
+      findsOneWidget,
+    );
+    expect(find.text(LocationTab.globeLabel), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('location-view-toggle')));
+    await tester.pump();
+    expect(
+      find.byKey(const Key('location-street-placeholder')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('no Street button when nobody is sharing', (tester) async {
+    await pumpTab(tester);
+
+    expect(find.byKey(const Key('location-view-toggle')), findsNothing);
   });
 
   testWidgets('Open in Maps launches the coordinates link', (tester) async {

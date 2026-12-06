@@ -18,7 +18,9 @@ import 'package:moonbase_skeleton/features/location/presentation/location_launch
 import 'package:moonbase_skeleton/features/location/presentation/location_rows.dart';
 import 'package:moonbase_skeleton/features/location/presentation/maps_uri.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_view_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/place_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/street/location_street_map.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/cached_locations_banner.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/share_location_dialog.dart';
@@ -38,6 +40,8 @@ class LocationTab extends ConsumerWidget {
   static const mapsFailedCopy = "Couldn't open Maps.";
   static const openSettingsLabel = 'Open settings';
   static const tryAgainLabel = 'Try again';
+  static const streetLabel = 'Street';
+  static const globeLabel = 'Globe';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -115,6 +119,9 @@ class _LocationBody extends ConsumerWidget {
     );
 
     final globeOn = ref.watch(locationGlobeEnabledProvider);
+    final view = ref.watch(locationViewProvider);
+    final streetOn = ref.watch(locationStreetMapEnabledProvider);
+    final showStreet = view == LocationView.street && rows.isNotEmpty;
 
     // The globe is the main view (top three quarters). The list of sharers
     // takes the bottom quarter and scrolls; the switch floats on the globe.
@@ -125,7 +132,14 @@ class _LocationBody extends ConsumerWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (globeOn)
+              if (showStreet)
+                streetOn
+                    ? LocationStreetMap(rows: rows)
+                    : const ColoredBox(
+                        key: Key('location-street-placeholder'),
+                        color: Colors.grey,
+                      )
+              else if (globeOn)
                 LocationGlobe(pins: globePinsFor(rows))
               else
                 const ColoredBox(color: LocationGlobe.spaceColor),
@@ -163,6 +177,23 @@ class _LocationBody extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (rows.isNotEmpty)
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: FilledButton.tonalIcon(
+                    key: const Key('location-view-toggle'),
+                    onPressed: () =>
+                        ref.read(locationViewProvider.notifier).state =
+                            showStreet ? LocationView.globe : LocationView.street,
+                    icon: Icon(
+                      showStreet ? Icons.public : Icons.location_city,
+                    ),
+                    label: Text(
+                      showStreet ? LocationTab.globeLabel : LocationTab.streetLabel,
+                    ),
+                  ),
+                ),
               if (actions.busy)
                 const Positioned(
                   left: 0,

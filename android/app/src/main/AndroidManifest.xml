@@ -70,6 +70,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Google Maps SDK (street map). Key restricted to com.deluna.moonbase + signing SHA-1, Maps SDK for Android only. -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="AIzaSyDFCttk77cBb9hemFU8KlZBObmyH20qP5Q" />
         <!-- No FCM token until sign-in turns auto-init on. -->
         <meta-data
             android:name="firebase_messaging_auto_init_enabled"

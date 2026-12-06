@@ -109,11 +109,16 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
     _shown = pins;
   }
 
-  /// Once, as soon as the globe is ready and there's someone to show.
+  /// Once, when the globe is ready: to the member last picked, else the first pin.
   void _flyToFirstPin() {
     if (!mounted || _flewToFirstPin || _shown.isEmpty) return;
     _flewToFirstPin = true;
-    _flyTo(_shown.first);
+    final pickedId = ref.read(locationGlobeFocusProvider)?.id;
+    var start = _shown.first;
+    for (final pin in _shown) {
+      if (pin.id == pickedId) start = pin;
+    }
+    _flyTo(start);
   }
 
   void _flyTo(GlobePin pin) {
@@ -133,6 +138,11 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
       curve: Curves.easeInOutCubic,
     );
     _flight.forward(from: 0);
+  }
+
+  void _select(GlobePin pin) {
+    final focus = ref.read(locationGlobeFocusProvider.notifier);
+    focus.state = (id: pin.id, seq: (focus.state?.seq ?? 0) + 1);
   }
 
   void _onFlightTick() {
@@ -186,7 +196,7 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
       labelBuilder: (context, point, isHovering, isVisible) =>
           _PinLabel(text: pin.label, color: color),
       style: _styleFor(pin),
-      onTap: () => _flyTo(pin),
+      onTap: () => _select(pin),
     );
   }
 

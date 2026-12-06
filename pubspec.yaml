@@ -47,6 +47,7 @@ dependencies:
   geolocator: ^14.0.1
   url_launcher: ^6.3.2
   flutter_earth_globe: ^2.3.0
+  google_maps_flutter: ^2.18.1
 
 dev_dependencies:
   flutter_test:
