@@ -30,6 +30,15 @@ Tick each line, and note the build and the date.
 - [ ] **L13.** A turns on airplane mode and turns the switch off. Within about 20 s, A sees "Saved on this phone. It'll sync when you're back online." A's row is gone on A; B still shows it. A reconnects, and the row disappears on B.
 - [ ] **L14.** On the dual-stack home Wi-Fi, open the Location tab. If Firestore hangs, the list still shows from cache under "Showing locations saved on this device." It works normally on mobile data.
 
+## Globe
+
+- [ ] **G1.** The Location tab shows Earth at night on a starfield, with a labelled pin per sharer. On opening, it turns to face you, or the newest sharer if you aren't sharing.
+- [ ] **G2.** Drag turns the globe and pinch zooms it, stopping around city level. **A horizontal swipe on the globe turns it and doesn't open the base sidebar.** A swipe on the list still opens the sidebar.
+- [ ] **G3.** Tapping a row (not Open in Maps) turns the globe to that member. Tapping the same row again after dragging away turns back.
+- [ ] **G4.** Your pin is blue and larger. Pins older than an hour are faint.
+- [ ] **G5.** In airplane mode, the globe still renders fully; it uses no network.
+- [ ] **G6.** On the older phone, dragging feels smooth and opening the tab doesn't stutter for long. Leaving the tab stops all globe work.
+
 ## Not covered here
 
 - Dimming after 60 minutes, which unit and widget tests cover. Optionally, check that a row older than an hour is dimmed.

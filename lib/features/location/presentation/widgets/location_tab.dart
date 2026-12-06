@@ -11,6 +11,9 @@ import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_
     as bases;
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/presentation/controllers/location_actions_controller.dart';
+import 'package:moonbase_skeleton/features/location/presentation/globe/globe_pins.dart';
+import 'package:moonbase_skeleton/features/location/presentation/globe/globe_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/globe/location_globe.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_launch.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_rows.dart';
 import 'package:moonbase_skeleton/features/location/presentation/maps_uri.dart';
@@ -117,6 +120,11 @@ class _LocationBody extends ConsumerWidget {
           freshness: feed.freshness,
           hasRows: rows.isNotEmpty,
         ),
+        if (ref.watch(locationGlobeEnabledProvider))
+          SizedBox(
+            height: kLocationGlobeHeight,
+            child: LocationGlobe(pins: globePinsFor(rows)),
+          ),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () async {
@@ -170,6 +178,7 @@ class _LocationBody extends ConsumerWidget {
                     LocationRowTile(
                       row: row,
                       onOpenMaps: () => unawaited(_openMaps(context, ref, row)),
+                      onTap: () => _faceOnGlobe(ref, row),
                     ),
               ],
             ),
@@ -202,6 +211,11 @@ class _LocationBody extends ConsumerWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text(LocationTab.mapsFailedCopy)),
     );
+  }
+
+  void _faceOnGlobe(WidgetRef ref, LocationRow row) {
+    final focus = ref.read(locationGlobeFocusProvider.notifier);
+    focus.state = (id: row.uid.value, seq: (focus.state?.seq ?? 0) + 1);
   }
 
   /// D5: only OS location problems offer settings. A rules denial is a

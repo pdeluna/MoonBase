@@ -8,6 +8,7 @@ class LocationRowTile extends StatelessWidget {
     super.key,
     required this.row,
     required this.onOpenMaps,
+    this.onTap,
   });
 
   static const approxLabel = 'approx.';
@@ -16,6 +17,9 @@ class LocationRowTile extends StatelessWidget {
 
   final LocationRow row;
   final VoidCallback onOpenMaps;
+
+  /// Tapping the row (not the Maps button) turns the globe to this member.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +31,7 @@ class LocationRowTile extends StatelessWidget {
       opacity: row.isStale ? staleOpacity : 1,
       child: ListTile(
         key: ValueKey('location-row-${row.uid.value}'),
+        onTap: onTap,
         tileColor:
             row.isMe ? scheme.primaryContainer.withValues(alpha: 0.35) : null,
         leading: CircleAvatar(child: Text(initial)),

@@ -16,6 +16,7 @@ import 'package:moonbase_skeleton/features/location/domain/entities/member_locat
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/stop_sharing_location.dart';
+import 'package:moonbase_skeleton/features/location/presentation/globe/globe_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_launch.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
@@ -94,6 +95,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          locationGlobeEnabledProvider.overrideWithValue(false),
           bases.effectiveSelectedBaseProvider
               .overrideWith((ref) => noBase ? null : (selected ?? base)),
           currentUserIdProvider.overrideWithValue('me'),
@@ -237,6 +239,26 @@ void main() {
     await tester.pump();
 
     expect(launched.single.queryParameters['query'], '35.659500,139.700500');
+  });
+
+  testWidgets('tapping a row asks the globe to face that member',
+      (tester) async {
+    await pumpTab(tester, locations: [at('mom')]);
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(LocationTab)));
+    final seen = <({String id, int seq})?>[];
+    final sub = container.listen<({String id, int seq})?>(
+      locationGlobeFocusProvider,
+      (previous, next) => seen.add(next),
+    );
+
+    await tester.tap(find.text('Mom'));
+    await tester.pump();
+    await tester.tap(find.text('Mom'));
+    await tester.pump();
+
+    expect(seen, [(id: 'mom', seq: 1), (id: 'mom', seq: 2)]);
+    sub.close();
   });
 
   Future<void> shareFailingWith(WidgetTester tester, Failure failure) async {
