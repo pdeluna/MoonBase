@@ -51,6 +51,7 @@ class InMemoryChatLocalDataSource implements ChatLocalDataSource {
     List<MediaRef> media = const [],
     String? messageId,
     ChatGame? game,
+    String? replyToId,
   }) async {
     final msg = MessageModel(
       id: messageId ?? _genId(),
@@ -60,6 +61,7 @@ class InMemoryChatLocalDataSource implements ChatLocalDataSource {
       createdAt: DateTime.now(),
       media: List<MediaRef>.unmodifiable(media),
       game: game,
+      replyToId: game == null ? replyToId : null,
     );
     final list = _byBase.putIfAbsent(baseId, () => <MessageModel>[]);
     list.add(msg);
@@ -67,6 +69,43 @@ class InMemoryChatLocalDataSource implements ChatLocalDataSource {
     list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
     _emit(baseId);
     return msg;
+  }
+
+  @override
+  Future<void> editMessage({
+    required String baseId,
+    required String messageId,
+    required String text,
+  }) async {
+    final list = _byBase[baseId];
+    if (list == null) return;
+    final i = list.indexWhere((m) => m.id == messageId);
+    if (i < 0) return;
+    final prev = list[i];
+    list[i] = MessageModel(
+      id: prev.id,
+      baseId: prev.baseId,
+      userId: prev.userId,
+      content: text,
+      createdAt: prev.createdAt,
+      media: prev.media,
+      syncStatus: prev.syncStatus,
+      game: prev.game,
+      replyToId: prev.replyToId,
+      editedAt: DateTime.now().toUtc(),
+    );
+    _emit(baseId);
+  }
+
+  @override
+  Future<void> deleteMessage({
+    required String baseId,
+    required String messageId,
+  }) async {
+    final list = _byBase[baseId];
+    if (list == null) return;
+    list.removeWhere((m) => m.id == messageId);
+    _emit(baseId);
   }
 
   @override

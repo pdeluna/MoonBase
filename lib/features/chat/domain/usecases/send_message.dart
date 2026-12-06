@@ -37,6 +37,7 @@ class SendMessageParams {
     this.media = const [],
     this.messageId,
     this.game,
+    this.replyToId,
   });
 
   final BaseId baseId;
@@ -56,6 +57,10 @@ class SendMessageParams {
   /// Offline chat-game result. Must be `GameSource.local`; [content] carries
   /// `gameFallbackText(game)`. Null for plain messages.
   final ChatGame? game;
+
+  /// Optional id of the message being replied to. Must not be set together
+  /// with [game]. Persisted through the outbox via `Message.replyToId`.
+  final MessageId? replyToId;
 }
 
 /// Validates a chat-message payload then forwards to the repository.
@@ -72,6 +77,8 @@ class SendMessageParams {
 /// 4. **Media type policy.** Every attachment must be allowed by
 ///    [ChatMediaPolicy].
 /// 5. **Game rule.** A `game` must be `GameSource.local` and carry no media.
+/// 6. **Reply rule.** [SendMessageParams.replyToId] must not be set together
+///    with [SendMessageParams.game].
 ///
 /// Validation failures return `Left(Failure)` with a user-facing message.
 /// There is intentionally no `try`/`catch` here — repository
@@ -157,6 +164,11 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       if (media.isNotEmpty) {
         return const Left(ValidationFailure("A game can't include photos."));
       }
+      if (p.replyToId != null) {
+        return const Left(ValidationFailure(
+          "A game can't be a reply.",
+        ));
+      }
     }
 
     var mediaToSend = media;
@@ -176,6 +188,7 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       media: mediaToSend,
       messageId: p.messageId,
       game: p.game,
+      replyToId: p.replyToId,
     );
   }
 

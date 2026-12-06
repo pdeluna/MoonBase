@@ -51,6 +51,7 @@ class _FailThenSucceedRepo implements ChatRepository {
     List<MediaRef> media = const [],
     MessageId? messageId,
     ChatGame? game,
+    MessageId? replyToId,
   }) async {
     sentIds.add(messageId);
     if (sentIds.length == 1) {
@@ -82,6 +83,21 @@ class _FailThenSucceedRepo implements ChatRepository {
     int limit = 50,
   }) async =>
       const Right(<Message>[]);
+
+  @override
+  Future<Either<Failure, void>> editMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+    required String text,
+  }) async =>
+      const Right(null);
+
+  @override
+  Future<Either<Failure, void>> deleteMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+  }) async =>
+      const Right(null);
 }
 
 class _UnusedMediaStorage implements MediaStorage {
@@ -312,6 +328,7 @@ class _CachedHistoryThenFailRepo implements ChatRepository {
     List<MediaRef> media = const [],
     MessageId? messageId,
     ChatGame? game,
+    MessageId? replyToId,
   }) async {
     sentIds.add(messageId);
     await gate.future;
@@ -331,4 +348,19 @@ class _CachedHistoryThenFailRepo implements ChatRepository {
     int limit = 50,
   }) async =>
       const Right(<Message>[]);
+
+  @override
+  Future<Either<Failure, void>> editMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+    required String text,
+  }) async =>
+      const Right(null);
+
+  @override
+  Future<Either<Failure, void>> deleteMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+  }) async =>
+      const Right(null);
 }

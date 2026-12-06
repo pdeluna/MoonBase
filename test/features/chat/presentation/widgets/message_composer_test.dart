@@ -18,7 +18,12 @@ void main() {
   Future<void> pumpComposer(
     WidgetTester tester, {
     required bool isSending,
+    bool isEditing = false,
+    bool editingHasMedia = false,
+    String? contextLabel,
+    String? text,
   }) async {
+    if (text != null) controller.text = text;
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -33,6 +38,10 @@ void main() {
               onUnstage: (_) {},
               onOpenToybox: () {},
               isSending: isSending,
+              isEditing: isEditing,
+              editingHasMedia: editingHasMedia,
+              contextLabel: contextLabel,
+              onClearContext: contextLabel != null ? () {} : null,
             ),
           ),
         ),
@@ -75,5 +84,47 @@ void main() {
     );
     expect(iconButton(tester, Icons.casino_outlined).onPressed, isNotNull);
     expect(sendFab(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('editing disables attach and Toybox; shows context bar',
+      (tester) async {
+    await pumpComposer(
+      tester,
+      isSending: false,
+      isEditing: true,
+      contextLabel: 'Editing message',
+    );
+
+    expect(find.byKey(MessageComposer.contextBarKey), findsOneWidget);
+    expect(find.text('Editing message'), findsOneWidget);
+    expect(
+      iconButton(tester, Icons.add_photo_alternate_outlined).onPressed,
+      isNull,
+    );
+    expect(iconButton(tester, Icons.casino_outlined).onPressed, isNull);
+  });
+
+  testWidgets(
+      'editingHasMedia: empty text enables Send; text-only edit does not',
+      (tester) async {
+    await pumpComposer(
+      tester,
+      isSending: false,
+      isEditing: true,
+      editingHasMedia: true,
+      text: '',
+      contextLabel: 'Editing message',
+    );
+    expect(sendFab(tester).onPressed, isNotNull);
+
+    await pumpComposer(
+      tester,
+      isSending: false,
+      isEditing: true,
+      editingHasMedia: false,
+      text: '',
+      contextLabel: 'Editing message',
+    );
+    expect(sendFab(tester).onPressed, isNull);
   });
 }

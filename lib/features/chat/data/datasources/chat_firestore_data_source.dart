@@ -11,8 +11,9 @@ import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart'
 /// Cloud Firestore chat — `bases/{baseId}/messages/{messageId}`.
 ///
 /// Writes exactly `authorUid`, `text`, `createdAt` (serverTimestamp),
-/// `schemaVersion: 1`. Message ids are client-generated ([Uuid]) so a later
-/// optimistic-send pass can dedup without changing the write path.
+/// `schemaVersion: 1`, optional `mediaPaths` / `game` / `replyToId`. Message
+/// ids are client-generated ([Uuid]) so a later optimistic-send pass can
+/// dedup without changing the write path.
 ///
 /// The stream is `orderBy('createdAt').snapshots(includeMetadataChanges: true)`.
 /// After mapping, the list
@@ -42,6 +43,7 @@ class ChatFirestoreDataSource implements ChatLocalDataSource {
     List<MediaRef> media = const [],
     String? messageId,
     ChatGame? game,
+    String? replyToId,
   }) async {
     final authUid = _auth.currentUser?.uid;
     if (authUid == null || authUid != userId) {
@@ -60,10 +62,30 @@ class ChatFirestoreDataSource implements ChatLocalDataSource {
       createdAt: now,
       media: List<MediaRef>.unmodifiable(media),
       game: game,
+      replyToId: game == null ? replyToId : null,
     );
 
     await _messagesCol(baseId).doc(messageId).set(model.toFirestore());
     return model;
+  }
+
+  @override
+  Future<void> editMessage({
+    required String baseId,
+    required String messageId,
+    required String text,
+  }) async {
+    await _messagesCol(baseId)
+        .doc(messageId)
+        .update(MessageModel.editFirestorePayload(text));
+  }
+
+  @override
+  Future<void> deleteMessage({
+    required String baseId,
+    required String messageId,
+  }) async {
+    await _messagesCol(baseId).doc(messageId).delete();
   }
 
   @override
@@ -76,14 +98,18 @@ class ChatFirestoreDataSource implements ChatLocalDataSource {
         .orderBy('createdAt')
         .snapshots(includeMetadataChanges: true)
         .map((snap) {
-      // A local pending write echoes immediately with hasPendingWrites.
-      // Tag those ids so the repository can keep them out of the feed.
-      // Leaving them in made ChatController treat the echo as delivery,
-      // drop the outbox row, and leave only the cached-messages banner
-      // (device session S1 B-c, airplane mode).
+      // Hide only local *create* echoes (pending writes with unresolved
+      // createdAt). Edits also set hasPendingWrites, but keep a resolved
+      // createdAt — those must stay in the feed. Leaving create echoes in
+      // made ChatController treat them as delivery, drop the outbox row,
+      // and leave only the cached-messages banner (device session S1 B-c).
       final unacknowledged = <String>{
         for (final d in snap.docs)
-          if (d.metadata.hasPendingWrites) d.id,
+          if (isPendingCreateEcho(
+            hasPendingWrites: d.metadata.hasPendingWrites,
+            createdAt: d.data()['createdAt'],
+          ))
+            d.id,
       };
       final list = snap.docs
           .map((d) => MessageModel.fromFirestore(d.id, baseId, d.data()))

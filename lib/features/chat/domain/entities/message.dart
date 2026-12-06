@@ -25,6 +25,8 @@ class Message {
     this.media = const [],
     this.syncStatus = SyncStatus.synced,
     this.game,
+    this.replyToId,
+    this.editedAt,
   });
 
   final MessageId id;
@@ -38,6 +40,15 @@ class Message {
   /// Set when this message is a chat-game result. Rendered from this value,
   /// never from [content]. Null for ordinary messages.
   final ChatGame? game;
+
+  /// Doc id of the message this one replies to. Null when not a reply.
+  /// Never set together with [game].
+  final MessageId? replyToId;
+
+  /// Server time of the last edit. Null until an edit is acknowledged (a
+  /// pending `editedAt` server timestamp reads as null). UI shows "edited"
+  /// only when this is non-null.
+  final DateTime? editedAt;
 
   /// True while this message exists only on this device (outbox entry that
   /// has not been acknowledged by the backend): `localOnly`, `uploading`,
@@ -53,6 +64,8 @@ class Message {
     List<MediaRef>? media,
     SyncStatus? syncStatus,
     ChatGame? game,
+    MessageId? replyToId,
+    DateTime? editedAt,
   }) {
     return Message(
       id: id ?? this.id,
@@ -63,6 +76,8 @@ class Message {
       media: media ?? this.media,
       syncStatus: syncStatus ?? this.syncStatus,
       game: game ?? this.game,
+      replyToId: replyToId ?? this.replyToId,
+      editedAt: editedAt ?? this.editedAt,
     );
   }
 
@@ -77,7 +92,9 @@ class Message {
         other.createdAt == createdAt &&
         _listEquals(other.media, media) &&
         other.syncStatus == syncStatus &&
-        other.game == game;
+        other.game == game &&
+        other.replyToId == replyToId &&
+        other.editedAt == editedAt;
   }
 
   @override
@@ -91,13 +108,16 @@ class Message {
       Object.hashAll(media),
       syncStatus,
       game,
+      replyToId,
+      editedAt,
     );
   }
 
   @override
   String toString() {
     return 'Message(id: $id, baseId: $baseId, userId: $userId, content: $content, '
-        'createdAt: $createdAt, media: ${media.length} item(s), syncStatus: $syncStatus, game: $game)';
+        'createdAt: $createdAt, media: ${media.length} item(s), syncStatus: $syncStatus, '
+        'game: $game, replyToId: $replyToId, editedAt: $editedAt)';
   }
 }
 

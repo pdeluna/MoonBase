@@ -59,6 +59,7 @@ void main() {
       registerFallbackValue(<MediaRef>[]);
       registerFallbackValue(const BaseId('_'));
       registerFallbackValue(const UserId('_'));
+      registerFallbackValue(const MessageId('_'));
       registerFallbackValue(<int>[]);
       registerFallbackValue(
         const CoinFlipGame(source: GameSource.local, face: CoinFace.heads),
@@ -99,6 +100,7 @@ void main() {
             content: any(named: 'content'),
             media: any(named: 'media'),
             game: any(named: 'game'),
+            replyToId: any(named: 'replyToId'),
           )).thenAnswer((_) async => Right(_stubMessage(content, media)));
     }
 
@@ -106,6 +108,7 @@ void main() {
       String content = 'hello',
       List<MediaRef> media = const [],
       ChatGame? game,
+      MessageId? replyToId,
     }) =>
         SendMessageParams(
           baseId: const BaseId('b1'),
@@ -113,6 +116,7 @@ void main() {
           content: content,
           media: media,
           game: game,
+          replyToId: replyToId,
         );
 
     test('forwards trimmed text-only payload to the repo and returns Right',
@@ -530,6 +534,44 @@ void main() {
       expect(failure.message, "A game can't include photos.");
       verifyZeroInteractions(staging);
       verifyZeroInteractions(cloud);
+      verifyZeroInteractions(repo);
+    });
+
+    test('forwards replyToId to the repo', () async {
+      stubRepoSuccess('re', const []);
+
+      final result = await useCase(params(
+        content: 're',
+        replyToId: const MessageId('orig-1'),
+      ));
+
+      expect(result, isA<Right<Failure, Message>>());
+      verify(() => repo.sendMessage(
+            baseId: const BaseId('b1'),
+            userId: const UserId('u1'),
+            content: 're',
+            media: const [],
+            game: any(named: 'game'),
+            replyToId: const MessageId('orig-1'),
+          )).called(1);
+    });
+
+    test('rejects a local game with replyToId', () async {
+      const game = CoinFlipGame(
+        source: GameSource.local,
+        face: CoinFace.heads,
+      );
+
+      final result = await useCase(params(
+        content: 'Heads',
+        game: game,
+        replyToId: const MessageId('orig-1'),
+      ));
+
+      expect(result, isA<Left<Failure, Message>>());
+      final failure = (result as Left<Failure, Message>).value;
+      expect(failure, isA<ValidationFailure>());
+      expect(failure.message, "A game can't be a reply.");
       verifyZeroInteractions(repo);
     });
   });

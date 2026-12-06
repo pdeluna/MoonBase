@@ -36,6 +36,7 @@ import 'package:moonbase_skeleton/features/reactions/domain/entities/reaction_ta
 import 'package:moonbase_skeleton/features/reactions/domain/repositories/reaction_repository.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/providers/reaction_providers.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/widgets/reaction_chip_row.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
 import 'package:moonbase_skeleton/features/reactions/presentation/widgets/reaction_picker_sheet.dart';
 
 class _FixedFeedRepo implements ChatRepository {
@@ -54,6 +55,7 @@ class _FixedFeedRepo implements ChatRepository {
     List<MediaRef> media = const [],
     MessageId? messageId,
     ChatGame? game,
+    MessageId? replyToId,
   }) =>
       throw UnimplementedError();
 
@@ -64,6 +66,21 @@ class _FixedFeedRepo implements ChatRepository {
     int limit = 50,
   }) async =>
       const Right(<Message>[]);
+
+  @override
+  Future<Either<Failure, void>> editMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+    required String text,
+  }) async =>
+      const Right(null);
+
+  @override
+  Future<Either<Failure, void>> deleteMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+  }) async =>
+      const Right(null);
 }
 
 /// Real in-memory repo whose writes can be forced to fail.
@@ -193,6 +210,7 @@ void main() {
     // R1: long-press → picker → heart.
     await tester.longPress(find.text('hello'));
     await tester.pumpAndSettle();
+    expect(find.byType(MessageActionsSheet), findsOneWidget);
     expect(find.byType(ReactionPickerSheet), findsOneWidget);
     await tester
         .tap(find.byKey(ReactionPickerSheet.optionKey(ReactionKind.heart)));

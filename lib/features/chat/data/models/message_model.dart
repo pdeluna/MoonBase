@@ -29,6 +29,10 @@ import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart
 /// round-trip by design).
 /// `game` (optional): chat-game result, see `GameCodec`. Absent for plain
 /// messages; old rows decode to `null`.
+/// `replyToId` (optional): id of the replied-to message. Never written with
+/// `game`. Outbox rows persist it via [toMap]/[fromMap].
+/// `editedAt` (optional): last edit server time. Pending edits read as null
+/// until the server timestamp resolves; UI shows "edited" only when non-null.
 class MessageModel {
   const MessageModel({
     required this.id,
@@ -39,6 +43,8 @@ class MessageModel {
     this.media = const [],
     this.syncStatus = SyncStatus.synced,
     this.game,
+    this.replyToId,
+    this.editedAt,
   });
 
   factory MessageModel.fromMap(Map<String, dynamic> map) => MessageModel(
@@ -50,6 +56,8 @@ class MessageModel {
         media: MediaRefCodec.fromMapList(map['media'] as Iterable<dynamic>?),
         syncStatus: _syncStatusOr(map['syncStatus'], SyncStatus.synced),
         game: GameCodec.fromMap(map['game']),
+        replyToId: map['replyToId'] as String?,
+        editedAt: _parseIsoDate(map['editedAt']),
       );
 
   /// Firestore `bases/{baseId}/messages/{id}` → model.
@@ -57,7 +65,11 @@ class MessageModel {
   /// Pending local writes have a null `createdAt` until the server timestamp
   /// resolves. We map that to [DateTime.now] (UTC) as a **newest-end**
   /// stand-in so model time and post-map list sort stay coherent (see
-  /// [ChatFirestoreDataSource.streamMessages]).
+  /// [ChatFirestoreDataSource.streamMessages]). The raw null is still what
+  /// the pending-writes filter uses — do not use this stand-in for that.
+  ///
+  /// Pending `editedAt` is likewise null until ack; missing or null →
+  /// [editedAt] stays null (no stand-in).
   ///
   /// `mediaPaths` → [MediaRef]s with cloud [MediaRef.storageKey]s. Lost on
   /// this path (by design): width/height/sizeBytes/mimeType/thumbnailKey/
@@ -75,6 +87,13 @@ class MessageModel {
       DateTime dt => dt.toUtc(),
       _ => DateTime.now().toUtc(),
     };
+    final rawEdited = data['editedAt'];
+    final editedAt = switch (rawEdited) {
+      Timestamp ts => ts.toDate().toUtc(),
+      DateTime dt => dt.toUtc(),
+      _ => null,
+    };
+    final rawReply = data['replyToId'];
     return MessageModel(
       id: id,
       baseId: baseId,
@@ -84,6 +103,8 @@ class MessageModel {
       media: _mediaFromFirestorePaths(data['mediaPaths'], baseId.bid),
       syncStatus: SyncStatus.synced,
       game: GameCodec.fromFirestore(data['game']),
+      replyToId: rawReply is String && rawReply.isNotEmpty ? rawReply : null,
+      editedAt: editedAt,
     );
   }
 
@@ -100,6 +121,12 @@ class MessageModel {
   /// Decoded by [GameCodec]; `null` for plain messages or an undecodable map.
   final ChatGame? game;
 
+  /// Optional reply target doc id. Null when not a reply.
+  final String? replyToId;
+
+  /// Last edit time; null when never edited or edit still pending ack.
+  final DateTime? editedAt;
+
   Message toEntity() => Message(
         id: id.mid,
         baseId: baseId.bid,
@@ -109,6 +136,8 @@ class MessageModel {
         media: media,
         syncStatus: syncStatus,
         game: game,
+        replyToId: replyToId?.mid,
+        editedAt: editedAt,
       );
 
   Map<String, dynamic> toMap() => <String, dynamic>{
@@ -120,6 +149,8 @@ class MessageModel {
         if (media.isNotEmpty) 'media': MediaRefCodec.toMapList(media),
         'syncStatus': syncStatus.name,
         if (game != null) 'game': GameCodec.toMap(game!),
+        if (replyToId != null) 'replyToId': replyToId,
+        if (editedAt != null) 'editedAt': editedAt!.toIso8601String(),
       };
 
   /// Write payload for `bases/{baseId}/messages/{id}`.
@@ -128,6 +159,9 @@ class MessageModel {
   /// list unconditionally. Only Firebase Storage paths for [baseId] are
   /// emitted — local Phase 3 keys are omitted until task 3 uploads and sets
   /// cloud [MediaRef.storageKey]s via [storagePathFor].
+  ///
+  /// [replyToId] is written only for non-game messages. [editedAt] is never
+  /// written on create — edits use a dedicated update payload.
   Map<String, dynamic> toFirestore() => <String, dynamic>{
         'authorUid': userId,
         'text': content,
@@ -135,6 +169,14 @@ class MessageModel {
         'schemaVersion': firestoreSchemaVersion,
         'mediaPaths': _cloudMediaPathsForWrite(),
         if (game != null) 'game': GameCodec.toFirestore(game!),
+        if (game == null && replyToId != null) 'replyToId': replyToId,
+      };
+
+  /// Payload for an author edit: only `text` + server `editedAt`.
+  static Map<String, dynamic> editFirestorePayload(String text) =>
+      <String, dynamic>{
+        'text': text,
+        'editedAt': FieldValue.serverTimestamp(),
       };
 
   List<String> _cloudMediaPathsForWrite() {
@@ -145,6 +187,16 @@ class MessageModel {
         .toList(growable: false);
   }
 }
+
+/// True when a snapshot doc is a local **create** still waiting on the
+/// server: pending writes with an unresolved `createdAt` server timestamp.
+/// Edits keep a resolved `createdAt`, so they are never treated as create
+/// echoes (and must stay visible in the feed).
+bool isPendingCreateEcho({
+  required bool hasPendingWrites,
+  required Object? createdAt,
+}) =>
+    hasPendingWrites && createdAt == null;
 
 /// Lossy rebuild: path → [MediaRef] with defaults for non-persisted fields.
 List<MediaRef> _mediaFromFirestorePaths(Object? raw, BaseId baseId) {
@@ -173,4 +225,9 @@ SyncStatus _syncStatusOr(Object? raw, SyncStatus fallback) {
     if (v.name == raw) return v;
   }
   return fallback;
+}
+
+DateTime? _parseIsoDate(Object? raw) {
+  if (raw is! String) return null;
+  return DateTime.tryParse(raw)?.toUtc();
 }

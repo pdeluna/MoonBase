@@ -40,6 +40,7 @@ class ChatRepositoryImpl implements ChatRepository {
     List<MediaRef> media = const [],
     MessageId? messageId,
     ChatGame? game,
+    MessageId? replyToId,
   }) =>
       guard(() async {
         final m = await local
@@ -50,6 +51,7 @@ class ChatRepositoryImpl implements ChatRepository {
               media: media,
               messageId: messageId?.value,
               game: game,
+              replyToId: replyToId?.value,
             )
             .timeout(
               kChatSendAckTimeout,
@@ -59,6 +61,28 @@ class ChatRepositoryImpl implements ChatRepository {
             );
         return m.toEntity();
       });
+
+  @override
+  Future<Either<Failure, void>> editMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+    required String text,
+  }) =>
+      guardWithTimeout(() => local.editMessage(
+            baseId: baseId.value,
+            messageId: messageId.value,
+            text: text,
+          ));
+
+  @override
+  Future<Either<Failure, void>> deleteMessage({
+    required BaseId baseId,
+    required MessageId messageId,
+  }) =>
+      guardWithTimeout(() => local.deleteMessage(
+            baseId: baseId.value,
+            messageId: messageId.value,
+          ));
 
   @override
   Future<Either<Failure, List<Message>>> listMessages({
@@ -78,10 +102,12 @@ class ChatRepositoryImpl implements ChatRepository {
   @override
   Stream<ChatFeed> streamMessages(BaseId baseId) =>
       local.streamMessages(baseId.value).map((batch) {
-        // Drop local echoes. A document with hasPendingWrites is not
-        // delivery — the outbox bubble is the pending/failed UI. Counting
-        // the echo as a feed message cleared that bubble and the cached
-        // banner was the only thing left on screen (S1 B-c).
+        // Drop local create echoes. A document with hasPendingWrites and a
+        // null createdAt is not delivery — the outbox bubble is the
+        // pending/failed UI. Edits also pending-write but keep createdAt,
+        // so they stay in the feed. Counting a create echo as a feed
+        // message cleared that bubble and the cached banner was the only
+        // thing left on screen (S1 B-c).
         final hidden = batch.unacknowledgedIds;
         final messages = batch.messages
             .where((m) => !hidden.contains(m.id))
