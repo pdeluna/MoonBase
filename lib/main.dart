@@ -34,6 +34,10 @@ import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_prov
 import 'package:moonbase_skeleton/features/calendar/data/datasources/calendar_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/calendar/data/repositories/calendar_repository_impl.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/providers/calendar_providers.dart';
+import 'package:moonbase_skeleton/features/location/data/datasources/location_firestore_data_source.dart';
+import 'package:moonbase_skeleton/features/location/data/device/geolocator_device_location.dart';
+import 'package:moonbase_skeleton/features/location/data/repositories/location_repository_impl.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
 
 import 'package:moonbase_skeleton/features/calls/data/call_sound_cues.dart';
 import 'package:moonbase_skeleton/features/calls/data/call_sound_prefs.dart';
@@ -207,6 +211,10 @@ void main() async {
     calendarRepositoryProvider.overrideWithValue(
       CalendarRepositoryImpl(source: CalendarFirestoreDataSource()),
     ),
+    locationRepositoryProvider.overrideWithValue(
+      LocationRepositoryImpl(source: LocationFirestoreDataSource()),
+    ),
+    deviceLocationProvider.overrideWithValue(GeolocatorDeviceLocation()),
 
     // Pending-send outbox (bug B-c): SharedPreferences-backed so unsent
     // messages survive termination and replay on reopen.

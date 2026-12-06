@@ -1,0 +1,27 @@
+import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
+
+/// One snapshot of a base's location docs, already decoded.
+class LocationBatch {
+  const LocationBatch({required this.locations, required this.fromCache});
+
+  final List<MemberLocation> locations;
+
+  /// `snapshot.metadata.isFromCache` alone (R5), as calendar and chat.
+  final bool fromCache;
+}
+
+/// Data-layer seam under [LocationRepositoryImpl], with plain string ids.
+abstract class LocationDataSource {
+  Stream<LocationBatch> watchLocations({required String baseId});
+
+  /// Completes when the server acknowledges the write. The repository bounds
+  /// the wait; the write stays queued on the phone either way.
+  Future<void> setLocation({
+    required String baseId,
+    required String uid,
+    required DeviceFix fix,
+  });
+
+  Future<void> deleteLocation({required String baseId, required String uid});
+}
