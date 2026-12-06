@@ -30,7 +30,7 @@ void main() {
     );
 
     void onResponse(NotificationResponse response) {}
-    presenter.setOnResponse(onResponse);
+    presenter.onResponse = onResponse;
 
     // Binding path: setOnResponse then ensureInitialized, racing with shows.
     await Future.wait<void>(<Future<void>>[

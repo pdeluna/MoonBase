@@ -17,7 +17,6 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/call_pro
 import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:moonbase_skeleton/chat_push.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/local_chat_notification_presenter.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/decide_notification_open.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
@@ -144,7 +143,7 @@ final chatLocalNotificationBindingProvider = Provider<void>((ref) {
   }
 
   // Set the foreground handler before any path awaits init.
-  presenter.setOnResponse(onResponse);
+  presenter.onResponse = onResponse;
   unawaited(() async {
     try {
       await presenter.ensureInitialized();

@@ -49,9 +49,9 @@ class LocalChatNotificationPresenter implements ChatNotificationPresenter {
   Future<void>? _init;
   DidReceiveNotificationResponseCallback? _onResponse;
 
-  /// Foreground tap/action handler. Call before anything awaits init.
+  /// Foreground tap/action handler. Set before anything awaits init.
   /// Background isolates never set this.
-  void setOnResponse(DidReceiveNotificationResponseCallback? handler) {
+  set onResponse(DidReceiveNotificationResponseCallback? handler) {
     _onResponse = handler;
   }
 
