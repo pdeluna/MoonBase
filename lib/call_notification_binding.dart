@@ -16,8 +16,12 @@ import 'package:moonbase_skeleton/features/calls/presentation/call_route.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:moonbase_skeleton/features/notifications/data/platform/local_chat_notification_presenter.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/decide_notification_open.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/ring_push.dart';
 import 'package:moonbase_skeleton/router.dart';
@@ -91,9 +95,11 @@ void _applyPendingNotificationOpen(Ref ref) {
 final pendingRingAcceptProvider =
     StateProvider<PendingRingAccept?>((ref) => null);
 
-/// Foreground rings, and Accept / missed-call launches, for the life of the app.
+/// Foreground FCM (ring + chat), and Accept / missed-call launches.
 final ringBindingProvider = Provider<void>((ref) {
   final RingPresenter presenter = ref.watch(ringPresenterProvider);
+  final ChatNotificationPresenter chatPresenter =
+      ref.watch(chatNotificationPresenterProvider);
   ref.listen<PendingRingAccept?>(pendingRingAcceptProvider, (_, __) {
     _applyPendingRingAccept(ref);
   });
@@ -109,7 +115,7 @@ final ringBindingProvider = Provider<void>((ref) {
   });
   final StreamSubscription<RemoteMessage> messages =
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-    unawaited(_deliverForegroundRing(presenter, message));
+    unawaited(_deliverForegroundPush(ref, chatPresenter, presenter, message));
   });
   unawaited(_pullRingLaunches(ref));
   ref.onDispose(() {
@@ -118,17 +124,61 @@ final ringBindingProvider = Provider<void>((ref) {
   });
 });
 
-Future<void> _deliverForegroundRing(
-  RingPresenter presenter,
+/// FLN taps and cold-start launch details → [pendingNotificationBaseIdProvider].
+final chatLocalNotificationBindingProvider = Provider<void>((ref) {
+  final ChatNotificationPresenter presenter =
+      ref.watch(chatNotificationPresenterProvider);
+  if (presenter is! LocalChatNotificationPresenter) return;
+
+  void onTapPayload(String? payload) {
+    final String baseId = payload?.trim() ?? '';
+    if (baseId.isEmpty) return;
+    ref.read(pendingNotificationBaseIdProvider.notifier).state = baseId;
+  }
+
+  void onResponse(NotificationResponse response) {
+    // Reply actions are Part 3. Body taps use the payload base id.
+    if (response.actionId == kChatReplyActionId) return;
+    onTapPayload(response.payload);
+  }
+
+  unawaited(() async {
+    try {
+      await presenter.initializeWithCallbacks(
+        onResponse: onResponse,
+        onBackground: flnChatNotificationBackground,
+      );
+      final NotificationAppLaunchDetails? launch =
+          await presenter.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true) {
+        onTapPayload(launch!.notificationResponse?.payload);
+      }
+    } catch (error, stackTrace) {
+      debugPrint('chat local notification init failed: $error\n$stackTrace');
+    }
+  }());
+});
+
+@pragma('vm:entry-point')
+void flnChatNotificationBackground(NotificationResponse response) {
+  // Part 3 wires quick reply. Taps while terminated use launch details.
+}
+
+Future<void> _deliverForegroundPush(
+  Ref ref,
+  ChatNotificationPresenter chatPresenter,
+  RingPresenter ringPresenter,
   RemoteMessage message,
 ) async {
   try {
-    await deliverRingPush(
+    await deliverPush(
       data: ringPushData(message.data),
-      presenter: presenter,
+      chatPresenter: chatPresenter,
+      ringPresenter: ringPresenter,
+      visibleChatBaseId: ref.read(visibleChatBaseIdProvider),
     );
   } catch (error, stackTrace) {
-    debugPrint('ring push failed: $error\n$stackTrace');
+    debugPrint('push failed: $error\n$stackTrace');
   }
 }
 

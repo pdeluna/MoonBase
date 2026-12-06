@@ -4,25 +4,25 @@ import 'package:flutter/foundation.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/entities/opened_push_message.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/repositories/push_message_opens.dart';
 
-/// Delivers `call_started` base ids from a cold start and later taps.
+/// Delivers `call_started` / `chat_message` base ids from a cold start and taps.
 ///
 /// Other message types are ignored. A failure to read the message is logged
 /// and does not surface in the UI.
 class CallNotificationOpens {
   CallNotificationOpens({
     required PushMessageOpens messages,
-    required void Function(String baseId) onCallStarted,
+    required void Function(String baseId) onOpened,
   })  : _messages = messages,
-        _onCallStarted = onCallStarted;
+        _onOpened = onOpened;
 
   final PushMessageOpens _messages;
-  final void Function(String baseId) _onCallStarted;
+  final void Function(String baseId) _onOpened;
 
   StreamSubscription<OpenedPushMessage> listen() {
     return _messages.onMessageOpenedApp.listen(
       _dispatch,
       onError: (Object error, StackTrace stackTrace) {
-        debugPrint('call notification open failed: $error\n$stackTrace');
+        debugPrint('notification open failed: $error\n$stackTrace');
       },
     );
   }
@@ -31,14 +31,14 @@ class CallNotificationOpens {
     try {
       _dispatch(await _messages.getInitialMessage());
     } catch (error, stackTrace) {
-      debugPrint('call notification open failed: $error\n$stackTrace');
+      debugPrint('notification open failed: $error\n$stackTrace');
     }
   }
 
   void _dispatch(OpenedPushMessage? message) {
     if (message == null) return;
-    final String? baseId = callStartedBaseId(message);
+    final String? baseId = notificationBaseId(message);
     if (baseId == null) return;
-    _onCallStarted(baseId);
+    _onOpened(baseId);
   }
 }

@@ -69,6 +69,7 @@ import 'package:moonbase_skeleton/features/notifications/data/platform/push_plat
 import 'package:moonbase_skeleton/features/notifications/data/repositories/device_registration_repository_impl.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/member_call_settings_repository_impl.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/member_call_settings_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/unregister_current_device.dart';
@@ -116,7 +117,7 @@ void main() async {
   // default as an accident. Leave cacheSizeBytes unset (SDK default).
   // Do not introduce a second `settings =` elsewhere.
   if (Firebase.apps.isNotEmpty) {
-    FirebaseMessaging.onBackgroundMessage(firebaseRingBackgroundHandler);
+    FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
     const canonicalSettings = Settings(persistenceEnabled: true);
     FirebaseFirestore.instance.settings =
         applyFirestoreDebugSettings(canonicalSettings);
@@ -269,6 +270,9 @@ void main() async {
     ),
     pushMessageOpensProvider.overrideWithValue(FirebasePushMessageOpens()),
     ringPresenterProvider.overrideWithValue(ringPresenterForPlatform()),
+    chatNotificationPresenterProvider.overrideWithValue(
+      chatNotificationPresenterForPlatform(),
+    ),
     signedInUserIdProvider.overrideWith((ref) {
       return ref.watch(currentUserProvider).when(
             data: (user) => AsyncData<UserId?>(user?.id),

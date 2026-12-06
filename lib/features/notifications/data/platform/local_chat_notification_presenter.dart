@@ -1,0 +1,192 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/keep_last.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
+
+const String kChatMessagesChannelId = 'chat_messages_v1';
+const String kChatMessagesChannelName = 'Chat messages';
+const String kChatNotificationGroupKey = 'moonbase_chat';
+const String kChatReplyActionId = 'CHAT_REPLY';
+
+/// Fixed id; Android uniqueness is (id, tag) with [tag] = baseId.
+const int kChatNotificationId = 4101;
+
+const int kChatStackMaxMessages = 6;
+
+/// Shared plugin for main-isolate init and Android local display.
+final FlutterLocalNotificationsPlugin chatLocalNotificationsPlugin =
+    FlutterLocalNotificationsPlugin();
+
+/// Android FLN adapter. Stacks via the live [MessagingStyleInformation].
+class LocalChatNotificationPresenter implements ChatNotificationPresenter {
+  LocalChatNotificationPresenter({
+    FlutterLocalNotificationsPlugin? plugin,
+  }) : _plugin = plugin ?? chatLocalNotificationsPlugin;
+
+  final FlutterLocalNotificationsPlugin _plugin;
+  bool _initialized = false;
+
+  Future<void> ensureInitialized() async {
+    if (_initialized) return;
+    await _plugin.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+      ),
+    );
+    _initialized = true;
+  }
+
+  /// Full init with tap / background response callbacks (main isolate).
+  Future<void> initializeWithCallbacks({
+    required void Function(NotificationResponse response) onResponse,
+    required DidReceiveBackgroundNotificationResponseCallback onBackground,
+  }) async {
+    await _plugin.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+      ),
+      onDidReceiveNotificationResponse: onResponse,
+      onDidReceiveBackgroundNotificationResponse: onBackground,
+    );
+    _initialized = true;
+  }
+
+  Future<NotificationAppLaunchDetails?> getNotificationAppLaunchDetails() {
+    return _plugin.getNotificationAppLaunchDetails();
+  }
+
+  @override
+  Future<void> showMessage({
+    required String baseId,
+    required String baseName,
+    required String senderName,
+    required String preview,
+    DateTime? sentAt,
+  }) async {
+    await ensureInitialized();
+    final List<Message> messages = await _readStack(baseId);
+    messages.add(
+      Message(
+        preview,
+        sentAt ?? DateTime.now(),
+        Person(name: senderName),
+      ),
+    );
+    await _showStack(
+      baseId: baseId,
+      baseName: baseName,
+      messages: keepLastN(messages, kChatStackMaxMessages),
+    );
+  }
+
+  @override
+  Future<void> appendOwnReply({
+    required String baseId,
+    required String baseName,
+    required String text,
+  }) async {
+    await ensureInitialized();
+    final List<Message> messages = await _readStack(baseId);
+    // null person = "you" in MessagingStyle (see FLN Message.person docs).
+    messages.add(Message(text, DateTime.now(), null));
+    await _showStack(
+      baseId: baseId,
+      baseName: baseName,
+      messages: keepLastN(messages, kChatStackMaxMessages),
+      silent: true,
+    );
+  }
+
+  @override
+  Future<void> appendStatus({
+    required String baseId,
+    required String baseName,
+    required String text,
+  }) async {
+    await ensureInitialized();
+    final List<Message> messages = await _readStack(baseId);
+    messages.add(
+      Message(text, DateTime.now(), const Person(name: 'MoonBase', bot: true)),
+    );
+    await _showStack(
+      baseId: baseId,
+      baseName: baseName,
+      messages: keepLastN(messages, kChatStackMaxMessages),
+      silent: true,
+    );
+  }
+
+  @override
+  Future<void> clearBase(String baseId) async {
+    await ensureInitialized();
+    await _plugin.cancel(id: kChatNotificationId, tag: baseId);
+  }
+
+  Future<List<Message>> _readStack(String baseId) async {
+    final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    final MessagingStyleInformation? style =
+        await android?.getActiveNotificationMessagingStyle(
+      id: kChatNotificationId,
+      tag: baseId,
+    );
+    return List<Message>.of(style?.messages ?? const <Message>[]);
+  }
+
+  Future<void> _showStack({
+    required String baseId,
+    required String baseName,
+    required List<Message> messages,
+    bool silent = false,
+  }) async {
+    const Person me = Person(name: 'You');
+    final MessagingStyleInformation style = MessagingStyleInformation(
+      me,
+      conversationTitle: baseName,
+      groupConversation: true,
+      messages: messages,
+    );
+    final AndroidNotificationDetails android = AndroidNotificationDetails(
+      kChatMessagesChannelId,
+      kChatMessagesChannelName,
+      channelDescription: 'Chat messages from your bases',
+      importance: Importance.high,
+      priority: Priority.high,
+      category: AndroidNotificationCategory.message,
+      visibility: NotificationVisibility.private,
+      tag: baseId,
+      groupKey: kChatNotificationGroupKey,
+      styleInformation: style,
+      playSound: !silent,
+      enableVibration: !silent,
+      actions: const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          kChatReplyActionId,
+          'Reply',
+          inputs: <AndroidNotificationActionInput>[
+            AndroidNotificationActionInput(label: 'Reply'),
+          ],
+          cancelNotification: false,
+          showsUserInterface: false,
+        ),
+      ],
+    );
+    await _plugin.show(
+      id: kChatNotificationId,
+      title: baseName,
+      body: messages.isEmpty ? null : messages.last.text,
+      notificationDetails: NotificationDetails(android: android),
+      payload: baseId,
+    );
+  }
+}

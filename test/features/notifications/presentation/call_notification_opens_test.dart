@@ -33,7 +33,7 @@ void main() {
       final List<String> opened = <String>[];
       final CallNotificationOpens opens = CallNotificationOpens(
         messages: messages,
-        onCallStarted: opened.add,
+        onOpened: opened.add,
       );
       final StreamSubscription<OpenedPushMessage> subscription = opens.listen();
       addTearDown(subscription.cancel);
@@ -62,7 +62,7 @@ void main() {
       final List<String> opened = <String>[];
       final CallNotificationOpens opens = CallNotificationOpens(
         messages: messages,
-        onCallStarted: opened.add,
+        onOpened: opened.add,
       );
       final StreamSubscription<OpenedPushMessage> subscription = opens.listen();
       addTearDown(subscription.cancel);

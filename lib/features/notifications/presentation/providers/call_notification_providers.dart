@@ -21,11 +21,11 @@ final pushMessageOpensProvider = Provider<PushMessageOpens>((ref) {
 });
 
 /// Watched once from the app. Sets [pendingNotificationBaseIdProvider] for a
-/// `call_started` tap and ignores every other message.
+/// `call_started` or `chat_message` tap and ignores every other message.
 final callNotificationOpensProvider = Provider<void>((ref) {
   final CallNotificationOpens opens = CallNotificationOpens(
     messages: ref.watch(pushMessageOpensProvider),
-    onCallStarted: (String baseId) {
+    onOpened: (String baseId) {
       ref.read(pendingNotificationBaseIdProvider.notifier).state = baseId;
     },
   );
