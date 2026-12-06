@@ -209,6 +209,29 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    // bases/{baseId}/locations/{uid}. The doc existing is the opt-in; there is
+    // no sharing flag anywhere else. capturedAt is the phone's fix time (what
+    // the app shows); updatedAt is the server clock, checked here only. A
+    // capturedAt in the past is fine: the write may have waited offline.
+    function isValidLocationWrite(baseId, uid) {
+      let d = request.resource.data;
+      return isSelf(uid)
+        && isMember(baseId)
+        && hasSchemaV1()
+        && d.keys().hasOnly([
+          'lat', 'lng', 'accuracyM', 'capturedAt', 'updatedAt', 'schemaVersion'
+        ])
+        && d.keys().hasAll([
+          'lat', 'lng', 'accuracyM', 'capturedAt', 'updatedAt', 'schemaVersion'
+        ])
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.accuracyM is number && d.accuracyM >= 0
+        && d.capturedAt is timestamp
+        && d.capturedAt <= request.time + duration.value(5, 'm')
+        && d.updatedAt == request.time;
+    }
+
     function isValidThemeMode(mode) {
       return mode in ['light', 'dark'];
     }
@@ -661,6 +684,21 @@ service cloud.firestore {
         allow create, update: if canWriteMemberSettings(baseId, uid);
 
         allow delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // bases/{baseId}/locations/{uid}
+      // Opt-in location sharing, foreground only. Members read every doc in
+      // the base. The member writes only their own doc while a member.
+      // Delete: the member while still a member (stop sharing, a future leave
+      // flow), or the owner (a future remove-member flow).
+      // -----------------------------------------------------------------------
+      match /locations/{uid} {
+        allow read: if isMember(baseId);
+
+        allow create, update: if isValidLocationWrite(baseId, uid);
+
+        allow delete: if (isSelf(uid) && isMember(baseId)) || isOwner(baseId);
       }
 
       // -----------------------------------------------------------------------
