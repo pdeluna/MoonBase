@@ -8,7 +8,7 @@ import 'package:moonbase_skeleton/call_notification_binding.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
-import 'package:moonbase_skeleton/features/notifications/domain/decide_call_open.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/decide_notification_open.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/entities/opened_push_message.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/repositories/push_message_opens.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/call_notification_opens.dart';
@@ -90,12 +90,12 @@ void main() {
     });
   });
 
-  group('decideCallOpen', () {
+  group('decideNotificationOpen', () {
     const String family = 'base-family';
 
     test('waits while the user or the base list is loading', () {
       expect(
-        decideCallOpen(
+        decideNotificationOpen(
           pendingBaseId: family,
           userLoading: true,
           signedIn: false,
@@ -104,10 +104,10 @@ void main() {
           baseIds: const <String>[family],
           currentPath: '/splash',
         ),
-        isA<CallOpenWait>(),
+        isA<NotificationOpenWait>(),
       );
       expect(
-        decideCallOpen(
+        decideNotificationOpen(
           pendingBaseId: family,
           userLoading: false,
           signedIn: true,
@@ -116,10 +116,10 @@ void main() {
           baseIds: const <String>[],
           currentPath: '/splash',
         ),
-        isA<CallOpenWait>(),
+        isA<NotificationOpenWait>(),
       );
       expect(
-        decideCallOpen(
+        decideNotificationOpen(
           pendingBaseId: null,
           userLoading: false,
           signedIn: true,
@@ -128,13 +128,13 @@ void main() {
           baseIds: const <String>[family],
           currentPath: '/home',
         ),
-        isA<CallOpenWait>(),
+        isA<NotificationOpenWait>(),
       );
     });
 
     test('ignores signed out, a failed list, and a base that is not in it', () {
       expect(
-        decideCallOpen(
+        decideNotificationOpen(
           pendingBaseId: family,
           userLoading: false,
           signedIn: false,
@@ -143,10 +143,10 @@ void main() {
           baseIds: const <String>[],
           currentPath: '/splash',
         ),
-        isA<CallOpenIgnore>(),
+        isA<NotificationOpenIgnore>(),
       );
       expect(
-        decideCallOpen(
+        decideNotificationOpen(
           pendingBaseId: family,
           userLoading: false,
           signedIn: true,
@@ -155,10 +155,10 @@ void main() {
           baseIds: const <String>[family],
           currentPath: '/home',
         ),
-        isA<CallOpenIgnore>(),
+        isA<NotificationOpenIgnore>(),
       );
       expect(
-        decideCallOpen(
+        decideNotificationOpen(
           pendingBaseId: family,
           userLoading: false,
           signedIn: true,
@@ -167,10 +167,10 @@ void main() {
           baseIds: const <String>['base-work'],
           currentPath: '/home',
         ),
-        isA<CallOpenIgnore>(),
+        isA<NotificationOpenIgnore>(),
       );
       expect(
-        decideCallOpen(
+        decideNotificationOpen(
           pendingBaseId: '   ',
           userLoading: false,
           signedIn: true,
@@ -179,12 +179,12 @@ void main() {
           baseIds: const <String>[family],
           currentPath: '/home',
         ),
-        isA<CallOpenIgnore>(),
+        isA<NotificationOpenIgnore>(),
       );
     });
 
     test('selects a listed base and leaves /home in place', () {
-      final CallOpenAction away = decideCallOpen(
+      final NotificationOpenAction away = decideNotificationOpen(
         pendingBaseId: ' $family ',
         userLoading: false,
         signedIn: true,
@@ -193,12 +193,12 @@ void main() {
         baseIds: const <String>[family],
         currentPath: '/splash',
       );
-      expect(away, isA<CallOpenSelect>());
-      final CallOpenSelect selected = away as CallOpenSelect;
+      expect(away, isA<NotificationOpenSelect>());
+      final NotificationOpenSelect selected = away as NotificationOpenSelect;
       expect(selected.baseId, family);
       expect(selected.goHome, isTrue);
 
-      final CallOpenAction home = decideCallOpen(
+      final NotificationOpenAction home = decideNotificationOpen(
         pendingBaseId: family,
         userLoading: false,
         signedIn: true,
@@ -207,7 +207,7 @@ void main() {
         baseIds: const <String>[family],
         currentPath: '/home',
       );
-      expect((home as CallOpenSelect).goHome, isFalse);
+      expect((home as NotificationOpenSelect).goHome, isFalse);
     });
   });
 
@@ -229,7 +229,7 @@ void main() {
 
       expect(harness.container.read(selectedBaseProvider), _family);
       expect(harness.container.read(pendingHomeTabProvider), chatsHomeTab);
-      expect(harness.container.read(pendingCallBaseIdProvider), isNull);
+      expect(harness.container.read(pendingNotificationBaseIdProvider), isNull);
       expect(harness.router.state.uri.path, '/home');
     });
 
@@ -245,7 +245,7 @@ void main() {
       await tester.pump();
 
       expect(harness.container.read(selectedBaseProvider), isNull);
-      expect(harness.container.read(pendingCallBaseIdProvider), 'base-family');
+      expect(harness.container.read(pendingNotificationBaseIdProvider), 'base-family');
       expect(harness.router.state.uri.path, '/splash');
 
       bases.complete(<Base>[_family]);
@@ -254,7 +254,7 @@ void main() {
 
       expect(harness.container.read(selectedBaseProvider), _family);
       expect(harness.container.read(pendingHomeTabProvider), chatsHomeTab);
-      expect(harness.container.read(pendingCallBaseIdProvider), isNull);
+      expect(harness.container.read(pendingNotificationBaseIdProvider), isNull);
       expect(harness.router.state.uri.path, '/home');
     });
 
@@ -270,7 +270,7 @@ void main() {
 
       expect(signedOut.container.read(selectedBaseProvider), isNull);
       expect(signedOut.container.read(pendingHomeTabProvider), isNull);
-      expect(signedOut.container.read(pendingCallBaseIdProvider), isNull);
+      expect(signedOut.container.read(pendingNotificationBaseIdProvider), isNull);
       expect(signedOut.router.state.uri.path, '/splash');
     });
 
@@ -285,7 +285,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(harness.container.read(selectedBaseProvider), isNull);
-      expect(harness.container.read(pendingCallBaseIdProvider), isNull);
+      expect(harness.container.read(pendingNotificationBaseIdProvider), isNull);
       expect(harness.router.state.uri.path, '/splash');
     });
 
@@ -307,7 +307,7 @@ void main() {
 
       expect(harness.container.read(selectedBaseProvider), _family);
       expect(harness.container.read(pendingHomeTabProvider), chatsHomeTab);
-      expect(harness.container.read(pendingCallBaseIdProvider), isNull);
+      expect(harness.container.read(pendingNotificationBaseIdProvider), isNull);
       expect(harness.router.state.uri.path, '/home');
     });
   });
