@@ -68,7 +68,9 @@ import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_
 import 'package:moonbase_skeleton/features/notifications/data/platform/push_platform.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/device_registration_repository_impl.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/member_call_settings_repository_impl.dart';
+import 'package:moonbase_skeleton/features/notifications/data/platform/chat_notification_tray_for_platform.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/member_call_settings_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/unregister_current_device.dart';
@@ -269,6 +271,9 @@ void main() async {
     ),
     pushMessageOpensProvider.overrideWithValue(FirebasePushMessageOpens()),
     ringPresenterProvider.overrideWithValue(ringPresenterForPlatform()),
+    chatNotificationTrayProvider.overrideWithValue(
+      chatNotificationTrayForPlatform(),
+    ),
     signedInUserIdProvider.overrideWith((ref) {
       return ref.watch(currentUserProvider).when(
             data: (user) => AsyncData<UserId?>(user?.id),
