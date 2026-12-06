@@ -5,6 +5,9 @@ import 'package:moonbase_skeleton/core/ids.dart';
 /// Which video a tile shows.
 enum CallVideoSource { camera, screen }
 
+/// How the live video fills its tile.
+enum CallVideoFit { cover, contain }
+
 /// Builds the live video for one participant and source.
 ///
 /// A UI port: presentation depends on this interface; the LiveKit
@@ -21,6 +24,7 @@ abstract class CallVideoViews {
     required CallVideoSource source,
     required bool isLocal,
     required Widget placeholder,
+    CallVideoFit fit = CallVideoFit.cover,
   });
 }
 
@@ -34,6 +38,7 @@ class PlaceholderCallVideoViews implements CallVideoViews {
     required CallVideoSource source,
     required bool isLocal,
     required Widget placeholder,
+    CallVideoFit fit = CallVideoFit.cover,
   }) =>
       placeholder;
 }

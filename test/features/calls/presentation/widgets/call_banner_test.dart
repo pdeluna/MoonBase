@@ -162,23 +162,30 @@ void main() {
     expect(find.text('may be out of date'), findsNothing);
   });
 
-  testWidgets('Join is disabled while a join is in flight and calls join',
-      (tester) async {
+  testWidgets(
+      'Join calls join once, opens the call route, and stays disabled '
+      'while joining', (tester) async {
     harness.repo.seed = LiveCallFeed(call: liveCall(), fromCache: false);
     final gate = Completer<Either<Failure, CallTicket>>();
     when(() => harness.join(any())).thenAnswer((_) => gate.future);
     harness.start();
-    await pumpBanner(tester);
+    final router = await pumpBanner(tester);
 
     await tester.tap(find.text('Join'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('opened base-1'), findsOneWidget);
+    expect(router.state.uri.path, callLocation(harness.scope.id));
+    verify(() => harness.join(any())).called(1);
+
+    router.pop();
+    await tester.pumpAndSettle();
     expect(
       tester
           .widget<TextButton>(find.widgetWithText(TextButton, 'Join'))
           .onPressed,
       isNull,
     );
-    verify(() => harness.join(any())).called(1);
 
     gate.complete(const Left(CallConnectFailure()));
     await tester.pump();

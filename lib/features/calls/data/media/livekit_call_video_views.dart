@@ -46,12 +46,14 @@ class LiveKitCallVideoViews implements CallVideoViews {
     required CallVideoSource source,
     required bool isLocal,
     required Widget placeholder,
+    CallVideoFit fit = CallVideoFit.cover,
   }) =>
       _LiveParticipantVideo(
         key: ValueKey('${id.value}-${source.name}'),
         changes: _changes,
         resolve: () => _lookup(id.value, isLocal: isLocal, source: source),
         placeholder: placeholder,
+        fit: fit,
       );
 
   static VideoTrack? _trackIn(
@@ -81,11 +83,13 @@ class _LiveParticipantVideo extends StatefulWidget {
     required this.changes,
     required this.resolve,
     required this.placeholder,
+    required this.fit,
   });
 
   final Stream<CallMediaDriverEvent> changes;
   final VideoTrack? Function() resolve;
   final Widget placeholder;
+  final CallVideoFit fit;
 
   @override
   State<_LiveParticipantVideo> createState() => _LiveParticipantVideoState();
@@ -113,11 +117,13 @@ class _LiveParticipantVideoState extends State<_LiveParticipantVideo> {
     final track = widget.resolve();
     if (track == null) return widget.placeholder;
     // Mirror mode `auto` mirrors only the local front camera, never a screen
-    // (confirmed in STOP 0). Cover fills the tile.
+    // (confirmed in STOP 0). Cover fills the tile; contain letterboxes.
     return VideoTrackRenderer(
       track,
       key: ValueKey(track.sid),
-      fit: VideoViewFit.cover,
+      fit: widget.fit == CallVideoFit.contain
+          ? VideoViewFit.contain
+          : VideoViewFit.cover,
     );
   }
 }
