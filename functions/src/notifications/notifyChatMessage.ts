@@ -98,21 +98,29 @@ export async function notifyChatMessage(
   if (!baseSnap.exists) return;
 
   const recipients = recipientUids(baseSnap.get("memberUids"), authorUid);
-  const counts = {
-    recipients: recipients.length,
-    devices: 0,
-    sent: 0,
-    failed: 0,
-    deleted: 0,
-  };
   if (recipients.length === 0) {
-    logSummary(counts);
+    logSummary({
+      recipients: 0,
+      muted: 0,
+      devices: 0,
+      sent: 0,
+      failed: 0,
+      deleted: 0,
+    });
     return;
   }
 
   const now = new Date();
   const muted = await mutedChatRecipients(db, baseId, recipients, now);
   const audience = recipients.filter((uid) => !muted.has(uid));
+  const counts = {
+    recipients: recipients.length,
+    muted: muted.size,
+    devices: 0,
+    sent: 0,
+    failed: 0,
+    deleted: 0,
+  };
   if (audience.length === 0) {
     logSummary(counts);
     return;
@@ -313,12 +321,13 @@ function toDate(value: unknown): Date | null {
 
 function logSummary(counts: {
   recipients: number;
+  muted: number;
   devices: number;
   sent: number;
   failed: number;
   deleted: number;
 }): void {
   logger.info(
-    `notifyChatMessage recipients=${counts.recipients} devices=${counts.devices} sent=${counts.sent} failed=${counts.failed} deleted=${counts.deleted}`,
+    `notifyChatMessage recipients=${counts.recipients} muted=${counts.muted} devices=${counts.devices} sent=${counts.sent} failed=${counts.failed} deleted=${counts.deleted}`,
   );
 }
