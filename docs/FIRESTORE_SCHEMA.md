@@ -457,18 +457,19 @@ Accept, cancel, and the call ending write `status`, `endedReason`, and `updatedA
 
 ---
 
-### `bases/{baseId}/memberSettings/{uid}` — per-member call alerts
+### `bases/{baseId}/memberSettings/{uid}` — per-member call alerts and chat mute
 
-One doc per member who has set a preference. `{uid}` is that member's Auth UID. A missing doc means call alerts are on (`callStartedMuted` is not true).
+One doc per member who has set a preference. `{uid}` is that member's Auth UID. A missing doc means call alerts are on (`callStartedMuted` is not true) and chat is not muted (`chatMutedUntil` absent).
 
 | Field | Type | Notes |
 |-------|------|--------|
-| `callStartedMuted` | bool | `true` means this member does not get a "started a call" alert for this base |
+| `callStartedMuted` | bool | `true` means this member does not get a "started a call" alert for this base. May be absent (e.g. when only chat mute has been set) |
+| `chatMutedUntil` | timestamp | When chat pushes resume. Absent / past = not muted. Forever is `9999-12-31T00:00:00.000Z` (`CHAT_MUTE_FOREVER` / `kChatMuteForever`). **Only the `setChatMute` callable writes this field** — clients never do |
 | `updatedBy` | string | Auth UID of the caller who wrote the doc. Today that is the member |
-| `updatedAt` | timestamp | `serverTimestamp()`. Rules require `updatedAt == request.time` |
+| `updatedAt` | timestamp | `serverTimestamp()`. Rules require `updatedAt == request.time` on client writes |
 | `schemaVersion` | number | `1` |
 
-`hasOnly(['callStartedMuted', 'updatedBy', 'updatedAt', 'schemaVersion'])`. Read: that member, while they are in `memberUids`. Create and update: `canWriteMemberSettings(baseId, uid)` — the member themself, while `uid` is in `memberUids`, `schemaVersion == 1`, `callStartedMuted` a bool, `updatedBy == request.auth.uid`, `updatedAt == request.time`. Delete: denied.
+Client writes (call-alert switch): `set(..., merge: true)` with only `callStartedMuted` + `updatedBy` / `updatedAt` / `schemaVersion`. `canWriteMemberSettings` forbids touching `chatMutedUntil` (create: field absent; update: not in `affectedKeys`). `callStartedMuted` may be absent on the resulting doc. Read: that member, while they are in `memberUids`. Delete: denied.
 
 **Planned owner branch (not built):** owner call controls will let the owner write another member's doc. That change is an extra branch inside `canWriteMemberSettings`, so it lands in one place. `updatedBy` stays the caller's uid, which is how an owner write will be distinguished from a member write. No mute lock and no owner write in this slice.
 
@@ -479,6 +480,7 @@ This is not `settings/notifications`. That doc stays reserved for a later base-l
 ```json
 {
   "callStartedMuted": true,
+  "chatMutedUntil": "9999-12-31T00:00:00.000Z",
   "updatedBy": "uid_bob",
   "updatedAt": "<timestamp>",
   "schemaVersion": 1
@@ -603,7 +605,7 @@ Full rules: [`firestore.rules`](../firestore.rules) (draft for review).
 | `reactions/{targetKind}:{targetId}:{uid}` | base member | create/update as self only, id must equal `targetKind:targetId:uid`, `kind` in the six, `targetKind` shipped, target `exists()`; delete: self or owner |
 | `calls/{callId}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
 | `calls/{callId}/rings/{uid}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
-| `memberSettings/{uid}` | that member, while a member (`isSelf` and `isMember`) | create/update: `canWriteMemberSettings` — that member only, while `uid` is in `memberUids`, keys `callStartedMuted`, `updatedBy`, `updatedAt`, `schemaVersion` only, `schemaVersion == 1`, `callStartedMuted` a bool, `updatedBy == request.auth.uid`, `updatedAt == request.time`. Delete denied. An owner branch can be added inside `canWriteMemberSettings` later |
+| `memberSettings/{uid}` | that member, while a member (`isSelf` and `isMember`) | create/update: `canWriteMemberSettings` — that member only, while `uid` is in `memberUids`; client may change only `callStartedMuted`, `updatedBy`, `updatedAt`, `schemaVersion` (`callStartedMuted` optional bool); `chatMutedUntil` is never client-writable (only `setChatMute`). Delete denied. An owner branch can be added inside `canWriteMemberSettings` later |
 | `locations/{uid}` | base member (`isMember`) | create/update: `isValidLocationWrite` — that member only, while a member; keys `lat`, `lng`, `accuracyM`, `capturedAt`, `updatedAt`, `schemaVersion` exactly; `schemaVersion == 1`; `lat` −90..90, `lng` −180..180, `accuracyM` ≥ 0; `capturedAt` a timestamp no more than 5 min ahead of `request.time`; `updatedAt == request.time`. Delete: that member while a member, or the owner |
 | `calls/{callId}/private/{doc}` | denied | denied. Reserved |
 | `locks/{lockId}` | denied | denied. `locks/call` is the get-or-create anchor; Admin SDK only |

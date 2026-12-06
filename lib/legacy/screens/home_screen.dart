@@ -12,6 +12,7 @@ import 'package:moonbase_skeleton/features/calendar/presentation/providers/calen
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calendar_home_actions.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calendar_home_view.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_notification_permission_prompt.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_auto_refresh_host.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
@@ -24,7 +25,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  int _tab = 0;
   final pages = const [
     CalendarHomeView(),
     ChatScreen(),
@@ -39,11 +39,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // mount after a tap already stored the chats tab.
     final int? pending = ref.read(pendingHomeTabProvider);
     if (pending != null && pending >= 0 && pending < pages.length) {
-      _tab = pending;
-    }
-    if (pending != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        ref.read(homeTabIndexProvider.notifier).state = pending;
         ref.read(pendingHomeTabProvider.notifier).state = null;
       });
     }
@@ -51,8 +49,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   void _showPendingTab(int tab) {
     if (!mounted) return;
-    if (tab >= 0 && tab < pages.length && _tab != tab) {
-      setState(() => _tab = tab);
+    if (tab >= 0 && tab < pages.length) {
+      ref.read(homeTabIndexProvider.notifier).state = tab;
     }
     ref.read(pendingHomeTabProvider.notifier).state = null;
   }
@@ -63,6 +61,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (next == null) return;
       _showPendingTab(next);
     });
+    final int tab = ref.watch(homeTabIndexProvider);
     final user = ref.watch(currentUserProvider).valueOrNull;
     final selectedBase = ref.watch(refactored.effectiveSelectedBaseProvider);
     final calendarVm = ref.watch(calendarHomeVmProvider);
@@ -144,7 +143,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            pages[_tab],
+            pages[tab],
             Positioned(
               left: 0,
               top: 0,
@@ -164,8 +163,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
         bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
+          selectedIndex: tab,
+          onDestinationSelected: (i) {
+            ref.read(homeTabIndexProvider.notifier).state = i;
+          },
           destinations: const [
             NavigationDestination(
                 icon: Icon(Icons.home_outlined),
@@ -187,7 +188,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         // "Add event" only on the Home tab, only when the creation policy
         // allows this user (CreateEvent re-checks; rules enforce).
-        floatingActionButton: _tab == 0 && canShowAddEventFab(calendarVm)
+        floatingActionButton: tab == 0 && canShowAddEventFab(calendarVm)
             ? FloatingActionButton.extended(
                 key: const Key('home-add-event-fab'),
                 onPressed: () => showEventEditor(context, ref),

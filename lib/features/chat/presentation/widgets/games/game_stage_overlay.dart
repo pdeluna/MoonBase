@@ -67,37 +67,44 @@ class _GameStageOverlayState extends ConsumerState<GameStageOverlay> {
       child: ColoredBox(
         color: theme.colorScheme.scrim.withValues(alpha: 0.45),
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 340),
-            child: Card(
-              margin: const EdgeInsets.all(24),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _StageHeader(entry: entry),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 260,
-                      child: Center(child: _stageBody(entry, animate)),
-                    ),
-                    if (entry is StageReveal)
-                      IgnorePointer(
-                        ignoring: !settled,
-                        child: AnimatedOpacity(
-                          opacity: settled ? 1 : 0,
-                          duration: const Duration(milliseconds: 250),
-                          child: _Readout(
-                            reveal: entry,
-                            onPlayAgain: () {
-                              _dismiss();
-                              widget.onPlayAgain(requestFromGame(entry.game));
-                            },
+          child: FittedBox(
+            key: const Key('game-stage-scale'),
+            fit: BoxFit.scaleDown,
+            child: ConstrainedBox(
+              key: const Key('game-stage-card-constraints'),
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: Card(
+                margin: EdgeInsets.all(
+                  MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 24,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _StageHeader(entry: entry),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 260,
+                        child: Center(child: _stageBody(entry, animate)),
+                      ),
+                      if (entry is StageReveal)
+                        IgnorePointer(
+                          ignoring: !settled,
+                          child: AnimatedOpacity(
+                            opacity: settled ? 1 : 0,
+                            duration: const Duration(milliseconds: 250),
+                            child: _Readout(
+                              reveal: entry,
+                              onPlayAgain: () {
+                                _dismiss();
+                                widget.onPlayAgain(requestFromGame(entry.game));
+                              },
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

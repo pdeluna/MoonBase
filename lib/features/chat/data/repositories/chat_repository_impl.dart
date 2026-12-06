@@ -55,7 +55,7 @@ class ChatRepositoryImpl implements ChatRepository {
             )
             .timeout(
               kChatSendAckTimeout,
-              onTimeout: () => throw const NetworkFailure(
+              onTimeout: () => throw const NetworkTimeoutFailure(
                 'Chat send was not acknowledged by the server.',
               ),
             );

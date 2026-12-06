@@ -5,10 +5,11 @@ class OpenedPushMessage {
   final Map<String, String> data;
 }
 
-/// Base id for a `call_started` tap. Anything else, including a blank id, is
-/// ignored. [callId] is not required to land.
-String? callStartedBaseId(OpenedPushMessage message) {
-  if (message.data['type'] != 'call_started') return null;
+/// Base id for a `call_started` or `chat_message` tap. Anything else,
+/// including a blank id, is ignored.
+String? notificationBaseId(OpenedPushMessage message) {
+  final String? type = message.data['type'];
+  if (type != 'call_started' && type != 'chat_message') return null;
   final String baseId = message.data['baseId']?.trim() ?? '';
   if (baseId.isEmpty) return null;
   return baseId;

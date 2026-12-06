@@ -196,4 +196,59 @@ describe('memberSettings — invalid writes', () => {
 
     await assertFails(deleteDoc(settingsRef(dbFor(BOB))));
   });
+
+  test('callStartedMuted may be absent on create', async () => {
+    const db = dbFor(BOB);
+    const ref = settingsRef(db);
+
+    await assertSucceeds(setDoc(ref, {
+      updatedBy: BOB,
+      updatedAt: serverTimestamp(),
+      schemaVersion: 1,
+    }));
+  });
+
+  test('clients cannot write chatMutedUntil', async () => {
+    const db = dbFor(BOB);
+    const ref = settingsRef(db);
+    const mutedUntil = Timestamp.fromMillis(1_800_000_000_000);
+
+    await assertFails(setDoc(ref, validSettings({ chatMutedUntil: mutedUntil })));
+
+    await seedBobsSettings();
+    await assertFails(updateDoc(ref, {
+      chatMutedUntil: mutedUntil,
+      updatedBy: BOB,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(ref, validSettings({ chatMutedUntil: mutedUntil }), {
+      merge: true,
+    }));
+  });
+
+  test('call switch write leaves chatMutedUntil intact', async () => {
+    const mutedUntil = Timestamp.fromMillis(1_800_000_000_000);
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(settingsRef(ctx.firestore()), {
+        callStartedMuted: false,
+        chatMutedUntil: mutedUntil,
+        updatedBy: BOB,
+        updatedAt: Timestamp.fromMillis(1_700_000_000_000),
+        schemaVersion: 1,
+      });
+    });
+
+    const db = dbFor(BOB);
+    const ref = settingsRef(db);
+    await assertSucceeds(setDoc(ref, {
+      callStartedMuted: true,
+      updatedBy: BOB,
+      updatedAt: serverTimestamp(),
+      schemaVersion: 1,
+    }, { merge: true }));
+
+    const snap = await assertSucceeds(getDoc(ref));
+    expect(snap.data().callStartedMuted).toBe(true);
+    expect(snap.data().chatMutedUntil.toMillis()).toBe(mutedUntil.toMillis());
+  });
 });

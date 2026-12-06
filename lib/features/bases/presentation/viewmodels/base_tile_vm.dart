@@ -9,13 +9,17 @@ class BaseTileVM {
     required this.createdAt,
     required this.isSelected,
     required this.isOwner,
+    required this.isChatMuted,
     required this.avatarColor,
   });
 
-  factory BaseTileVM.fromBase(Base base,
-      {required bool isSelected,
-      required bool isOwner,
-      required Color avatarColor}) {
+  factory BaseTileVM.fromBase(
+    Base base, {
+    required bool isSelected,
+    required bool isOwner,
+    required bool isChatMuted,
+    required Color avatarColor,
+  }) {
     return BaseTileVM(
       id: base.id.value,
       name: base.name,
@@ -23,6 +27,7 @@ class BaseTileVM {
       createdAt: base.createdAt,
       isSelected: isSelected,
       isOwner: isOwner,
+      isChatMuted: isChatMuted,
       avatarColor: avatarColor,
     );
   }
@@ -33,5 +38,6 @@ class BaseTileVM {
   final DateTime createdAt;
   final bool isSelected;
   final bool isOwner;
+  final bool isChatMuted;
   final Color avatarColor;
 }

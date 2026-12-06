@@ -138,4 +138,103 @@ void main() {
     expect(container.read(gameStageControllerProvider).current, isNull);
     expect(find.byType(Card), findsNothing);
   });
+
+  testWidgets('scales to fit above a 300px keyboard without throwing',
+      (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        memberPresentationProvider.overrideWith(
+          (ref, id) => const MemberPresentation(
+            nickname: 'alice',
+            nameColor: Colors.blue,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MediaQuery(
+          data: MediaQueryData(
+            size: Size(360, 240),
+            viewInsets: EdgeInsets.only(bottom: 300),
+            disableAnimations: true,
+          ),
+          child: MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 360,
+                height: 240,
+                child: GameStageOverlay(onPlayAgain: _noopPlayAgain),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localDice());
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('8'), findsOneWidget);
+  });
+
+  testWidgets('renders unscaled in a tall viewport', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        memberPresentationProvider.overrideWith(
+          (ref, id) => const MemberPresentation(
+            nickname: 'alice',
+            nameColor: Colors.blue,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MediaQuery(
+          data: MediaQueryData(
+            size: Size(360, 700),
+            disableAnimations: true,
+          ),
+          child: MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 360,
+                height: 700,
+                child: GameStageOverlay(onPlayAgain: _noopPlayAgain),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localDice());
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('8'), findsOneWidget);
+
+    final RenderBox fitted = tester.renderObject(
+      find.byKey(const Key('game-stage-scale')),
+    ) as RenderBox;
+    final RenderBox constrained = tester.renderObject(
+      find.byKey(const Key('game-stage-card-constraints')),
+    ) as RenderBox;
+    expect(fitted.size.width, closeTo(constrained.size.width, 0.5));
+    expect(fitted.size.height, closeTo(constrained.size.height, 0.5));
+  });
 }
+
+void _noopPlayAgain(GameRequest request) {}

@@ -11,12 +11,14 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ensureCallActivityChannel(this)
+        ensureChatMessagesChannel(this)
         super.onCreate(savedInstanceState)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        registerChatNotificationsChannel(messenger, this)
         MethodChannel(messenger, keepAliveChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

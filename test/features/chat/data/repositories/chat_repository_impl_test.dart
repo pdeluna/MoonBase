@@ -370,8 +370,7 @@ void main() {
       await batches.close();
     });
 
-    test('a send that never gets a server ack fails with plain network copy',
-        () {
+    test('a send that never gets a server ack is NetworkTimeoutFailure', () {
       fakeAsync((async) {
         final repo = ChatRepositoryImpl(local: _HangingChatDs());
         late Either<Failure, Message> result;
@@ -383,12 +382,12 @@ void main() {
         async.flushMicrotasks();
 
         final failure = result.match((f) => f, (_) => fail('expected Left'));
-        expect(failure, isA<NetworkFailure>());
+        expect(failure, isA<NetworkTimeoutFailure>());
         expect(
           failure.message,
           'Chat send was not acknowledged by the server.',
         );
-        expect(userMessage(failure), kNetworkErrorCopy);
+        expect(userMessage(failure), kNetworkTimeoutCopy);
         expect(userMessage(failure), isNot(contains('acknowledged')));
       });
     });
