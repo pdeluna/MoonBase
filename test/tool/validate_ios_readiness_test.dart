@@ -166,6 +166,56 @@ void main() {
     );
   });
 
+  test('a missing location usage description fails', () {
+    fixture.writeInfoPlist(includeLocation: false);
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(
+        contains('NSLocationWhenInUseUsageDescription must mention location and base'),
+      ),
+    );
+  });
+
+  test('location usage text that does not mention location and base fails', () {
+    fixture.writeInfoPlist(location: 'MoonBase uses this to help your family.');
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(
+        contains('NSLocationWhenInUseUsageDescription must mention location and base'),
+      ),
+    );
+  });
+
+  test('an Always location usage description fails', () {
+    fixture.writeInfoPlist(includeAlwaysLocation: true);
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(contains('location sharing is foreground only')),
+    );
+  });
+
+  test('a location background mode fails', () {
+    fixture.writeInfoPlist(
+      backgroundModes: const <String>['audio', 'location'],
+    );
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(contains('location sharing is foreground only')),
+    );
+  });
+
   test('Android FlutterFire mapping drift fails in pending mode', () {
     fixture.writeFirebaseJson(androidAppId: 'different-android-app');
 
@@ -214,6 +264,10 @@ class _IosReadinessFixture {
     bool includeMicrophone = true,
     List<String> backgroundModes = const <String>['audio'],
     bool includeBackgroundModes = true,
+    String location =
+        'MoonBase shares your location with one base only when you turn it on, and only while the app is open.',
+    bool includeLocation = true,
+    bool includeAlwaysLocation = false,
   }) {
     final values = <String, String>{
       'NSCameraUsageDescription':
@@ -223,6 +277,13 @@ class _IosReadinessFixture {
     };
     if (includeMicrophone) {
       values['NSMicrophoneUsageDescription'] = microphone;
+    }
+    if (includeLocation) {
+      values['NSLocationWhenInUseUsageDescription'] = location;
+    }
+    if (includeAlwaysLocation) {
+      values['NSLocationAlwaysAndWhenInUseUsageDescription'] =
+          'MoonBase uses your location in the background.';
     }
     _write(
       'ios/Runner/Info.plist',

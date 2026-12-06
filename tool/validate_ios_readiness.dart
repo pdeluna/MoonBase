@@ -218,6 +218,25 @@ class IosReadinessValidator {
       'No unused photo-library write permission is declared.',
       'Do not declare NSPhotoLibraryAddUsageDescription without a save flow.',
     );
+    final locationDescription =
+        _plistValue(infoPlist, 'NSLocationWhenInUseUsageDescription');
+    _expect(
+      locationDescription != null &&
+          locationDescription.toLowerCase().contains('location') &&
+          locationDescription.toLowerCase().contains('base'),
+      'Location usage text explains sharing with a base.',
+      'NSLocationWhenInUseUsageDescription must mention location and base.',
+    );
+    _expect(
+      _plistValue(infoPlist, 'NSLocationAlwaysAndWhenInUseUsageDescription') ==
+              null &&
+          _plistValue(infoPlist, 'NSLocationAlwaysUsageDescription') == null &&
+          !_plistStringArray(infoPlist, 'UIBackgroundModes')
+              .contains('location'),
+      'No background location access is declared.',
+      'Do not declare Always location or the location background mode; '
+          'location sharing is foreground only.',
+    );
   }
 
   void _validateAndroidFirebase({

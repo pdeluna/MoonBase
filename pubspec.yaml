@@ -44,6 +44,9 @@ dependencies:
   moonbase_ring:
     path: packages/moonbase_ring
   video_compress_next: ^0.1.2
+  geolocator: ^14.0.1
+  url_launcher: ^6.3.2
+  flutter_earth_globe: ^2.3.0
 
 dev_dependencies:
   flutter_test:
@@ -59,6 +62,7 @@ flutter:
   uses-material-design: true
   assets:
   - assets/images/logo.png
+  - assets/images/earth_night_3600.jpg
   fonts:
     - family: Roboto
       fonts:
