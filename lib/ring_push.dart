@@ -1,14 +1,10 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:moonbase_skeleton/chat_push.dart';
 import 'package:moonbase_skeleton/features/calls/data/platform/noop_ring_presenter.dart';
 import 'package:moonbase_skeleton/features/calls/data/platform/plugin_ring_presenter.dart';
 import 'package:moonbase_skeleton/features/calls/domain/repositories/ring_presenter.dart';
 import 'package:moonbase_skeleton/features/calls/domain/ring_message.dart';
-import 'package:moonbase_skeleton/features/notifications/data/platform/local_chat_notification_presenter.dart';
-import 'package:moonbase_skeleton/features/notifications/data/platform/noop_chat_notification_presenter.dart';
-import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
 
 /// Foreground and background messages share this path.
 ///
@@ -37,27 +33,6 @@ Future<void> deliverRingPush({
   }
 }
 
-/// Routes FCM data to ring or chat delivery. One place for both isolates.
-Future<void> deliverPush({
-  required Map<String, String> data,
-  required ChatNotificationPresenter chatPresenter,
-  required RingPresenter ringPresenter,
-  String? visibleChatBaseId,
-}) async {
-  final String? type = data['type'];
-  if (type == 'chat_message') {
-    await deliverChatPush(
-      data: data,
-      presenter: chatPresenter,
-      visibleBaseId: visibleChatBaseId,
-    );
-    return;
-  }
-  if (type == 'ring' || type == 'ring_cancel') {
-    await deliverRingPush(data: data, presenter: ringPresenter);
-  }
-}
-
 /// FCM data values are strings. Anything else is dropped, so a ring missing
 /// a required field is ignored rather than shown with a coerced value.
 Map<String, String> ringPushData(Map<String, dynamic> data) {
@@ -76,23 +51,15 @@ RingPresenter ringPresenterForPlatform() {
   return const NoopRingPresenter();
 }
 
-ChatNotificationPresenter chatNotificationPresenterForPlatform() {
-  if (defaultTargetPlatform == TargetPlatform.android) {
-    return LocalChatNotificationPresenter();
-  }
-  return const NoopChatNotificationPresenter();
-}
-
 @pragma('vm:entry-point')
-Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
+Future<void> firebaseRingBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await deliverPush(
+    await deliverRingPush(
       data: ringPushData(message.data),
-      chatPresenter: chatNotificationPresenterForPlatform(),
-      ringPresenter: ringPresenterForPlatform(),
+      presenter: ringPresenterForPlatform(),
     );
   } catch (error, stackTrace) {
-    debugPrint('push failed: $error\n$stackTrace');
+    debugPrint('ring push failed: $error\n$stackTrace');
   }
 }

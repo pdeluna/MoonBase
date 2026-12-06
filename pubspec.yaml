@@ -41,8 +41,6 @@ dependencies:
   cloud_functions: 6.3.6
   # exact: matches the FlutterFire release of firebase_core 4.13.0; bump with the FlutterFire set
   firebase_messaging: 16.5.0
-  # exact: 23.x needs Dart 3.12 / Flutter 3.44; this app is on 3.10.9 / 3.38.10
-  flutter_local_notifications: 22.3.3
   moonbase_ring:
     path: packages/moonbase_ring
   video_compress_next: ^0.1.2

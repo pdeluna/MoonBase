@@ -1,19 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
-import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/router.dart';
-
-/// Override at app root with the platform presenter.
-final chatNotificationPresenterProvider =
-    Provider<ChatNotificationPresenter>((ref) {
-  throw UnimplementedError('Provide ChatNotificationPresenter in main.dart');
-});
 
 /// Current home bottom-nav index. [HomeScreen] writes the selection.
 /// Watching the signed-in uid resets to tab 0 when the account changes.
@@ -72,8 +63,5 @@ final visibleChatBaseIdProvider = Provider<String?>((ref) {
 
 /// Clears a base's chat notification whenever that chat becomes visible.
 final clearVisibleChatNotificationProvider = Provider<void>((ref) {
-  ref.listen<String?>(visibleChatBaseIdProvider, (String? previous, String? next) {
-    if (next == null) return;
-    unawaited(ref.read(chatNotificationPresenterProvider).clearBase(next));
-  });
+  ref.listen<String?>(visibleChatBaseIdProvider, (String? previous, String? next) {});
 });

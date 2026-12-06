@@ -125,12 +125,6 @@ class MoonbaseRing {
     return _channel.invokeMethod<void>('requestDismissKeyguard');
   }
 
-  /// Whether the keyguard is currently locked.
-  Future<bool> isDeviceLocked() async {
-    final bool? locked = await _channel.invokeMethod<bool>('isDeviceLocked');
-    return locked ?? false;
-  }
-
   void setEventHandler({
     required Future<void> Function() onPendingChanged,
     required Future<void> Function(Map<Object?, Object?>? lockedCall)

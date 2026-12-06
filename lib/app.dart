@@ -6,7 +6,6 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/call_aut
 import 'package:moonbase_skeleton/features/calls/presentation/providers/locked_call_providers.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/answer_without_unlocking_sync.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/widgets/ring_appearance_sync.dart';
-import 'package:moonbase_skeleton/features/chat/presentation/widgets/reply_without_unlocking_sync.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/features/theme/presentation/providers/theme_providers.dart';
@@ -196,7 +195,6 @@ class App extends ConsumerWidget {
     // Opens a tapped call/chat notification once the signed-in base list is ready.
     ref.watch(callNotificationBindingProvider);
     ref.watch(ringBindingProvider);
-    ref.watch(chatLocalNotificationBindingProvider);
     ref.watch(clearVisibleChatNotificationProvider);
     ref.watch(lockedCallBindingProvider);
     final themeMode = ref.watch(themeControllerProvider);
@@ -247,9 +245,7 @@ class App extends ConsumerWidget {
                 ],
               );
         return AnswerWithoutUnlockingSync(
-          child: ReplyWithoutUnlockingSync(
-            child: RingAppearanceSync(child: page),
-          ),
+          child: RingAppearanceSync(child: page),
         );
       },
     );
