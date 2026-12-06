@@ -192,21 +192,29 @@ service cloud.firestore {
         && baseData(baseId).ownerUid == request.auth.uid;
     }
 
-    // bases/{baseId}/memberSettings/{uid}. The member writes their own doc
-    // while they are in memberUids. A later owner-controls feature adds an
-    // owner branch in this function; updatedBy stays the caller.
+    // bases/{baseId}/memberSettings/{uid}. The member writes their own
+    // call-alert fields while they are in memberUids. chatMutedUntil is
+    // server-only (setChatMute). callStartedMuted may be absent when the
+    // mute callable created the doc. A later owner-controls feature adds
+    // an owner branch here; updatedBy stays the caller.
     function canWriteMemberSettings(baseId, uid) {
+      let d = request.resource.data;
       return isSignedIn()
         && request.auth.uid == uid
         && baseExists(baseId)
         && uid in baseData(baseId).memberUids
         && hasSchemaV1()
-        && request.resource.data.keys().hasOnly([
-          'callStartedMuted', 'updatedBy', 'updatedAt', 'schemaVersion'
-        ])
-        && request.resource.data.callStartedMuted is bool
-        && request.resource.data.updatedBy == request.auth.uid
-        && request.resource.data.updatedAt == request.time;
+        && d.updatedBy == request.auth.uid
+        && d.updatedAt == request.time
+        && (!('callStartedMuted' in d) || d.callStartedMuted is bool)
+        && (request.method == 'create'
+          ? (!('chatMutedUntil' in d)
+            && d.keys().hasOnly([
+              'callStartedMuted', 'updatedBy', 'updatedAt', 'schemaVersion'
+            ]))
+          : d.diff(resource.data).affectedKeys().hasOnly([
+              'callStartedMuted', 'updatedBy', 'updatedAt', 'schemaVersion'
+            ]));
     }
 
     // bases/{baseId}/locations/{uid}. The doc existing is the opt-in; there is

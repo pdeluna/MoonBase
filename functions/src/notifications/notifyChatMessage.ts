@@ -110,6 +110,14 @@ export async function notifyChatMessage(
     return;
   }
 
+  const now = new Date();
+  const muted = await mutedChatRecipients(db, baseId, recipients, now);
+  const audience = recipients.filter((uid) => !muted.has(uid));
+  if (audience.length === 0) {
+    logSummary(counts);
+    return;
+  }
+
   const rawName = baseSnap.get("name");
   const baseName =
     typeof rawName === "string" && rawName.trim().length > 0
@@ -123,7 +131,7 @@ export async function notifyChatMessage(
   });
   const sentAtMs = createdAtMs(messageSnap.get("createdAt"));
 
-  const messages = await deviceMessages(db, recipients, {
+  const messages = await deviceMessages(db, audience, {
     baseId,
     messageId,
     baseName,
@@ -155,6 +163,30 @@ function recipientUids(memberUids: unknown, authorUid: unknown): string[] {
     recipients.push(uid);
   }
   return recipients;
+}
+
+// One getAll for every recipient. Missing docs are not muted. override is
+// always false here — the emergency owner-alert hook stays unused.
+async function mutedChatRecipients(
+  db: Firestore,
+  baseId: string,
+  recipients: string[],
+  now: Date,
+): Promise<Set<string>> {
+  const muted = new Set<string>();
+  if (recipients.length === 0) return muted;
+  const snaps = await db.getAll(
+    ...recipients.map((uid) => db.doc(`bases/${baseId}/memberSettings/${uid}`)),
+  );
+  snaps.forEach((snap, index) => {
+    const settings = snap.exists
+      ? { chatMutedUntil: snap.get("chatMutedUntil") }
+      : null;
+    if (isChatMuted(settings, now, { override: false })) {
+      muted.add(recipients[index]);
+    }
+  });
+  return muted;
 }
 
 async function authorNickname(db: Firestore, authorUid: unknown): Promise<string> {

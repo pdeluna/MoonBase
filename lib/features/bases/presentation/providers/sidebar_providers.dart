@@ -13,6 +13,7 @@ import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_mute_providers.dart';
 
 /// Provider for listing bases using domain entities.
 ///
@@ -105,6 +106,7 @@ final sidebarVmProvider = Provider<SidebarVM>((ref) {
 final baseTileVmProvider = Provider.family<BaseTileVM?, String>((ref, baseId) {
   final sidebarVm = ref.watch(sidebarVmProvider);
   final currentUserId = ref.watch(currentUserIdProvider);
+  final mute = ref.watch(chatMuteSettingsProvider(BaseId(baseId)));
 
   if (sidebarVm.isLoading || sidebarVm.hasError) return null;
 
@@ -114,11 +116,14 @@ final baseTileVmProvider = Provider.family<BaseTileVM?, String>((ref, baseId) {
     final isOwner =
         currentUserId != null && base.ownerUserId == currentUserId.uid;
     final avatarColor = UserColorUtils.getColorForUserId(base.id.value);
+    final isChatMuted =
+        mute.asData?.value.isActiveAt(DateTime.now()) ?? false;
 
     return BaseTileVM.fromBase(
       base,
       isSelected: isSelected,
       isOwner: isOwner,
+      isChatMuted: isChatMuted,
       avatarColor: avatarColor,
     );
   } catch (e) {

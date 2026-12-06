@@ -4,7 +4,10 @@ import type {
   ChatMessageSender,
 } from "../../src/notifications/chatMessageSender";
 import { CHAT_ANDROID_TTL_MS } from "../../src/notifications/chatMessageSender";
-import { notifyChatMessage } from "../../src/notifications/notifyChatMessage";
+import {
+  CHAT_MUTE_FOREVER,
+  notifyChatMessage,
+} from "../../src/notifications/notifyChatMessage";
 import type { DeviceSendResult } from "../../src/notifications/sendToDevices";
 import { clearFirestore, emulatorDb } from "./helpers";
 
@@ -316,5 +319,62 @@ describe("notifyChatMessage", () => {
       notifyChatMessage(dbWithFailingDelete(db), sender, BASE, MSG),
     ).resolves.toBeUndefined();
     expect((await db.doc(devicePath(BOB, "phone")).get()).exists).toBe(true);
+  });
+
+  test("an active mute drops the recipient", async () => {
+    await seedBase([ALICE, BOB, CARA]);
+    await seedUser(ALICE, "Ada");
+    await seedMessage();
+    await seedDevice(BOB, "phone", BOB_TOKEN);
+    await seedDevice(CARA, "phone", CARA_TOKEN);
+    await db.doc(`bases/${BASE}/memberSettings/${BOB}`).set({
+      chatMutedUntil: Timestamp.fromDate(
+        new Date(Date.now() + 60 * 60 * 1000),
+      ),
+      updatedBy: BOB,
+      updatedAt: Timestamp.fromMillis(CREATED_MS),
+      schemaVersion: 1,
+    });
+    const sender = new FakeSender();
+
+    await notifyChatMessage(db, sender, BASE, MSG);
+
+    expect(sender.messages.map((message) => message.token)).toEqual([CARA_TOKEN]);
+  });
+
+  test("an expired mute still receives the push", async () => {
+    await seedBase([ALICE, BOB]);
+    await seedUser(ALICE, "Ada");
+    await seedMessage();
+    await seedDevice(BOB, "phone", BOB_TOKEN);
+    await db.doc(`bases/${BASE}/memberSettings/${BOB}`).set({
+      chatMutedUntil: Timestamp.fromMillis(CREATED_MS),
+      updatedBy: BOB,
+      updatedAt: Timestamp.fromMillis(CREATED_MS),
+      schemaVersion: 1,
+    });
+    const sender = new FakeSender();
+
+    await notifyChatMessage(db, sender, BASE, MSG);
+
+    expect(sender.messages.map((message) => message.token)).toEqual([BOB_TOKEN]);
+  });
+
+  test("forever mute drops the recipient", async () => {
+    await seedBase([ALICE, BOB]);
+    await seedUser(ALICE, "Ada");
+    await seedMessage();
+    await seedDevice(BOB, "phone", BOB_TOKEN);
+    await db.doc(`bases/${BASE}/memberSettings/${BOB}`).set({
+      chatMutedUntil: Timestamp.fromDate(CHAT_MUTE_FOREVER),
+      updatedBy: BOB,
+      updatedAt: Timestamp.fromMillis(CREATED_MS),
+      schemaVersion: 1,
+    });
+    const sender = new FakeSender();
+
+    await notifyChatMessage(db, sender, BASE, MSG);
+
+    expect(sender.messages).toHaveLength(0);
   });
 });

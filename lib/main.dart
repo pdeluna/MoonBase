@@ -60,16 +60,19 @@ import 'package:moonbase_skeleton/features/calls/presentation/providers/call_pro
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_presenter_provider.dart';
 import 'package:moonbase_skeleton/features/calls/presentation/providers/ring_sheet_providers.dart';
 
+import 'package:moonbase_skeleton/features/notifications/data/datasources/chat_mute_remote_data_source.dart';
 import 'package:moonbase_skeleton/features/notifications/data/datasources/member_call_settings_firestore_data_source.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firebase_notification_permission.dart';
 import 'package:moonbase_skeleton/features/notifications/data/firestore_device_registration_store.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_push_message_opens.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/firebase_push_messaging.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/push_platform.dart';
+import 'package:moonbase_skeleton/features/notifications/data/repositories/chat_mute_repository_impl.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/device_registration_repository_impl.dart';
 import 'package:moonbase_skeleton/features/notifications/data/repositories/member_call_settings_repository_impl.dart';
 import 'package:moonbase_skeleton/features/notifications/data/platform/chat_notification_tray_for_platform.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_mute_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/member_call_settings_providers.dart';
@@ -157,6 +160,7 @@ void main() async {
   );
 
   final profileFirestore = ProfileFirestoreDataSource();
+  final memberSettingsSource = MemberCallSettingsFirestoreDataSource();
   final callRepository = CallRepositoryImpl(
     watch: CallFirestoreDataSource(),
     join: CallFunctionsDataSource(),
@@ -266,7 +270,13 @@ void main() async {
     ),
     memberCallSettingsRepositoryProvider.overrideWithValue(
       MemberCallSettingsRepositoryImpl(
-        source: MemberCallSettingsFirestoreDataSource(),
+        source: memberSettingsSource,
+      ),
+    ),
+    chatMuteRepositoryProvider.overrideWithValue(
+      ChatMuteRepositoryImpl(
+        source: memberSettingsSource,
+        remote: ChatMuteFunctionsDataSource(),
       ),
     ),
     pushMessageOpensProvider.overrideWithValue(FirebasePushMessageOpens()),

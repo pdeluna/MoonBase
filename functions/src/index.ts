@@ -24,6 +24,10 @@ import {
 import { notifyCallStarted as sendCallStartedNotifications } from "./notifications/notifyCallStarted";
 import { notifyChatMessage as sendChatMessageNotifications } from "./notifications/notifyChatMessage";
 import {
+  ChatMuteError,
+  setChatMute as performSetChatMute,
+} from "./notifications/setChatMute";
+import {
   ChatGameError,
   playChatGame as performPlayChatGame,
 } from "./chatGames/playChatGame";
@@ -104,6 +108,24 @@ export const playChatGame = onCall(
       });
     } catch (err) {
       if (err instanceof ChatGameError) {
+        throw new HttpsError(err.code, err.message);
+      }
+      throw err;
+    }
+  },
+);
+
+export const setChatMute = onCall(
+  { region, invoker: "public" },
+  async (request) => {
+    try {
+      return await performSetChatMute({
+        db: getFirestore(),
+        uid: request.auth?.uid ?? null,
+        input: request.data,
+      });
+    } catch (err) {
+      if (err instanceof ChatMuteError) {
         throw new HttpsError(err.code, err.message);
       }
       throw err;

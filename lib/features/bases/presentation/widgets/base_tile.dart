@@ -79,12 +79,27 @@ class BaseTile extends ConsumerWidget {
                 ),
               )
             : null,
-        trailing: vm.isSelected
-            ? Icon(
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (vm.isChatMuted)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(
+                  Icons.notifications_off_outlined,
+                  key: Key('base-tile-muted-${vm.id}'),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            if (vm.isSelected)
+              Icon(
                 Icons.check_circle,
                 color: Theme.of(context).colorScheme.primary,
               )
-            : const Icon(Icons.chevron_right),
+            else
+              const Icon(Icons.chevron_right),
+          ],
+        ),
         onTap: () {
           // Find the base and select it
           final sidebarVm = ref.read(sidebarVmProvider);

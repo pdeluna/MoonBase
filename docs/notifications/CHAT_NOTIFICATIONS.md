@@ -26,6 +26,18 @@ A data-only push needs a background Dart engine for every message (and another f
 
 ---
 
+## Mute
+
+Per-base chat mute is Discord-style and **chat only** (the call-alert switch stays separate).
+
+1. Long-press a base in the sidebar (`refactored_sidebar.dart`) → mute choices first for every member (**1 / 2 / 4 / 8 hours** or **Until I turn it back on**). When muted: **"Muted until h:mm"** or **"Muted"** plus **Unmute**. Owner Update/Delete or Leave sit below, unchanged. Legacy `base_sidebar.dart` is untouched.
+2. The client calls `setChatMute({ baseId, choice })`. The callable checks membership, uses the **server clock**, and merge-writes `bases/{baseId}/memberSettings/{uid}.chatMutedUntil` (or deletes it for `"off"`). Forever is `9999-12-31T00:00:00.000Z` (`CHAT_MUTE_FOREVER` / `kChatMuteForever`). Clients never write that field.
+3. `notifyChatMessage` drops recipients where `isChatMuted(settings, now, { override: false })`. The `override: true` hook is tested and unused (emergency owner alert later).
+4. Muting also clears that base's tray entry via `chatNotificationTrayProvider.clearBase` (Android cancel by tag; no-op elsewhere). Mute is server-side, so it applies on iOS once push is ungated — nothing iOS-specific here.
+5. The call-alert switch writes `set(..., merge: true)` with its own fields only, so it cannot clear `chatMutedUntil` (and vice versa).
+
+---
+
 ## Accepted edges
 
 - Only the newest message per base is shown (each FCM post with the same `tag` replaces the last).
@@ -40,7 +52,6 @@ A data-only push needs a background Dart engine for every message (and another f
 |---|---|
 | Quick reply + stacking via native Kotlin next to `moonbase_ring` (branch `park/chat-quick-reply`) | After the trip |
 | `AndroidConfigV2` / `RemoteNotification` | After the trip, once the Admin SDK supports it |
-| Per-base mute (Part 4) | Next, on this branch |
 | Unread badges + in-app indication | Their own PR |
 | Emergency owner alert (`isChatMuted(..., { override: true })`) | Its own feature, alongside owner call controls |
 | Folding call-started mute into the base mute | The family expects one mute to silence everything |

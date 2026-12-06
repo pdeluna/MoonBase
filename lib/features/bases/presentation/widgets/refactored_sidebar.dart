@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
@@ -11,6 +15,9 @@ import 'package:moonbase_skeleton/features/bases/presentation/widgets/join_base_
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/leave_base_dialog.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/update_base_dialog.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/delete_base_dialog.dart';
+import 'package:moonbase_skeleton/features/notifications/domain/entities/chat_mute_settings.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_mute_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/legacy/widgets/moon_spinner.dart';
 
 class RefactoredSidebar extends ConsumerWidget {
@@ -325,72 +332,229 @@ class RefactoredSidebar extends ConsumerWidget {
     );
   }
 
-  /// Owners can update or delete a base; members can leave it. Owners
-  /// can't leave yet (ownership transfer is trigger #6).
+  /// Mute options for every member, then owner Update/Delete or Leave.
+  /// Owners can't leave yet (ownership transfer is trigger #6).
   void _showBaseOptions(BuildContext context, WidgetRef ref, Base base) {
     final me = ref.read(currentUserIdProvider);
     final isOwner = me != null && base.ownerUserId == me.uid;
     showModalBottomSheet<void>(
       context: context,
-      builder: (sheetContext) => Container(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Base Options',
-              style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+      builder: (sheetContext) => Consumer(
+        builder: (context, sheetRef, _) {
+          final muteAsync =
+              sheetRef.watch(chatMuteSettingsProvider(base.id));
+          final ChatMuteSettings mute =
+              muteAsync.asData?.value ?? ChatMuteSettings.none;
+          final bool muted = mute.isActiveAt(DateTime.now());
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Base Options',
+                    style:
+                        Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                   ),
+                  const SizedBox(height: 20),
+                  if (muted) ...[
+                    ListTile(
+                      leading: const Icon(Icons.notifications_off_outlined),
+                      title: Text(_mutedStatusLabel(sheetContext, mute)),
+                    ),
+                    ListTile(
+                      key: const Key('base-options-unmute'),
+                      leading: const Icon(Icons.notifications_active_outlined),
+                      title: const Text('Unmute'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(
+                          _setChatMute(
+                            context: context,
+                            ref: ref,
+                            baseId: base.id,
+                            choice: ChatMuteChoice.off,
+                            clearTray: false,
+                          ),
+                        );
+                      },
+                    ),
+                  ] else ...[
+                    const ListTile(
+                      leading: Icon(Icons.notifications_off_outlined),
+                      title: Text('Mute chat notifications'),
+                    ),
+                    ListTile(
+                      key: const Key('base-options-mute-1h'),
+                      title: const Text('For 1 hour'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(
+                          _setChatMute(
+                            context: context,
+                            ref: ref,
+                            baseId: base.id,
+                            choice: ChatMuteChoice.hour1,
+                            clearTray: true,
+                          ),
+                        );
+                      },
+                    ),
+                    ListTile(
+                      key: const Key('base-options-mute-2h'),
+                      title: const Text('For 2 hours'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(
+                          _setChatMute(
+                            context: context,
+                            ref: ref,
+                            baseId: base.id,
+                            choice: ChatMuteChoice.hour2,
+                            clearTray: true,
+                          ),
+                        );
+                      },
+                    ),
+                    ListTile(
+                      key: const Key('base-options-mute-4h'),
+                      title: const Text('For 4 hours'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(
+                          _setChatMute(
+                            context: context,
+                            ref: ref,
+                            baseId: base.id,
+                            choice: ChatMuteChoice.hour4,
+                            clearTray: true,
+                          ),
+                        );
+                      },
+                    ),
+                    ListTile(
+                      key: const Key('base-options-mute-8h'),
+                      title: const Text('For 8 hours'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(
+                          _setChatMute(
+                            context: context,
+                            ref: ref,
+                            baseId: base.id,
+                            choice: ChatMuteChoice.hour8,
+                            clearTray: true,
+                          ),
+                        );
+                      },
+                    ),
+                    ListTile(
+                      key: const Key('base-options-mute-forever'),
+                      title: const Text('Until I turn it back on'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(
+                          _setChatMute(
+                            context: context,
+                            ref: ref,
+                            baseId: base.id,
+                            choice: ChatMuteChoice.forever,
+                            clearTray: true,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  const Divider(height: 32),
+                  if (isOwner) ...[
+                    ListTile(
+                      leading: const Icon(Icons.edit),
+                      title: const Text('Update Base'),
+                      subtitle: Text(
+                        'Change the name and description of "${base.name}"',
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _showUpdateDialog(context, base);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.delete, color: Colors.red),
+                      title: const Text(
+                        'Delete Base',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                      subtitle: const Text(
+                        'Permanently delete this base and all its data',
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _showDeleteDialog(context, base);
+                      },
+                    ),
+                  ] else
+                    ListTile(
+                      key: const Key('base-options-leave'),
+                      leading: const Icon(Icons.logout, color: Colors.red),
+                      title: const Text(
+                        'Leave Base',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                      subtitle: Text(
+                        'Leave "${base.name}" and delete your shared location there',
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _showLeaveDialog(context, base);
+                      },
+                    ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 20),
-            if (isOwner) ...[
-              ListTile(
-                leading: const Icon(Icons.edit),
-                title: const Text('Update Base'),
-                subtitle:
-                    Text('Change the name and description of "${base.name}"'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _showUpdateDialog(context, base);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete, color: Colors.red),
-                title: const Text('Delete Base',
-                    style: TextStyle(color: Colors.red)),
-                subtitle:
-                    const Text('Permanently delete this base and all its data'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _showDeleteDialog(context, base);
-                },
-              ),
-            ] else
-              ListTile(
-                key: const Key('base-options-leave'),
-                leading: const Icon(Icons.logout, color: Colors.red),
-                title: const Text('Leave Base',
-                    style: TextStyle(color: Colors.red)),
-                subtitle: Text(
-                  'Leave "${base.name}" and delete your shared location there',
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _showLeaveDialog(context, base);
-                },
-              ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                child: const Text('Cancel'),
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
+    );
+  }
+
+  String _mutedStatusLabel(BuildContext context, ChatMuteSettings mute) {
+    if (mute.isForever) return 'Muted';
+    final DateTime? until = mute.mutedUntil;
+    if (until == null) return 'Muted';
+    final String time = TimeOfDay.fromDateTime(until).format(context);
+    return 'Muted until $time';
+  }
+
+  Future<void> _setChatMute({
+    required BuildContext context,
+    required WidgetRef ref,
+    required BaseId baseId,
+    required ChatMuteChoice choice,
+    required bool clearTray,
+  }) async {
+    final result = await ref.read(chatMuteRepositoryProvider).setMute(
+          baseId: baseId,
+          choice: choice,
+        );
+    if (clearTray && result.isRight) {
+      await ref.read(chatNotificationTrayProvider).clearBase(baseId.value);
+    }
+    if (!context.mounted) return;
+    result.match(
+      (Failure failure) => showFailureSnackBar(context, failure),
+      (_) {},
     );
   }
 

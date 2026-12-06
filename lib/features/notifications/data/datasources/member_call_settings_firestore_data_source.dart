@@ -30,6 +30,7 @@ class MemberCallSettingsFirestoreDataSource
     required String uid,
     required Map<String, Object?> data,
   }) {
-    return _doc(baseId, uid).set(data);
+    // merge: true so call-alert writes do not clear chatMutedUntil.
+    return _doc(baseId, uid).set(data, SetOptions(merge: true));
   }
 }
