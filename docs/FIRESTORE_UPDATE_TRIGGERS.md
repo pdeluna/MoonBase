@@ -40,6 +40,14 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 24 | "Answer without unlocking" is a per-device setting anyone can change | Owner call controls add parent-managed settings | `memberSettings` field + plugin mirror |
 | 25 | Decline is local only | Callers need an instant "declined" state | `ringCall` decline action + `endedReason: declined` + sheet label |
 | 26 | `phoneCall` foreground service type undeclared to Play | Before the first Play Store release | Play Console declaration (no code) |
+| 27 | Location docs outlive leave / removal / `deleteBase` | Leave or remove-member UI ships, or `deleteBase` is next changed | Delete `locations/{uid}` in the same transaction; add a `deleteBase` sweep. Rules already allow it — no rules change |
+| 28 | Precise location (`ACCESS_FINE_LOCATION`) has no Play declaration | Before the first Play Store release | Play Console location declaration, or coarse-only plus the location button |
+| 29 | geolocator's `GeolocatorLocationService` (`foregroundServiceType="location"`) is merged in but never started | Before the first Play Store release | Remove it with `tools:node="remove"` after a device check that foreground fixes still work |
+| 30 | Location is foreground only | The family needs updates while the app is closed | Background permission, iOS Always, a location foreground service and Play review; the iOS CI guard must be changed on purpose |
+| 31 | No place names (D1) | The family asks to see "where" without opening Maps | `geocoding` on the sharer's phone plus an optional `placeLabel` (rules `hasOnly` + codec) — additive, no `schemaVersion` bump |
+| 32 | No "ask for location" | The family wants a fresh location from someone who hasn't opened the app | A push through the Phase B notification path that opens the app; the answer is still a foreground share |
+| 33 | Globe zoom stops around city level | Street level inside the app is wanted | Bigger texture (13500×6750) or a tile map — a tile server would see which areas the family looks at |
+| 34 | Invites can't be revoked or expired from the app, and there's no remove-member UI | Before location sharing is turned on widely on kids' phones, or a code leaks | Invite expiry / revoke UI (rules already allow owner delete and `expiresAt`) + remove-member UI, with #27 |
 
 ---
 
@@ -365,3 +373,84 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 | [`../firestore/tests/`](../firestore/tests/) | Firestore emulator deny/allow matrix |
 | [`../storage/tests/`](../storage/tests/) | Storage emulator deny/allow matrix |
 | [CLOUD_FIRESTORE_TEST_EXPANSION.md](CLOUD_FIRESTORE_TEST_EXPANSION.md) | Broader cloud test expansion plan |
+
+## 27 — Location docs outlive leave, removal and `deleteBase`
+
+**Parked as:** nothing deletes `locations/{uid}` when a member leaves or is removed, because neither flow has UI yet, and `deleteBase` doesn't sweep `locations` (same as `memberSettings`). Once members load, the client hides rows for uids that aren't members. Rules already allow the member (while still a member) and the owner to delete the doc.
+
+**Trigger:** leave or remove-member UI ships, or `deleteBase` is next changed.
+
+**Change:** delete `locations/{uid}` inside the same `runTransaction` as the membership change; add `locations` to the `deleteBase` sweep. No rules change.
+
+---
+
+## 28 — Precise location has no Play declaration
+
+**Parked as:** the app asks for `ACCESS_FINE_LOCATION` (users can still choose Approximate). Google Play now requires a declaration for precise location, enforced from late January 2027 for apps targeting Android 17. MoonBase isn't on Play.
+
+**Trigger:** before the first Play Store release.
+
+**Change:** fill in the Play Console declaration, or drop to coarse only and use Android's location button.
+
+---
+
+## 29 — geolocator's location foreground service is merged in but unused
+
+**Parked as:** `geolocator_android` declares `GeolocatorLocationService` with `foregroundServiceType="location"`. MoonBase never starts it (no `foregroundNotificationConfig`) and doesn't declare `FOREGROUND_SERVICE_LOCATION`.
+
+**Trigger:** before the first Play Store release (same review as #26).
+
+**Change:** `tools:node="remove"` on that service in the app manifest, then a device check that foreground fixes still work.
+
+---
+
+## 30 — Location is foreground only
+
+**Parked as:** no `ACCESS_BACKGROUND_LOCATION`, no iOS Always, no location background mode, no foreground service. CI fails on the iOS side if any of those appear.
+
+**Trigger:** the family needs updates while MoonBase is closed.
+
+**Change:** a separate project — permissions, a foreground service, Play background-location review, and a deliberate change to `tool/validate_ios_readiness.dart`. Re-read the child-safety notes first.
+
+---
+
+## 31 — No place names
+
+**Parked as:** D1. The globe shows the city and Open in Maps shows the street.
+
+**Trigger:** the family asks to see "where" without opening Maps.
+
+**Change:** the sharer's phone looks up a name with `geocoding` and writes an optional `placeLabel`; a failed lookup never blocks a share. Rules `hasOnly` gains the key; additive, no `schemaVersion` bump. One more iOS pod.
+
+---
+
+## 32 — No "ask for location"
+
+**Parked as:** a member's location only updates when they open MoonBase.
+
+**Trigger:** the family wants a fresh location from someone who hasn't opened the app.
+
+**Change:** a push through the Phase B path ("Mom asked where you are") that opens the app. The answer stays a foreground share, so no background permission is needed.
+
+---
+
+## 33 — Globe zoom stops around city level
+
+**Parked as:** the bundled texture is 3600×1800, about 11 km per pixel at the equator.
+
+**Trigger:** street level inside the app is wanted.
+
+**Change:** the 13500×6750 texture (bigger app, slower decode), or a tile map. A tile server learns which areas the family looks at, so weigh that before choosing it.
+
+---
+
+## 34 — Invites and membership can't be managed from the app
+
+**Parked as:** invites can have `maxUses` but the app can't set `expiresAt` or revoke a code, and there's no remove-member UI. With location sharing, a leaked code is more serious than for photos.
+
+**Trigger:** before location sharing is turned on widely on kids' phones, or as soon as a code leaks.
+
+**Change:** invite expiry and revoke in the invites screen (rules already allow owner delete and `expiresAt`), and remove-member UI that also deletes the member's location doc (#27).
+
+---
+

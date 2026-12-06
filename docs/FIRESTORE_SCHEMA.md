@@ -487,6 +487,40 @@ This is not `settings/notifications`. That doc stays reserved for a later base-l
 
 ---
 
+### `bases/{baseId}/locations/{uid}` — location sharing (opt-in, foreground only)
+
+One doc per member who is sharing their location in this base. `{uid}` is that member's Auth UID. **The doc existing is the opt-in:** turning sharing on writes it, turning it off deletes it. There is no sharing flag anywhere else.
+
+| Field | Type | Notes |
+|-------|------|--------|
+| `lat` | number | −90 to 90 |
+| `lng` | number | −180 to 180 |
+| `accuracyM` | number | ≥ 0. The OS's accuracy radius in metres; over 100 shows "approx." |
+| `capturedAt` | timestamp | When the phone took the reading. **This is what the app shows** ("x ago"). May be in the past (a write can wait offline); at most 5 minutes in the future |
+| `updatedAt` | timestamp | `serverTimestamp()`. Rules require `updatedAt == request.time`. Not shown: a queued write gets the time it reached the server |
+| `schemaVersion` | number | `1` |
+
+`hasOnly` and `hasAll` on those six keys. Read: any base member (`isMember`). Create and update: `isValidLocationWrite(baseId, uid)` — that member only, while a member, with the shape above. Delete: that member while still a member, or the owner.
+
+Written only while MoonBase is open: when the member turns sharing on, pulls to refresh, or opens MoonBase or switches to this base (at most once per 2 minutes per base). Nothing runs in the background. The client skips a doc it can't read instead of failing the feed.
+
+`deleteBase` does not sweep `locations`, and nothing deletes a member's doc when they leave or are removed yet (no leave or remove-member UI exists). Once the member list has loaded, the client hides rows for uids that aren't members. See triggers #27 and #34.
+
+**Example**
+
+```json
+{
+  "lat": 35.6595,
+  "lng": 139.7005,
+  "accuracyM": 12.5,
+  "capturedAt": "<timestamp>",
+  "updatedAt": "<timestamp>",
+  "schemaVersion": 1
+}
+```
+
+---
+
 ### `bases/{baseId}/locks/call` — get-or-create lock
 
 One document, id `call`. Server-only. It holds no call state: no `callId`, no room name, no participants, no token.
@@ -526,6 +560,7 @@ bases/{baseId}/reactions/{targetKind}:{targetId}:{uid}
 bases/{baseId}/calls/{callId}
 bases/{baseId}/calls/{callId}/rings/{targetUid}
 bases/{baseId}/memberSettings/{uid}
+bases/{baseId}/locations/{uid}
 bases/{baseId}/locks/call
 // bases/{baseId}/calls/{callId}/private/{doc} — reserved
 // bases/{baseId}/settings/notifications — reserved (deferred)
@@ -569,6 +604,7 @@ Full rules: [`firestore.rules`](../firestore.rules) (draft for review).
 | `calls/{callId}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
 | `calls/{callId}/rings/{uid}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
 | `memberSettings/{uid}` | that member, while a member (`isSelf` and `isMember`) | create/update: `canWriteMemberSettings` — that member only, while `uid` is in `memberUids`, keys `callStartedMuted`, `updatedBy`, `updatedAt`, `schemaVersion` only, `schemaVersion == 1`, `callStartedMuted` a bool, `updatedBy == request.auth.uid`, `updatedAt == request.time`. Delete denied. An owner branch can be added inside `canWriteMemberSettings` later |
+| `locations/{uid}` | base member (`isMember`) | create/update: `isValidLocationWrite` — that member only, while a member; keys `lat`, `lng`, `accuracyM`, `capturedAt`, `updatedAt`, `schemaVersion` exactly; `schemaVersion == 1`; `lat` −90..90, `lng` −180..180, `accuracyM` ≥ 0; `capturedAt` a timestamp no more than 5 min ahead of `request.time`; `updatedAt == request.time`. Delete: that member while a member, or the owner |
 | `calls/{callId}/private/{doc}` | denied | denied. Reserved |
 | `locks/{lockId}` | denied | denied. `locks/call` is the get-or-create anchor; Admin SDK only |
 | stories | — | not ruled / not shipped |
@@ -724,6 +760,17 @@ A call belongs to one scope. This slice implements `{ type: 'base', id }` only. 
 - **`locks/call` holds no call state.** It exists only to serialize get-or-create: every get-or-create transaction reads and writes that one doc. The `callId` path does not take the lock.
 
 Room name `base:{baseId}:{callId}` is the lookup key for the webhook. See the calls section above.
+
+### Location sharing — the doc is the opt-in, foreground only (2026-12)
+
+- **One source of truth.** `locations/{uid}` existing *is* "sharing". The toggle reads the feed; there's no flag on the profile, in `memberSettings` or on the device.
+- **Per base.** Sharing is chosen per base and written only to the selected base.
+- **`capturedAt` is shown, `updatedAt` is not.** A write queued during a dual-stack hang gets `updatedAt` when it lands, which would make an old location look fresh.
+- **Foreground only.** No background permission, no location foreground service, no iOS "Always". `tool/validate_ios_readiness.dart` fails CI if iOS ever declares Always or the `location` background mode.
+- **Bounded writes.** Share and stop use `guardWithTimeout`; a timeout means "saved on this phone", not lost.
+- **No map tiles.** The in-app globe uses a bundled NASA texture and makes no requests. Street level opens Google Maps with coordinates only.
+
+Full log: [`location/LOCATION_DECISIONS.md`](location/LOCATION_DECISIONS.md). Parked items: [`FIRESTORE_UPDATE_TRIGGERS.md`](FIRESTORE_UPDATE_TRIGGERS.md) #27–#34.
 
 ---
 
