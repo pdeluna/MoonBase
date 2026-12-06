@@ -135,8 +135,13 @@ class HarnessCallMedia implements CallMediaSession {
   var switchCalls = 0;
   Object? cameraError;
 
+  /// When set, [setCameraEnabled] waits on this before completing.
+  Completer<void>? cameraHold;
+
   @override
   Future<void> setCameraEnabled(bool enabled) async {
+    final hold = cameraHold;
+    if (hold != null) await hold.future;
     final error = cameraError;
     if (error != null) throw error;
     cameraCalls.add(enabled);

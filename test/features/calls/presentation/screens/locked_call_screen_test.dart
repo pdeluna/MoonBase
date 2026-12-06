@@ -145,9 +145,9 @@ void main() {
       claim: LockedCall(baseId: harness.scope.id, callId: callId.value),
     );
 
-    expect(find.text('Mute'), findsOneWidget);
-    expect(find.text('Speaker'), findsOneWidget);
-    expect(find.text('Leave'), findsOneWidget);
+    expect(find.byTooltip('Mute'), findsOneWidget);
+    expect(find.byTooltip('Speaker off'), findsOneWidget);
+    expect(find.byTooltip('Leave'), findsOneWidget);
     expect(find.byKey(const Key('call-ring')), findsNothing);
   });
 
@@ -182,7 +182,7 @@ void main() {
       claim: LockedCall(baseId: harness.scope.id, callId: callId.value),
     );
 
-    await tester.tap(find.text('Leave'));
+    await tester.tap(find.byTooltip('Leave'));
     await tester.pumpAndSettle();
 
     expect(presenter.endCalls, 1);
@@ -221,7 +221,7 @@ void main() {
       claim: const LockedCall(baseId: 'base-b', callId: 'other-call'),
     );
 
-    await tester.tap(find.text('Leave'));
+    await tester.tap(find.byTooltip('Leave'));
     await tester.pumpAndSettle();
 
     expect(presenter.endCalls, 0);
