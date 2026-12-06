@@ -1,3 +1,4 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/chat_message_push.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
 
@@ -24,4 +25,13 @@ Future<void> deliverChatPush({
         ? null
         : DateTime.fromMillisecondsSinceEpoch(parsed.sentAtMs!),
   );
+}
+
+/// FLN background entry point. Part 3 wires quick reply here.
+///
+/// Must stay a top-level function with [pragma] so the plugin can invoke it
+/// from a background isolate. Taps while terminated use launch details.
+@pragma('vm:entry-point')
+void flnChatNotificationBackground(NotificationResponse response) {
+  // Part 3: handleChatReply for CHAT_REPLY.
 }

@@ -1,4 +1,5 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:moonbase_skeleton/chat_push.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/keep_last.dart';
 import 'package:moonbase_skeleton/features/notifications/domain/repositories/chat_notification_presenter.dart';
 
@@ -12,56 +13,76 @@ const int kChatNotificationId = 4101;
 
 const int kChatStackMaxMessages = 6;
 
+const InitializationSettings kChatFlnInitializationSettings =
+    InitializationSettings(
+  android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+  iOS: DarwinInitializationSettings(
+    requestAlertPermission: false,
+    requestBadgePermission: false,
+    requestSoundPermission: false,
+  ),
+);
+
 /// Shared plugin for main-isolate init and Android local display.
 final FlutterLocalNotificationsPlugin chatLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
+
+/// Injected initialize for tests. Production uses [_plugin.initialize].
+typedef ChatFlnInitialize = Future<bool?> Function({
+  required InitializationSettings settings,
+  DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
+  DidReceiveBackgroundNotificationResponseCallback?
+      onDidReceiveBackgroundNotificationResponse,
+});
 
 /// Android FLN adapter. Stacks via the live [MessagingStyleInformation].
 class LocalChatNotificationPresenter implements ChatNotificationPresenter {
   LocalChatNotificationPresenter({
     FlutterLocalNotificationsPlugin? plugin,
-  }) : _plugin = plugin ?? chatLocalNotificationsPlugin;
+    ChatFlnInitialize? initialize,
+  })  : _plugin = plugin ?? chatLocalNotificationsPlugin,
+        _initializePlugin = initialize;
 
   final FlutterLocalNotificationsPlugin _plugin;
-  bool _initialized = false;
+  final ChatFlnInitialize? _initializePlugin;
 
-  Future<void> ensureInitialized() async {
-    if (_initialized) return;
-    await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      ),
-    );
-    _initialized = true;
+  Future<void>? _init;
+  DidReceiveNotificationResponseCallback? _onResponse;
+
+  /// Foreground tap/action handler. Call before anything awaits init.
+  /// Background isolates never set this.
+  void setOnResponse(DidReceiveNotificationResponseCallback? handler) {
+    _onResponse = handler;
   }
 
-  /// Full init with tap / background response callbacks (main isolate).
-  Future<void> initializeWithCallbacks({
-    required void Function(NotificationResponse response) onResponse,
-    required DidReceiveBackgroundNotificationResponseCallback onBackground,
-  }) async {
-    await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      ),
-      onDidReceiveNotificationResponse: onResponse,
-      onDidReceiveBackgroundNotificationResponse: onBackground,
-    );
-    _initialized = true;
-  }
+  /// Single-flight init. Always registers [flnChatNotificationBackground].
+  Future<void> ensureInitialized() => _init ??= _initialize();
 
   Future<NotificationAppLaunchDetails?> getNotificationAppLaunchDetails() {
     return _plugin.getNotificationAppLaunchDetails();
+  }
+
+  Future<void> _initialize() async {
+    final ChatFlnInitialize run = _initializePlugin ?? _pluginInitialize;
+    await run(
+      settings: kChatFlnInitializationSettings,
+      onDidReceiveNotificationResponse: _onResponse,
+      onDidReceiveBackgroundNotificationResponse: flnChatNotificationBackground,
+    );
+  }
+
+  Future<bool?> _pluginInitialize({
+    required InitializationSettings settings,
+    DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
+    DidReceiveBackgroundNotificationResponseCallback?
+        onDidReceiveBackgroundNotificationResponse,
+  }) {
+    return _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: onDidReceiveNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse:
+          onDidReceiveBackgroundNotificationResponse,
+    );
   }
 
   @override
