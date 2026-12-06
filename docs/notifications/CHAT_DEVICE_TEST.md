@@ -70,28 +70,28 @@ Option A (system-drawn FCM) rows 1–12 passed on Android, Dec 6, 2026.
 
 13. **Mute 1 hour.** Mute a base for 1 hour → the other phone's messages send nothing; tile shows muted. Unmute → notifications return.
     - Phone and version:
-    - Result:
-    - Notes:
+    - Result: Pass
+    - Notes: Philip, Dec 6, 2026
 
 14. **Forever and timed copy.** "Until I turn it back on" survives an app restart; timed mutes show "Muted until h:mm".
     - Phone and version:
-    - Result:
-    - Notes:
+    - Result: Pass
+    - Notes: Philip, Dec 6, 2026
 
 15. **Mute clears tray.** Muting clears that base's existing notification.
     - Phone and version:
-    - Result:
-    - Notes:
+    - Result: Pass
+    - Notes: Philip, Dec 6, 2026
 
 16. **No clobber.** Call-alert switch still works and doesn't reset the chat mute (and vice versa).
     - Phone and version:
-    - Result:
-    - Notes:
+    - Result: Pass
+    - Notes: Philip, Dec 6, 2026
 
 17. **Long-press roles.** Non-owner: mute options + Leave; owner: mute options + owner options.
     - Phone and version:
-    - Result:
-    - Notes:
+    - Result: Pass
+    - Notes: Philip, Dec 6, 2026
 
 ## iOS (after the ungate)
 
