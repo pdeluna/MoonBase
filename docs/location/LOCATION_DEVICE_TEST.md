@@ -40,7 +40,7 @@ Tick each line, and note the build and the date.
 - [ ] **G6.** Your pin is blue and larger. Pins older than an hour are faint.
 - [ ] **G7.** In airplane mode, the globe still renders fully; it uses no network.
 - [ ] **G8.** On the older phone, flights look smooth and opening the tab doesn't stutter for long. Leaving the tab stops all globe work.
-- [ ] **G9.** Zoomed all the way out, pins are small and names are hidden (except the person last flown to). Pinch in: pins grow and names appear from about country scale.
+- [ ] **G9.** Each sharer is a map pin whose tip sits on their location, and it keeps the same size at every zoom. Zoomed all the way out, names are hidden (except the member last picked); pinch in and names appear from about country scale. Tapping a pin flies to that member.
 - [ ] **G10.** Each row shows "near ..." with a sensible town or district next to the name. In airplane mode, place names still show; the lookup uses no network.
 
 ## Street map

@@ -10,6 +10,7 @@ import 'package:flutter_earth_globe/point.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/earth_texture.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/globe_flight.dart';
+import 'package:moonbase_skeleton/features/location/presentation/globe/globe_marker.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/globe_pin_style.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/globe_pins.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/globe_providers.dart';
@@ -35,9 +36,11 @@ MediaQueryData globePanelMediaQuery(MediaQueryData outer, Size panel) =>
 ///
 /// Opens by flying in to the first pin (you, or the newest sharer). Tapping
 /// a row or a pin flies to that member: the globe turns and zooms together,
-/// pulling back halfway on long flights. Pinch to zoom, drag to turn. Pins
-/// grow as you zoom in, and names show from region scale (plus the person
-/// the globe last flew to). Makes no network requests.
+/// pulling back halfway on long flights. Pinch to zoom, drag to turn.
+///
+/// Each sharer is a map-pin marker ([GlobeMarker]) that keeps the same
+/// screen size at every zoom; names show from region scale, plus the person
+/// last picked. Makes no network requests.
 class LocationGlobe extends ConsumerStatefulWidget {
   const LocationGlobe({super.key, required this.pins});
 
@@ -62,7 +65,6 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
   var _flightFromZoom = 0.0;
   var _flightDip = 0.0;
   String? _focusedId;
-  var _styleStep = zoomStyleStep(0);
 
   @override
   void initState() {
@@ -127,10 +129,9 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
     _flightFromZoom = _controller.zoom;
     _flightDip = flyDip(from: _focused, to: target);
     _focused = target;
-    if (_focusedId != pin.id) {
-      _focusedId = pin.id;
-      _restyleAll();
-    }
+    // Read by the marker builders on the globe's next frame; the flight
+    // below changes the zoom every frame, which rebuilds them.
+    _focusedId = pin.id;
     _controller.focusOnCoordinates(
       target,
       animate: true,
@@ -140,65 +141,42 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
     _flight.forward(from: 0);
   }
 
-  void _select(GlobePin pin) {
-    final focus = ref.read(locationGlobeFocusProvider.notifier);
-    focus.state = (id: pin.id, seq: (focus.state?.seq ?? 0) + 1);
-  }
-
   void _onFlightTick() {
     final t = Curves.easeInOutCubic.transform(_flight.value);
     _controller.setZoom(
       flyZoomAt(t, from: _flightFromZoom, to: kGlobeFocusZoom, dip: _flightDip),
     );
-    _onZoom(_controller.zoom);
   }
 
-  /// From flights and from pinches. Restyles only when the zoom crosses a
-  /// step, not on every frame.
-  void _onZoom(double zoom) {
-    final step = zoomStyleStep(zoom);
-    if (step == _styleStep) return;
-    _styleStep = step;
-    _restyleAll();
+  void _select(GlobePin pin) {
+    final focus = ref.read(locationGlobeFocusProvider.notifier);
+    focus.state = (id: pin.id, seq: (focus.state?.seq ?? 0) + 1);
   }
 
-  void _restyleAll() {
-    for (final pin in _shown) {
-      _controller.updatePoint(
-        pin.id,
-        style: _styleFor(pin),
-        isLabelVisible: _labelVisible(pin),
+  Point _pointFor(GlobePin pin) => Point(
+        id: pin.id,
+        coordinates: GlobeCoordinates(pin.lat, pin.lng),
+        // The package's own point is a flat disc scaled by globe radius / 150,
+        // so it swelled into a blob when zoomed in. It's made invisible; the
+        // marker widget is the pin, at a constant screen size.
+        style: const PointStyle(
+          size: 1,
+          color: Color(0x00000000),
+          transitionDuration: 0,
+        ),
+        isLabelVisible: true,
+        labelOffset: const Offset(0, GlobeMarker.tipOffset),
+        labelBuilder: (context, point, isHovering, isVisible) => GlobeMarker(
+          label: pin.label,
+          isMe: pin.isMe,
+          isStale: pin.isStale,
+          showLabel: labelVisibleAt(
+            _controller.zoom,
+            isFocused: pin.id == _focusedId,
+          ),
+          onTap: () => _select(pin),
+        ),
       );
-    }
-  }
-
-  Color _colorFor(GlobePin pin) {
-    final base = pin.isMe ? LocationGlobe.meColor : LocationGlobe.otherColor;
-    return pin.isStale ? base.withValues(alpha: LocationGlobe.staleAlpha) : base;
-  }
-
-  PointStyle _styleFor(GlobePin pin) => PointStyle(
-        size: pinSizeAt(_controller.zoom, isMe: pin.isMe),
-        color: _colorFor(pin),
-        // No fade: a changed pin is removed and re-added at once.
-        transitionDuration: 0,
-      );
-
-  bool _labelVisible(GlobePin pin) =>
-      labelVisibleAt(_controller.zoom, isFocused: pin.id == _focusedId);
-
-  Point _pointFor(GlobePin pin) {
-    final color = _colorFor(pin);
-    return Point(
-      id: pin.id,
-      coordinates: GlobeCoordinates(pin.lat, pin.lng),
-      isLabelVisible: _labelVisible(pin),
-      labelBuilder: (context, point, isHovering, isVisible) =>
-          _PinLabel(text: pin.label, color: color),
-      style: _styleFor(pin),
-      onTap: () => _select(pin),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +209,6 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
                   child: FlutterEarthGlobe(
                     controller: _controller,
                     radius: radius,
-                    onZoomChanged: _onZoom,
                   ),
                 ),
               ],
@@ -239,35 +216,6 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
           ),
         );
       },
-    );
-  }
-}
-
-class _PinLabel extends StatelessWidget {
-  const _PinLabel({required this.text, required this.color});
-
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 96),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: const Color(0xB3000000),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: color, fontSize: 11),
-          ),
-        ),
-      ),
     );
   }
 }
