@@ -38,7 +38,7 @@ class DeviceRegistrationRepositoryImpl implements DeviceRegistrationRepository {
   int _epoch = 0;
   StreamSubscription<String>? _refresh;
 
-  bool get _registers => _platform == PushPlatform.android;
+  bool get _registers => _platform == PushPlatform.android || _platform == PushPlatform.ios;
 
   @override
   Future<Either<Failure, void>> register(UserId userId) {
