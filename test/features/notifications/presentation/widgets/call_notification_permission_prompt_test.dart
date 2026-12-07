@@ -89,6 +89,30 @@ void main() {
     expect(permission.asked, isTrue);
   });
 
+    testWidgets(
+    'asks on iOS with the messages copy',
+    (tester) async {
+      final permission = _Permission();
+
+      await pumpGate(
+        tester,
+        sdk: 0,
+        permission: permission,
+        baseSelected: true,
+      );
+
+      expect(find.text('Get notified about messages'), findsOneWidget);
+      expect(find.text('Get notified about calls'), findsNothing);
+
+      await tester.tap(find.text('Allow'));
+      await tester.pumpAndSettle();
+
+      expect(permission.requests, 1);
+      expect(permission.asked, isTrue);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   testWidgets('does not ask below Android 13, when granted, or when asked', (
     tester,
   ) async {

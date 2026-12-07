@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,8 +35,12 @@ class _CallNotificationPermissionPromptState
     if (_started || !mounted) return;
     _started = true;
     final permission = ref.read(notificationPermissionProvider);
-    final sdk = await _sdkInt();
-    if (!mounted || sdk < androidNotificationPermissionSdk) return;
+    // iOS always needs the ask. Android only from 13 (API 33).
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    if (!ios) {
+      final sdk = await _sdkInt();
+      if (!mounted || sdk < androidNotificationPermissionSdk) return;
+    }
     if (await permission.wasAsked()) return;
     if (!mounted) return;
     if (await permission.isGranted()) return;
@@ -44,10 +49,15 @@ class _CallNotificationPermissionPromptState
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Get notified about calls'),
-          content: const Text(
-            'MoonBase uses notifications to tell you when someone in your '
-            'base starts a call or rings you.',
+          title: Text(
+            ios ? 'Get notified about messages' : 'Get notified about calls',
+          ),
+          content: Text(
+            ios
+                ? 'MoonBase uses notifications to tell you about new messages '
+                    'in your bases.'
+                : 'MoonBase uses notifications to tell you when someone in your '
+                    'base starts a call or rings you.',
           ),
           actions: [
             TextButton(

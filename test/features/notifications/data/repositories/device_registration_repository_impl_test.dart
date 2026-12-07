@@ -155,9 +155,19 @@ void main() {
     expect(messaging.deleteTokens, 0);
   });
 
-  test('iOS register and unregister do nothing', () async {
+  test('iOS registers with platform ios', () async {
+    final repository = await repo(platform: PushPlatform.ios);
+
+    await repository.register(_alice);
+
+    expect(store.writes, hasLength(1));
+    expect(store.writes.single.platform, PushPlatform.ios.name);
+    expect(messaging.autoInitLog, [true]);
+  });
+
+  test('other platforms register and unregister do nothing', () async {
     final repository = await repo(
-      platform: PushPlatform.ios,
+      platform: PushPlatform.other,
       initial: {notificationTokenDeletePendingKey: true},
     );
 
