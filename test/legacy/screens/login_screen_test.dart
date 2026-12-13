@@ -139,6 +139,46 @@ void main() {
     expect(emailField.decoration?.errorText, _LoginCopy.network);
   });
 
+  testWidgets('password starts hidden and the eye shows then hides it',
+      (tester) async {
+    await _pumpLogin(tester, failure: _wrongPassword);
+
+    TextField password() =>
+        tester.widget<TextField>(find.byType(TextField).at(1));
+
+    expect(password().obscureText, isTrue);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(password().obscureText, isFalse);
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+    expect(password().obscureText, isTrue);
+  });
+
+  testWidgets(
+      'the eye does not sign in, and Sign in still sends the typed password',
+      (tester) async {
+    final repo = await _pumpLogin(tester, failure: _wrongPassword);
+    await tester.enterText(find.byType(TextField).at(0), 'owner@example.com');
+    await tester.enterText(find.byType(TextField).at(1), 'secret-pw');
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    verifyNever(() => repo.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ));
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pump();
+    await tester.pump();
+    verify(() => repo.signIn(
+          email: 'owner@example.com',
+          password: 'secret-pw',
+        )).called(1);
+  });
+
   test('signInCopy maps network failures, passes others to userMessage', () {
     expect(LoginScreen.signInCopy(const NetworkFailure()), _LoginCopy.network);
     expect(LoginScreen.signInCopy(const NetworkTimeoutFailure()),

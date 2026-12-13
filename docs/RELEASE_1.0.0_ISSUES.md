@@ -206,7 +206,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 Same as **R7**.
 
 ### F3: reveal password while typing
-Eye-icon toggle on every password field (sign in, sign up, any change-password). Plain `obscureText` toggle; small.
+**Status:** done in code on `fix/delete-base-and-password` (Dec 12). Sign-in and sign-up password fields start hidden. The eye shows the password, and a second tap hides it. The eye does not submit the form. There is no change-password screen. Device check still open.
 
 ### F4: password reset
 "Forgot password?" on sign in → `sendPasswordResetEmail`. Show the same confirmation whether or not the email exists (no account probing). Small. **Depends on F5:** accounts without an email can't reset this way.

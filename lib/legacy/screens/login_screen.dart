@@ -6,6 +6,7 @@ import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
 import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:moonbase_skeleton/legacy/widgets/obscurable_password_field.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -125,15 +126,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onChanged: (_) => setState(() => _error = null),
               ),
               const SizedBox(height: 12),
-              TextField(
+              ObscurablePasswordField(
                 controller: _password,
-                onTapOutside: unfocusOnTapOutside,
-                obscureText: true,
-                autofillHints: const [AutofillHints.password],
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                  helperText: 'At least 6 characters',
-                ),
                 onChanged: (_) => setState(() => _error = null),
                 onSubmitted: (_) => _submit(),
               ),
