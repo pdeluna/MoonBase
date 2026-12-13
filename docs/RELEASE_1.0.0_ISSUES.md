@@ -81,7 +81,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R4: cosmetic, for the next build
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). Version is `1.0.0+2`. The description describes MoonBase. The iOS launch screen is a named color: white, and `#1A1C2C` in dark mode. Needs a Mac build to see it.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Version is `1.0.0+2`. The description describes MoonBase. The iOS launch screen is a named color: white, and `#1A1C2C` in dark mode. Android verified; iOS check pending Mac build.
 
 - iOS launch image is Flutter's default placeholder.
 - `pubspec.yaml` version should become `1.0.0+1` (then bump), so builds don't depend on `--build-name`.
@@ -89,7 +89,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R5: sign out happens immediately, with no confirmation
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). Home app-bar sign-out removed in `bd72fee`. Profile → Log out confirms before the existing logout. Device check still open.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Home app-bar sign-out removed in `bd72fee`. Profile → Log out confirms before the existing logout. Android verified; iOS check pending Mac build.
 
 **What happens:** tapping sign out logs out straight away. The home screen's app-bar sign-out icon (`Icons.logout_rounded`, `lib/legacy/screens/home_screen.dart`, around line 133) sits right next to the call button, so it's easy to hit by accident. Profile → "Log out" (`lib/legacy/screens/profile_screen.dart`) behaves the same.
 
@@ -102,7 +102,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R6: iOS keyboard can't be dismissed in chat
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). Composer tap-outside and send/attach focus are in `917103e`. The message list, Toybox, base dialogs, sign-in, sign-up, and the event editor dismiss the same way. A game on stage does not dismiss the composer. Device check still open.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Composer tap-outside and send/attach focus are in `917103e`. The message list, Toybox, base dialogs, sign-in, sign-up, and the event editor dismiss the same way. A game on stage does not dismiss the composer. Android verified; iOS check pending Mac build.
 
 **What happens:** tapping the chat text field and not sending leaves the keyboard up. Tapping elsewhere doesn't close it, and there's no dismiss button.
 
@@ -149,7 +149,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R8: renaming a base (long-press → Update) doesn't show the new name
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). Save waits for the rename, updates the selected name, and stays open on failure. Device check still open.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Save waits for the rename, updates the selected name, and stays open on failure. Android verified; iOS check pending Mac build.
 
 **What happens:** the owner long-presses a base → Update → enters a new name → Save. The dialog closes, but the old name stays in the sidebar and the base header.
 
@@ -170,7 +170,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R9: permission prompts (all at once where possible; iOS must use the system prompt)
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). The iOS prompt follows the OS status (`8165816`). The automatic location prompt only runs while the Location tab is visible (`bd72fee`). Device check still open.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). The iOS prompt follows the OS status (`8165816`). The automatic location prompt only runs while the Location tab is visible (`bd72fee`). Android verified; iOS check pending Mac build.
 
 **What's wrong:**
 - Permissions are asked one at a time, scattered across features, sometimes behind the app's own dialog.
