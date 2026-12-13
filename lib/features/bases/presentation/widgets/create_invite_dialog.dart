@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:moonbase_skeleton/features/bases/presentation/providers/invite_providers.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/create_invite.dart';
-import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
+import 'package:moonbase_skeleton/features/bases/domain/usecases/create_invite.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/providers/invite_providers.dart';
 
 class CreateInviteDialog extends ConsumerStatefulWidget {
   const CreateInviteDialog({super.key, required this.baseId});
@@ -36,6 +37,7 @@ class _CreateInviteDialogState extends ConsumerState<CreateInviteDialog> {
           children: [
             TextFormField(
               controller: _maxUsesController,
+              onTapOutside: unfocusOnTapOutside,
               decoration: const InputDecoration(
                 labelText: 'Max Uses (Optional)',
                 hintText: 'Leave empty for unlimited',

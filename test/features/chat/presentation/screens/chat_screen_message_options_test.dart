@@ -162,8 +162,7 @@ Future<void> _pumpChat(
       overrides: [
         ...idleCallProviderOverrides(),
         effectiveSelectedBaseProvider.overrideWith((ref) => base),
-        currentUserProvider
-            .overrideWith((ref) => AsyncValue<User?>.data(me)),
+        currentUserProvider.overrideWith((ref) => AsyncValue<User?>.data(me)),
         basesListProvider.overrideWith((ref) async => [base]),
         memberPresentationProvider.overrideWith(
           (ref, id) => MemberPresentation(
@@ -241,6 +240,16 @@ void main() {
           ),
         ],
       );
+
+  testWidgets('message list dismisses the keyboard on drag', (tester) async {
+    final repo = _OptionsRepo(messages: [otherText()]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByOther);
+
+    expect(
+      tester.widget<ListView>(find.byType(ListView)).keyboardDismissBehavior,
+      ScrollViewKeyboardDismissBehavior.onDrag,
+    );
+  });
 
   testWidgets('context bar: reply sends with replyToId', (tester) async {
     final repo = _OptionsRepo(messages: [otherText()]);
@@ -329,7 +338,8 @@ void main() {
     expect(find.text('edited'), findsNothing);
   });
 
-  testWidgets('edit photo: empty caption saves via EditMessage', (tester) async {
+  testWidgets('edit photo: empty caption saves via EditMessage',
+      (tester) async {
     final repo = _OptionsRepo(messages: [ownPhoto()]);
     await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
     await tester.pump(); // MediaTile resolveUri → broken tile

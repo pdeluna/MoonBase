@@ -138,6 +138,42 @@ void main() {
     expect(find.byType(TextField), findsNWidgets(3));
   });
 
+  testWidgets('tap outside a field unfocuses it, and drag can dismiss',
+      (tester) async {
+    await openToybox(tester);
+    await tester.tap(find.text('Dice'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+          .keyboardDismissBehavior,
+      ScrollViewKeyboardDismissBehavior.onDrag,
+    );
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(
+      tester
+          .state<EditableTextState>(find.byType(EditableText))
+          .widget
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+
+    await tester.tap(find.text('Number of dice'));
+    await tester.pump();
+    expect(
+      tester
+          .state<EditableTextState>(find.byType(EditableText))
+          .widget
+          .focusNode
+          .hasFocus,
+      isFalse,
+    );
+  });
+
   testWidgets('Back returns to the menu', (tester) async {
     await openToybox(tester);
 

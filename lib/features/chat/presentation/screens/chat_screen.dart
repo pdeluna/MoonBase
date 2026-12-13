@@ -517,6 +517,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
 
     final chatState = ref.watch(chatControllerProvider);
+    final gameOnStage = ref.watch(
+      gameStageControllerProvider.select((s) => s.current != null),
+    );
     final baseId = vm.selectedBase!.id.value;
     final callScope = CallScope.base(vm.selectedBase!.id);
     ref.listen<CallFailureEvent?>(
@@ -566,6 +569,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
           MessageComposer(
             messageController: _messageController,
+            dismissKeyboardOnTapOutside: !gameOnStage,
             onSendMessage: _sendMessage,
             canSend: vm.canSendMessage,
             baseId: vm.selectedBase!.id,
@@ -783,7 +787,8 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
   Map<MessageId, Message>? _messagesById;
 
   Map<MessageId, Message> get _byId {
-    if (!identical(_messagesForIndex, widget.messages) || _messagesById == null) {
+    if (!identical(_messagesForIndex, widget.messages) ||
+        _messagesById == null) {
       _messagesForIndex = widget.messages;
       _messagesById = {
         for (final m in widget.messages) m.id: m,
@@ -819,6 +824,7 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
       child: ListView.builder(
         controller: _scrollController,
         reverse: true,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         itemCount: widget.messages.length,
         itemBuilder: (context, index) {
           final message = widget.messages[index];

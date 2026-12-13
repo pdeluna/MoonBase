@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
@@ -35,6 +36,7 @@ class _CreateBaseDialogState extends ConsumerState<CreateBaseDialog> {
           children: [
             TextFormField(
               controller: _nameController,
+              onTapOutside: unfocusOnTapOutside,
               decoration: const InputDecoration(
                 labelText: 'Base Name',
                 hintText: 'Enter base name',

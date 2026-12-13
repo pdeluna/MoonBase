@@ -102,7 +102,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R6: iOS keyboard can't be dismissed in chat
 
-**Status:** open. **Priority 1** for the next build. iOS only in practice: Android has a system back/dismiss control, iOS has none for this keyboard.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Composer tap-outside and send/attach focus are in `917103e`. The message list, Toybox, base dialogs, sign-in, sign-up, and the event editor dismiss the same way. A game on stage does not dismiss the composer. Device check still open.
 
 **What happens:** tapping the chat text field and not sending leaves the keyboard up. Tapping elsewhere doesn't close it, and there's no dismiss button.
 

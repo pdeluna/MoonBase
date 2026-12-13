@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/controllers/auth_controller.dart';
@@ -74,6 +75,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       appBar: AppBar(title: const Text('Create account')),
       body: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(20),
           child: Form(
             key: _formKey,
@@ -92,6 +94,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _nickname,
+                  onTapOutside: unfocusOnTapOutside,
                   textCapitalization: TextCapitalization.words,
                   autofillHints: const [AutofillHints.nickname],
                   decoration: const InputDecoration(
@@ -109,6 +112,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _email,
+                  onTapOutside: unfocusOnTapOutside,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
                   decoration: InputDecoration(
@@ -124,6 +128,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _password,
+                  onTapOutside: unfocusOnTapOutside,
                   obscureText: true,
                   autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
