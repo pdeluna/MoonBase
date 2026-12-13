@@ -238,14 +238,17 @@ class _LocationBody extends ConsumerWidget {
                   bottom: 12,
                   child: FilledButton.tonalIcon(
                     key: const Key('location-view-toggle'),
-                    onPressed: () =>
-                        ref.read(locationViewProvider.notifier).state =
-                            showStreet ? LocationView.globe : LocationView.street,
+                    onPressed: () => ref
+                            .read(locationViewProvider.notifier)
+                            .state =
+                        showStreet ? LocationView.globe : LocationView.street,
                     icon: Icon(
                       showStreet ? Icons.public : Icons.location_city,
                     ),
                     label: Text(
-                      showStreet ? LocationTab.globeLabel : LocationTab.streetLabel,
+                      showStreet
+                          ? LocationTab.globeLabel
+                          : LocationTab.streetLabel,
                     ),
                   ),
                 ),
@@ -262,11 +265,15 @@ class _LocationBody extends ConsumerWidget {
         Expanded(
           child: RefreshIndicator(
             onRefresh: () async {
-              if (sharing) {
-                await controller.refresh();
-              } else {
+              if (!sharing) {
                 ref.invalidate(locationMembersProvider(baseId));
+                return;
               }
+              final sessionUntil =
+                  ref.read(liveLocationControllerProvider).deadlineFor(baseId);
+              await controller.refresh(
+                liveUntil: sessionUntil ?? (live ? mine?.liveUntil : null),
+              );
             },
             child: ListView(
               key: const Key('location-list'),

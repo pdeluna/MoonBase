@@ -406,6 +406,35 @@ void main() {
     expect(tile.onChanged, isNotNull);
     expect(find.textContaining('live until '), findsOneWidget);
   });
+
+  testWidgets('pull to refresh while live keeps liveUntil', (tester) async {
+    final until = now.add(const Duration(hours: 1));
+    await pumpTab(
+      tester,
+      locations: [
+        MemberLocation(
+          uid: 'me'.uid,
+          lat: 35.6595,
+          lng: 139.7005,
+          accuracyM: 10,
+          capturedAt: now,
+          liveUntil: until,
+        ),
+      ],
+    );
+
+    await tester.fling(
+      find.byKey(const Key('location-list')),
+      const Offset(0, 300),
+      1000,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final params = verify(() => share(captureAny())).captured.last
+        as ShareMyLocationParams;
+    expect(params.liveUntil, until);
+  });
 }
 
 class _QuietLocationRepository implements LocationRepository {

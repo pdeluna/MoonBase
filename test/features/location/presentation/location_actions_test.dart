@@ -89,6 +89,17 @@ void main() {
       expect(notice.failure, isA<LocationPermissionPermanentlyDeniedFailure>());
     });
 
+    test('refresh during a live session keeps liveUntil', () async {
+      when(() => share(any())).thenAnswer((_) async => const Right(null));
+      final until = DateTime.utc(2026, 12, 20, 14);
+
+      await controller.refresh(liveUntil: until);
+
+      final params = lastShare();
+      expect(params.liveUntil, until);
+      expect(params.mayAskPermission, isTrue);
+    });
+
     test('the same failure twice gives two notices', () async {
       when(() => share(any()))
           .thenAnswer((_) async => const Left(LocationServicesOffFailure()));
