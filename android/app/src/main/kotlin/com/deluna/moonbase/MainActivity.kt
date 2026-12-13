@@ -27,6 +27,15 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        val liveLocation = MethodChannel(messenger, liveLocationChannelName)
+        LiveLocationBridge.channel = liveLocation
+        liveLocation.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> startLiveLocation(call.argument<String>("text"), result)
+                "stop" -> stopLiveLocation(result)
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(messenger, deviceChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -90,8 +99,37 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun startLiveLocation(text: String?, result: MethodChannel.Result) {
+        if (text.isNullOrEmpty()) {
+            result.error("start_failed", "Missing notification text", null)
+            return
+        }
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, LiveLocationService::class.java).putExtra(
+                    LiveLocationService.extraText,
+                    text,
+                ),
+            )
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("start_failed", error.message, null)
+        }
+    }
+
+    private fun stopLiveLocation(result: MethodChannel.Result) {
+        try {
+            stopService(Intent(this, LiveLocationService::class.java))
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("stop_failed", error.message, null)
+        }
+    }
+
     private companion object {
         const val keepAliveChannelName = "moonbase/call_keep_alive"
+        const val liveLocationChannelName = "moonbase/live_location"
         const val deviceChannelName = "moonbase/device"
         const val callSoundsChannelName = "moonbase/call_sounds"
     }
