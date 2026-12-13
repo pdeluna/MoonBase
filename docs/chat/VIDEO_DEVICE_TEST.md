@@ -52,3 +52,11 @@ Android phone, then the same screens on the Mac build. The first save is the per
 | 14 | Viewer: Save puts that photo in the gallery. A video saves too. | | |
 | 15 | Calendar: Select, pick several including a video, Save. They land one at a time and the count reads **Saved N of M**. Cancel during the batch stops the rest; the count stays short of M. | | |
 | 16 | The permission prompt appears on the first save of a batch and not on the next. **Mac day:** the prompt's purpose string is the add-only sentence (saves photos and videos you choose). | | |
+
+## Links in a message
+
+Android phone. No permission. The emulator is not the check.
+
+| # | Check | Android | Mac day |
+|---|--------|---------|---------|
+| 17 | A message containing an https URL shows that URL underlined. Tapping it opens the external browser. The rest of the text is unchanged. A `javascript:` or `file:` string is not a link. | | |

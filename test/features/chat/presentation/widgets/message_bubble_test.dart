@@ -13,13 +13,14 @@ import 'package:moonbase_skeleton/features/media/presentation/providers/media_pr
 
 Message _msg(
   SyncStatus status, {
+  String content = 'hello',
   List<MediaRef> media = const [],
 }) =>
     Message(
       id: const MessageId('m1'),
       baseId: 'b1'.bid,
       userId: 'u1'.uid,
-      content: 'hello',
+      content: content,
       createdAt: DateTime.utc(2026, 9, 27),
       syncStatus: status,
       media: media,
@@ -47,7 +48,6 @@ class _StubMediaStorage implements MediaStorage {
 
   @override
   Future<String> resolveUri(String key) async => 'file:///tmp/$key';
-
 
   @override
   String? posterKeyFor(String videoKey) => null;
@@ -170,5 +170,64 @@ void main() {
 
     expect(find.text('8'), findsOneWidget);
     expect(find.text('IGNORED'), findsNothing);
+  });
+
+  testWidgets('an https URL is tappable and other text is unchanged',
+      (tester) async {
+    final opened = <Uri>[];
+    await tester.pumpWidget(_host(MessageBubble(
+      message: _msg(
+        SyncStatus.synced,
+        content: 'see https://example.com/a please',
+      ),
+      currentUserId: 'u1',
+      openLink: (uri) async {
+        opened.add(uri);
+        return true;
+      },
+    )));
+
+    expect(find.textContaining('see '), findsOneWidget);
+    expect(find.textContaining(' please'), findsOneWidget);
+    await tester.tap(find.textContaining('https://example.com/a'));
+    await tester.pump();
+    expect(opened, [Uri.parse('https://example.com/a')]);
+  });
+
+  testWidgets('plain text is unchanged', (tester) async {
+    final opened = <Uri>[];
+    await tester.pumpWidget(_host(MessageBubble(
+      message: _msg(SyncStatus.synced),
+      currentUserId: 'u1',
+      openLink: (uri) async {
+        opened.add(uri);
+        return true;
+      },
+    )));
+
+    expect(find.text('hello'), findsOneWidget);
+    await tester.tap(find.text('hello'));
+    await tester.pump();
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('javascript and file strings are not links', (tester) async {
+    final opened = <Uri>[];
+    await tester.pumpWidget(_host(MessageBubble(
+      message: _msg(
+        SyncStatus.synced,
+        content: 'javascript:alert(1) file:///tmp/a',
+      ),
+      currentUserId: 'u1',
+      openLink: (uri) async {
+        opened.add(uri);
+        return true;
+      },
+    )));
+
+    expect(find.text('javascript:alert(1) file:///tmp/a'), findsOneWidget);
+    await tester.tap(find.text('javascript:alert(1) file:///tmp/a'));
+    await tester.pump();
+    expect(opened, isEmpty);
   });
 }

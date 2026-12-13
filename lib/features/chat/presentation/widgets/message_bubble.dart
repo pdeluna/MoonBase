@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
@@ -48,6 +52,7 @@ class MessageBubble extends StatelessWidget {
     this.replyTo,
     this.replyToAuthorName,
     this.gallery = const [],
+    this.openLink,
   });
 
   final Message message;
@@ -81,6 +86,9 @@ class MessageBubble extends StatelessWidget {
   /// Photos and videos the preview can swipe, oldest first. Empty opens
   /// this message's attachment on its own.
   final List<MediaRef> gallery;
+
+  /// Opens an http or https URL. Defaults to the external browser.
+  final Future<bool> Function(Uri uri)? openLink;
 
   /// Original message for the reply quote (null → deleted fallback).
   final Message? replyTo;
@@ -204,16 +212,15 @@ class MessageBubble extends StatelessWidget {
                               ? scheme.onPrimaryContainer
                               : scheme.onSurface,
                         )
-                      : Text(
-                          message.content,
+                      : _MessageText(
+                          text: message.content,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: isMine
                                 ? scheme.onPrimaryContainer
                                 : scheme.onSurface,
                             height: 1.35,
                           ),
-                          softWrap: true,
-                          overflow: TextOverflow.visible,
+                          openLink: openLink ?? _openMessageLink,
                         ),
                 ),
             ],
@@ -529,5 +536,125 @@ class _Avatar extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Opens [uri] in the external browser. Only http and https are linked.
+Future<bool> _openMessageLink(Uri uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
+
+final RegExp _httpUrl = RegExp(
+  r'https?:\/\/[^\s<>]+',
+  caseSensitive: false,
+);
+
+final RegExp _urlTrailing = RegExp(r'[.,;:!?)\]]+$');
+
+class _Piece {
+  const _Piece(this.text, this.uri);
+
+  final String text;
+  final Uri? uri;
+}
+
+List<_Piece> _linkPieces(String text) {
+  final pieces = <_Piece>[];
+  var start = 0;
+  for (final match in _httpUrl.allMatches(text)) {
+    if (match.start > start) {
+      pieces.add(_Piece(text.substring(start, match.start), null));
+    }
+    final raw = match.group(0)!;
+    final trimmed = raw.replaceFirst(_urlTrailing, '');
+    final uri = Uri.tryParse(trimmed);
+    final scheme = uri?.scheme;
+    if (uri == null ||
+        trimmed.isEmpty ||
+        (scheme != 'http' && scheme != 'https') ||
+        !uri.hasAuthority) {
+      pieces.add(_Piece(raw, null));
+    } else {
+      pieces.add(_Piece(trimmed, uri));
+      final trailing = raw.substring(trimmed.length);
+      if (trailing.isNotEmpty) pieces.add(_Piece(trailing, null));
+    }
+    start = match.end;
+  }
+  if (start < text.length) {
+    pieces.add(_Piece(text.substring(start), null));
+  }
+  return pieces;
+}
+
+/// Message text with http and https URLs as tappable links.
+class _MessageText extends StatefulWidget {
+  const _MessageText({
+    required this.text,
+    required this.style,
+    required this.openLink,
+  });
+
+  final String text;
+  final TextStyle? style;
+  final Future<bool> Function(Uri uri) openLink;
+
+  @override
+  State<_MessageText> createState() => _MessageTextState();
+}
+
+class _MessageTextState extends State<_MessageText> {
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    _dropRecognizers();
+    super.dispose();
+  }
+
+  void _dropRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _dropRecognizers();
+    final pieces = _linkPieces(widget.text);
+    if (!pieces.any((piece) => piece.uri != null)) {
+      return Text(
+        widget.text,
+        style: widget.style,
+        softWrap: true,
+        overflow: TextOverflow.visible,
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        style: widget.style,
+        children: [
+          for (final piece in pieces)
+            piece.uri == null
+                ? TextSpan(text: piece.text)
+                : TextSpan(
+                    text: piece.text,
+                    style: const TextStyle(
+                      decoration: TextDecoration.underline,
+                    ),
+                    recognizer: _recognizer(piece.uri!),
+                  ),
+        ],
+      ),
+      softWrap: true,
+      overflow: TextOverflow.visible,
+    );
+  }
+
+  TapGestureRecognizer _recognizer(Uri uri) {
+    final recognizer = TapGestureRecognizer()
+      ..onTap = () => unawaited(widget.openLink(uri));
+    _recognizers.add(recognizer);
+    return recognizer;
   }
 }
