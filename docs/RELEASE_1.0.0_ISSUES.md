@@ -117,7 +117,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R7: deleting the base you're currently on leaves a black screen
 
-**Status:** done in code on `fix/delete-base-and-password` (Dec 12). Deleting or leaving the current base clears the selection and last-accessed before the write, and shows the no-base screen. It does not switch to another base. A failure puts both back and keeps the dialog open. Leftover Firestore and Storage cleanup is R7b. Device check still open.
+**Status:** done in code on `fix/delete-base-and-password` (Dec 12). Deleting or leaving the current base clears the selection and last-accessed before the write, and shows the no-base screen. It does not switch to another base. A failure puts both back and keeps the dialog open. Leftover Firestore and Storage cleanup is R7b, in this branch and not deployed. Device check still open.
 
 **What happens:** an owner deletes the base they're viewing (long-press → Delete Base → confirm). The base is deleted, but the screen goes black. The app has to be force-closed and reopened.
 
@@ -141,6 +141,10 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 3. With no effective base, Home shows `NoBaseView`. Chat, location, and the app bar already ask you to pick a base.
 4. Chat drops its message and reaction subscriptions when the effective base becomes null. Calendar, location, and the call banner already show an error or nothing when the feed fails, which covers the other phone still pointed at the deleted base until its one-shot base list reloads.
 5. Tests: delete of the selected base, delete of the last-accessed fallback, delete of a different base, delete of the last base, a failed delete restores both, leave of the current base matches delete, leave of another base does not. Device checks: owner deletes the current base with another base available, then with none; a second phone is viewing chat, calendar, and location when it is deleted.
+
+## R7b: leftover Firestore and Storage after a base is deleted
+
+**Status:** done in code on `fix/delete-base-and-password` (Dec 12). Not deployed. `cleanupDeletedBase` runs in `us-central1` when `bases/{baseId}` is deleted. It deletes remaining descendants (messages, locations, member settings, reactions, calls including private docs and rings, locks), top-level `inviteCodes` whose `baseId` matches, and Storage under `bases/{baseId}/`. The prefix has a trailing slash and is built only from the path parameter, so `abc` does not delete `abcd`. A second run does not throw. Deploy when asked: `firebase deploy --only functions:cleanupDeletedBase --project moonbase-aaff7`.
 
 ## R8: renaming a base (long-press → Update) doesn't show the new name
 

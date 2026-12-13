@@ -1,7 +1,8 @@
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
-import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from "firebase-functions/v2/firestore";
+import { getStorage } from "firebase-admin/storage";
+import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { RoomServiceClient } from "livekit-server-sdk";
 import { livekitApiKey, livekitApiSecret, livekitUrl } from "./config/secrets";
@@ -31,6 +32,7 @@ import {
   ChatGameError,
   playChatGame as performPlayChatGame,
 } from "./chatGames/playChatGame";
+import { cleanupDeletedBaseData } from "./bases/cleanupDeletedBase";
 
 if (getApps().length === 0) {
   initializeApp();
@@ -213,6 +215,22 @@ export const notifyCallStarted = onDocumentCreated(
       baseId,
       callId,
     );
+  },
+);
+
+// Private (default auth). The client already removed invites, events,
+// settings, members, and the base doc. This sweep is the rest.
+export const cleanupDeletedBase = onDocumentDeleted(
+  {
+    document: "bases/{baseId}",
+    region,
+  },
+  async (event) => {
+    await cleanupDeletedBaseData({
+      db: getFirestore(),
+      bucket: getStorage().bucket(),
+      baseId: event.params.baseId,
+    });
   },
 );
 
