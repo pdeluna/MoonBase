@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/update_base.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
@@ -129,7 +130,8 @@ class _UpdateBaseDialogState extends ConsumerState<UpdateBaseDialog> {
       requesterUserId: currentUserId.uid,
     );
 
-    await ref.read(updateBaseProvider(params).future);
+    final result = await ref.read(updateBaseUseCaseProvider)(params);
+    result.fold((failure) => throw failure, (_) {});
 
     final selected = ref.read(selectedBaseProvider);
     if (selected?.id.value == widget.baseId) {

@@ -5,6 +5,7 @@ import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/create_invite.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/invite_providers.dart';
 
 class CreateInviteDialog extends ConsumerStatefulWidget {
@@ -96,15 +97,13 @@ class _CreateInviteDialogState extends ConsumerState<CreateInviteDialog> {
         maxUses: maxUses,
       );
 
-      final invite = await ref.read(createInviteProvider(params).future);
+      final result = await ref.read(createInviteUseCaseProvider)(params);
+      final invite = result.fold(
+        (failure) => throw Exception(failure.message),
+        (invite) => invite,
+      );
 
       if (!mounted) return;
-      if (invite == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to create invite')),
-        );
-        return;
-      }
 
       ref.invalidate(baseInvitesProvider(widget.baseId));
       Navigator.of(context).pop(); // close create form only after success

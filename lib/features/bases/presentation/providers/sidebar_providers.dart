@@ -6,10 +6,6 @@ import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/viewmodels/sidebar_vm.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/viewmodels/base_tile_vm.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/create_base.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/join_base.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/update_base.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/delete_base.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/list_bases.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
@@ -169,89 +165,4 @@ final baseTileVmProvider = Provider.family<BaseTileVM?, String>((ref, baseId) {
   } catch (e) {
     return null;
   }
-});
-
-/// Provider for creating bases. Returns the created [Base] on success so callers can select it.
-final createBaseProvider =
-    FutureProvider.family<Base?, String>((ref, baseName) async {
-  final createBase = ref.read(createBaseUseCaseProvider);
-  final currentUserId = ref.read(currentUserIdProvider);
-
-  if (currentUserId == null) {
-    throw const UnauthenticatedFailure();
-  }
-
-  final result = await createBase(CreateBaseParams(
-    name: baseName,
-    ownerUserId: currentUserId.uid,
-  ));
-
-  return result.fold<Base?>(
-    (failure) => throw failure,
-    (base) => base,
-  );
-});
-
-/// Provider for joining bases with invite code. Returns the joined [Base].
-final joinBaseWithCodeProvider =
-    FutureProvider.family<Base?, String>((ref, inviteCode) async {
-  final joinBase = ref.read(joinBaseUseCaseProvider);
-  final currentUserId = ref.read(currentUserIdProvider);
-
-  if (currentUserId == null) {
-    throw const UnauthenticatedFailure();
-  }
-
-  final result = await joinBase(JoinBaseParams(
-    inviteCode: inviteCode,
-    userId: currentUserId.uid,
-  ));
-
-  return result.fold<Base?>(
-    (failure) => throw failure,
-    (base) => base,
-  );
-});
-
-/// Provider for updating bases
-final updateBaseProvider =
-    FutureProvider.family<void, UpdateBaseParams>((ref, params) async {
-  final updateBase = ref.read(updateBaseUseCaseProvider);
-  final currentUserId = ref.read(currentUserIdProvider);
-
-  if (currentUserId == null) {
-    throw const UnauthenticatedFailure();
-  }
-
-  final result = await updateBase(UpdateBaseParams(
-    baseId: params.baseId,
-    name: params.name,
-    requesterUserId: currentUserId.uid,
-  ));
-
-  result.fold(
-    (failure) => throw failure,
-    (_) => null,
-  );
-});
-
-/// Provider for deleting bases
-final deleteBaseProvider =
-    FutureProvider.family<void, String>((ref, baseId) async {
-  final deleteBase = ref.read(deleteBaseUseCaseProvider);
-  final currentUserId = ref.read(currentUserIdProvider);
-
-  if (currentUserId == null) {
-    throw const UnauthenticatedFailure();
-  }
-
-  final result = await deleteBase(DeleteBaseParams(
-    baseId: baseId.bid,
-    requesterUserId: currentUserId.uid,
-  ));
-
-  result.fold(
-    (failure) => throw failure,
-    (_) => null,
-  );
 });
