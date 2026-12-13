@@ -21,6 +21,7 @@ import 'package:moonbase_skeleton/features/location/presentation/live_location_c
 class _Repo implements LocationRepository {
   final shares = <DateTime?>[];
   final clears = <int>[];
+  Failure? nextClearFailure;
 
   @override
   Stream<LocationFeed> watchLocations({required BaseId baseId}) =>
@@ -43,6 +44,9 @@ class _Repo implements LocationRepository {
     required UserId uid,
   }) async {
     clears.add(1);
+    final failure = nextClearFailure;
+    nextClearFailure = null;
+    if (failure != null) return Left(failure);
     return const Right(null);
   }
 
@@ -166,7 +170,8 @@ void main() {
         liveUntil: until,
       );
 
-  test('the first write is immediate and the next waits five minutes', () async {
+  test('the first write is immediate and the next waits five minutes',
+      () async {
     await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
     await settle();
 
@@ -244,7 +249,7 @@ void main() {
     expect(controller.state.liveUntil, isNull);
   });
 
-  test('opening the app resumes the same deadline and does not extend it',
+  test('opening the app clears a leftover liveUntil and does not start',
       () async {
     final until = now.add(const Duration(minutes: 40));
 
@@ -255,11 +260,45 @@ void main() {
       mine: mine(until),
     );
     await settle();
+    controller.reconcile(
+      baseId: baseId,
+      uid: uid,
+      baseName: 'Family',
+      mine: mine(until),
+    );
+    await settle();
 
-    expect(repo.shares, [until]);
-    expect(controller.state.liveUntil, until);
-    expect(device.lastAsk, isFalse);
-    expect(alarm.delay, const Duration(minutes: 40));
+    expect(repo.clears, [1]);
+    expect(repo.shares, isEmpty);
+    expect(service.texts, isEmpty);
+    expect(controller.state.liveUntil, isNull);
+    expect(controller.state.isOnFor(baseId), isFalse);
+  });
+
+  test('a rejected sign-out clear is retried when the user signs in', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+    final until = controller.state.liveUntil!;
+    repo.nextClearFailure = const UnknownFailure('permission-denied');
+
+    await controller.stopForSignOut();
+    await settle();
+    expect(controller.state.liveUntil, isNull);
+    expect(service.texts, hasLength(1));
+
+    controller.reconcile(
+      baseId: baseId,
+      uid: uid,
+      baseName: 'Family',
+      mine: mine(until),
+    );
+    await settle();
+
+    expect(repo.clears, [1, 1]);
+    expect(repo.shares, hasLength(1));
+    expect(service.texts, hasLength(1));
+    expect(controller.state.liveUntil, isNull);
+    expect(controller.state.isOnFor(baseId), isFalse);
   });
 
   test('an expired doc is cleared once', () async {

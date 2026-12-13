@@ -42,10 +42,12 @@ class LiveLocationState {
 
 /// One live share. [liveUntil] on the location doc is the deadline.
 ///
-/// The first write happens immediately. Later writes wait
-/// [kLiveShareWriteGap]. The alarm calls stop at [liveUntil]. Stop removes
-/// the field and leaves the location doc, except [halt], which only stops
-/// this phone because the caller is about to delete the doc.
+/// Live sharing starts only from [turnOn]. The first write happens
+/// immediately. Later writes wait [kLiveShareWriteGap]. The alarm calls
+/// stop at [liveUntil]. Stop removes the field and leaves the location doc,
+/// except [halt], which only stops this phone because the caller is about
+/// to delete the doc. Opening the app does not resume: a future [liveUntil]
+/// with no session on this phone is cleared the same way as Stop.
 class LiveLocationController extends StateNotifier<LiveLocationState> {
   LiveLocationController({
     required ShareMyLocation share,
@@ -89,7 +91,8 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   BaseId? _holdBase;
   DateTime? _holdUntil;
 
-  /// Drops the hold from [halt] so a failed leave or share-off can resume.
+  /// Drops the hold from [halt] so a failed leave or share-off can clear a
+  /// leftover deadline. It does not start a session.
   void release(BaseId baseId) {
     if (_holdBase != baseId) return;
     _holdBase = null;
@@ -150,7 +153,13 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     );
     _stopping = false;
     if (!mounted) return;
-    if (result.isLeft) _fail(_failure(result));
+    if (result.isLeft) {
+      if (state.liveUntil == null) {
+        _holdBase = null;
+        _holdUntil = null;
+      }
+      _fail(_failure(result));
+    }
   }
 
   /// Stops this phone without a write. Leave and turning sharing off delete
@@ -165,8 +174,9 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   /// Sign-out. Clears `liveUntil` while the user is still signed in.
   Future<void> stopForSignOut() => turnOff();
 
-  /// Starts again from a doc that is already live, without a new deadline.
-  /// Writes once now, then at most every [kLiveShareWriteGap].
+  /// Keeps a running session aligned with the doc. A future [liveUntil]
+  /// with no session on this phone is cleared. Nothing here starts GPS
+  /// or the notification.
   void reconcile({
     required BaseId baseId,
     required UserId uid,
@@ -201,37 +211,22 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     if (state.isOnFor(baseId)) return;
     if (state.liveUntil != null) return;
     final until = mine.liveUntil!;
-    unawaited(_resume(baseId: baseId, uid: uid, baseName: baseName, until: until));
+    _holdBase = baseId;
+    _holdUntil = until;
+    unawaited(_clearLeftover(baseId, uid));
   }
 
-  Future<void> _resume({
-    required BaseId baseId,
-    required UserId uid,
-    required String baseName,
-    required DateTime until,
-  }) async {
-    if (state.busy || state.liveUntil != null) return;
-    state = const LiveLocationState(busy: true);
-    final result = await _share(
-      ShareMyLocationParams(
-        baseId: baseId,
-        uid: uid,
-        mayAskPermission: false,
-        liveUntil: until,
-      ),
+  /// Same write as [turnOff], without a local session to stop.
+  Future<void> _clearLeftover(BaseId baseId, UserId uid) async {
+    final result = await _clear(
+      StopSharingLocationParams(baseId: baseId, uid: uid),
     );
     if (!mounted) return;
-    if (result.isLeft) {
+    if (result.isLeft && state.liveUntil == null && _holdBase == baseId) {
+      _holdBase = null;
+      _holdUntil = null;
       _fail(_failure(result));
-      return;
     }
-    _begin(
-      baseId: baseId,
-      uid: uid,
-      baseName: baseName,
-      until: until,
-      wroteAt: _now(),
-    );
   }
 
   void _begin({
@@ -253,9 +248,9 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     );
     _fixes?.cancel();
     _fixes = _device.watchFixes().listen(
-      (fix) => unawaited(_onFix(fix)),
-      onError: (Object _) {},
-    );
+          (fix) => unawaited(_onFix(fix)),
+          onError: (Object _) {},
+        );
     _arm(until);
   }
 
@@ -294,8 +289,8 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     _fail(_failure(result));
   }
 
-  Failure _failure(Either<Failure, void> result) =>
-      result.fold((failure) => failure, (_) => throw StateError('expected Left'));
+  Failure _failure(Either<Failure, void> result) => result.fold(
+      (failure) => failure, (_) => throw StateError('expected Left'));
 
   void _haltLocal() {
     _fixes?.cancel();
