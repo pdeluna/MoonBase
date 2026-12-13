@@ -81,6 +81,8 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R4: cosmetic, for the next build
 
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Version is `1.0.0+2`. The description describes MoonBase. The iOS launch screen is a named color: white, and `#1A1C2C` in dark mode. Needs a Mac build to see it.
+
 - iOS launch image is Flutter's default placeholder.
 - `pubspec.yaml` version should become `1.0.0+1` (then bump), so builds don't depend on `--build-name`.
 - `pubspec.yaml` `description:` still describes the skeleton; update it with the R3 changes.

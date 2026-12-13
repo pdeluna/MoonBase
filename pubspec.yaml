@@ -1,8 +1,8 @@
 name: moonbase_skeleton
-description: Flutter skeleton for MoonBase (closed-circle streaming/chat) with Firebase (Core/Auth/Firestore/Storage) foundation.
+description: "A private space for a small circle: chat, calls, a shared calendar, and location."
 publish_to: "none"
 
-version: 0.1.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.6.0
