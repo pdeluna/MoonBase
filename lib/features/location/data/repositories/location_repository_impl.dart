@@ -44,13 +44,24 @@ class LocationRepositoryImpl implements LocationRepository {
     required BaseId baseId,
     required UserId uid,
     required DeviceFix fix,
+    DateTime? liveUntil,
   }) =>
       guardWithTimeout(
         () => source.setLocation(
           baseId: baseId.value,
           uid: uid.value,
           fix: fix,
+          liveUntil: liveUntil,
         ),
+      );
+
+  @override
+  Future<Either<Failure, void>> clearLiveUntil({
+    required BaseId baseId,
+    required UserId uid,
+  }) =>
+      guardWithTimeout(
+        () => source.clearLiveUntil(baseId: baseId.value, uid: uid.value),
       );
 
   @override

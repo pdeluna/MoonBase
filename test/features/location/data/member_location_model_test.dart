@@ -48,6 +48,22 @@ void main() {
       expect(map['schemaVersion'], 1);
     });
 
+    test('a live share adds liveUntil and nothing else', () {
+      final until = DateTime.utc(2026, 12, 20, 11, 30);
+      final map = MemberLocationModel.toFirestore(fix, liveUntil: until);
+
+      expect(map.keys.toSet(), {
+        'lat',
+        'lng',
+        'accuracyM',
+        'capturedAt',
+        'updatedAt',
+        'schemaVersion',
+        'liveUntil',
+      });
+      expect(map['liveUntil'], Timestamp.fromDate(until));
+    });
+
     test('a local-time capturedAt is written as the same instant', () {
       final local = DeviceFix(
         lat: fix.lat,
@@ -78,6 +94,24 @@ void main() {
         ),
       );
       expect(location!.capturedAt.isUtc, isTrue);
+      expect(location.liveUntil, isNull);
+    });
+
+    test('reads liveUntil in UTC and ignores a non-timestamp', () {
+      final until = DateTime.utc(2026, 12, 20, 11, 30);
+      final live = MemberLocationModel.fromFirestore(
+        'bob',
+        stored(<String, dynamic>{'liveUntil': Timestamp.fromDate(until)}),
+      );
+      final ignored = MemberLocationModel.fromFirestore(
+        'bob',
+        stored(<String, dynamic>{'liveUntil': 'later'}),
+      );
+
+      expect(live!.liveUntil, until);
+      expect(live.liveUntil!.isUtc, isTrue);
+      expect(ignored, isNotNull);
+      expect(ignored!.liveUntil, isNull);
     });
 
     test('a pending local write (updatedAt still null) reads fine', () {

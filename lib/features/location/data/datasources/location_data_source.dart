@@ -21,7 +21,12 @@ abstract class LocationDataSource {
     required String baseId,
     required String uid,
     required DeviceFix fix,
+    DateTime? liveUntil,
   });
+
+  /// Removes `liveUntil` and refreshes `updatedAt`. The location doc stays,
+  /// so sharing stays on. Completes when the server acknowledges the update.
+  Future<void> clearLiveUntil({required String baseId, required String uid});
 
   Future<void> deleteLocation({required String baseId, required String uid});
 }

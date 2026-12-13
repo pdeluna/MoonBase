@@ -6,8 +6,9 @@ import 'package:moonbase_skeleton/features/location/domain/entities/member_locat
 
 /// Codec for `bases/{baseId}/locations/{uid}`. The doc id is the uid.
 ///
-/// Writes match `isValidLocationWrite` in firestore.rules exactly: six keys,
-/// `capturedAt` from the phone, `updatedAt` from the server.
+/// Writes match `isValidLocationWrite` in firestore.rules: the six required
+/// keys, plus `liveUntil` when this share is live. `capturedAt` is from the
+/// phone, `updatedAt` from the server.
 class MemberLocationModel {
   const MemberLocationModel._();
 
@@ -28,22 +29,30 @@ class MemberLocationModel {
         capturedAt is! Timestamp) {
       return null;
     }
+    final liveUntil = data['liveUntil'];
     return MemberLocation(
       uid: UserId(uid),
       lat: lat,
       lng: lng,
       accuracyM: accuracyM,
       capturedAt: capturedAt.toDate().toUtc(),
+      liveUntil: liveUntil is Timestamp ? liveUntil.toDate().toUtc() : null,
     );
   }
 
-  static Map<String, dynamic> toFirestore(DeviceFix fix) => <String, dynamic>{
+  static Map<String, dynamic> toFirestore(
+    DeviceFix fix, {
+    DateTime? liveUntil,
+  }) =>
+      <String, dynamic>{
         'lat': fix.lat,
         'lng': fix.lng,
         'accuracyM': fix.accuracyM,
         'capturedAt': Timestamp.fromDate(fix.capturedAt.toUtc()),
         'updatedAt': FieldValue.serverTimestamp(),
         'schemaVersion': firestoreSchemaVersion,
+        if (liveUntil != null)
+          'liveUntil': Timestamp.fromDate(liveUntil.toUtc()),
       };
 }
 
