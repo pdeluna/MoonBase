@@ -149,7 +149,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R8: renaming a base (long-press → Update) doesn't show the new name
 
-**Status:** open; cause found in code. Both platforms. Same dialogs/providers as R7, so it's cheap to bundle with it.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Save waits for the rename, updates the selected name, and stays open on failure. Device check still open.
 
 **What happens:** the owner long-presses a base → Update → enters a new name → Save. The dialog closes, but the old name stays in the sidebar and the base header.
 
