@@ -66,7 +66,7 @@ Android has no Developer Mode, but the same mix-up shows up differently:
 
 ## R3: app still named "moonbase_skeleton"
 
-**Status:** open; for the next build on each platform.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). The launcher label and both iOS bundle names are `MoonBase`. The Dart package name stays `moonbase_skeleton`. Android shows it on the next build. iOS needs a Mac build.
 
 The scaffold's project name is still used as the user-facing app name in several places:
 
