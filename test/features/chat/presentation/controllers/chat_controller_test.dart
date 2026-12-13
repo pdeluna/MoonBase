@@ -136,6 +136,9 @@ void main() {
       expect(empty.freshness, ChatFreshness.live);
 
       await c.send('b1', 'u1', 'hello');
+      // Windows clock ticks are coarser than 1ms; a tie sorts as insertion
+      // order and this assertion wants newest first.
+      await Future<void>.delayed(const Duration(milliseconds: 30));
       await c.send('b1', 'u2', 'world');
 
       // allow stream to deliver
