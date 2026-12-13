@@ -78,3 +78,14 @@ Map<DayKey, List<DayShare>> _bucket(ChatFeed feed) {
   }
   return grouped;
 }
+
+/// Today's stories, then each share's media. [shares] stays in the order
+/// given. Pass an empty [stories] list on any day that is not today.
+List<MediaRef> dayGallery({
+  required List<MediaRef> stories,
+  required List<DayShare> shares,
+}) =>
+    [
+      ...stories,
+      for (final share in shares) ...share.media,
+    ];
