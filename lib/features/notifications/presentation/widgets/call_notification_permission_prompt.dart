@@ -10,7 +10,9 @@ import 'package:moonbase_skeleton/features/notifications/presentation/providers/
 /// Android 13 is the first release that requires a runtime notification ask.
 const androidNotificationPermissionSdk = 33;
 
-/// Asks once for notification permission. Mount this when a base is selected.
+/// Asks the system once for notification permission. Mount this when a base
+/// is selected. There is no MoonBase dialog first: iOS only lists the app
+/// under Settings → Notifications after this call.
 class CallNotificationPermissionPrompt extends ConsumerStatefulWidget {
   const CallNotificationPermissionPrompt({super.key});
 
@@ -41,38 +43,13 @@ class _CallNotificationPermissionPromptState
       final sdk = await _sdkInt();
       if (!mounted || sdk < androidNotificationPermissionSdk) return;
     }
-    if (await permission.wasAsked()) return;
-    if (!mounted) return;
-    if (await permission.isGranted()) return;
-    if (!mounted) return;
-    final allow = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(
-            ios ? 'Get notified about messages' : 'Get notified about calls',
-          ),
-          content: Text(
-            ios
-                ? 'MoonBase uses notifications to tell you about new messages '
-                    'in your bases.'
-                : 'MoonBase uses notifications to tell you when someone in your '
-                    'base starts a call or rings you.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Not now'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Allow'),
-            ),
-          ],
-        );
-      },
-    );
-    if (allow == true) {
+    // iOS: the OS status is the gate. A local flag would hide the system
+    // prompt from testers who dismissed the old MoonBase dialog.
+    if (ios) {
+      if (await permission.isGranted()) return;
+      if (!mounted) return;
+      if (!await permission.isNotDetermined()) return;
+      if (!mounted) return;
       try {
         await permission.request();
       } catch (error, stackTrace) {
@@ -80,6 +57,18 @@ class _CallNotificationPermissionPromptState
           'notification permission request failed: $error\n$stackTrace',
         );
       }
+      return;
+    }
+    if (await permission.wasAsked()) return;
+    if (!mounted) return;
+    if (await permission.isGranted()) return;
+    if (!mounted) return;
+    try {
+      await permission.request();
+    } catch (error, stackTrace) {
+      debugPrint(
+        'notification permission request failed: $error\n$stackTrace',
+      );
     }
     try {
       await permission.markAsked();
