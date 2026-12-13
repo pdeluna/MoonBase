@@ -142,14 +142,104 @@ void main() {
     expect(result.fold((_) => null, (n) => n), 1);
     expect(gallery.images, hasLength(1));
   });
+
+  test('a photo waits 60 seconds and a video waits longer', () {
+    expect(
+      downloadTimeoutFor(_image('1', 'base/a.jpg')),
+      const Duration(seconds: 60),
+    );
+    expect(
+      downloadTimeoutFor(_media('1', MediaType.video, 'base/a.mp4')),
+      const Duration(minutes: 5),
+    );
+    final small = downloadTimeoutFor(
+      _media('1', MediaType.video, 'base/a.mp4', sizeBytes: 1024 * 1024),
+    );
+    final large = downloadTimeoutFor(
+      _media('1', MediaType.video, 'base/a.mp4', sizeBytes: 20 * 1024 * 1024),
+    );
+    expect(small, const Duration(seconds: 62));
+    expect(large, greaterThan(small));
+  });
+
+  test('a hanging download times out and the batch reports Saved N of M',
+      () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {});
+    final source = File('${sourceDir.path}${Platform.pathSeparator}ok.jpg')
+      ..writeAsStringSync('photo');
+    final gallery = _Gallery(grant: true);
+    final saver = SaveMediaToGallery(
+      storage: _Storage(
+        'unused',
+        byKey: {
+          'base/hang.jpg': 'http://127.0.0.1:${server.port}/hang.jpg',
+          'base/ok.jpg': source.uri.toString(),
+        },
+      ),
+      gallery: gallery,
+      tempDirectory: temp,
+      downloadTimeout: (_) => const Duration(milliseconds: 200),
+    );
+
+    final result = await saver.saveAll(
+      [_image('1', 'base/hang.jpg'), _image('2', 'base/ok.jpg')],
+      isCancelled: () => false,
+    );
+
+    expect(
+      result.fold((failure) => failure.message, (n) => 'Saved $n of 2'),
+      'Saved 1 of 2',
+    );
+    expect(gallery.images, hasLength(1));
+  });
+
+  test('cancel during a hanging download stops within the timeout', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var cancel = false;
+    server.listen((request) {
+      cancel = true;
+    });
+    final source = File('${sourceDir.path}${Platform.pathSeparator}ok.jpg')
+      ..writeAsStringSync('photo');
+    final gallery = _Gallery(grant: true);
+    final saver = SaveMediaToGallery(
+      storage: _Storage(
+        'unused',
+        byKey: {
+          'base/hang.jpg': 'http://127.0.0.1:${server.port}/hang.jpg',
+          'base/ok.jpg': source.uri.toString(),
+        },
+      ),
+      gallery: gallery,
+      tempDirectory: temp,
+      downloadTimeout: (_) => const Duration(seconds: 30),
+    );
+    final started = DateTime.now();
+
+    final result = await saver.saveAll(
+      [_image('1', 'base/hang.jpg'), _image('2', 'base/ok.jpg')],
+      isCancelled: () => cancel,
+    );
+
+    expect(result.fold((failure) => failure.message, (n) => 'Saved $n of 2'),
+        'Saved 0 of 2');
+    expect(gallery.images, isEmpty);
+    expect(DateTime.now().difference(started),
+        lessThan(const Duration(seconds: 5)));
+  });
 }
 
 MediaRef _image(String id, String key) => _media(id, MediaType.image, key);
 
-MediaRef _media(String id, MediaType type, String key) => MediaRef(
+MediaRef _media(String id, MediaType type, String key, {int? sizeBytes}) =>
+    MediaRef(
       id: MediaId(id),
       type: type,
       storageKey: key,
+      sizeBytes: sizeBytes,
     );
 
 class _Gallery implements DeviceGallery {
@@ -186,12 +276,13 @@ class _Gallery implements DeviceGallery {
 }
 
 class _Storage implements MediaStorage {
-  _Storage(this.uri);
+  _Storage(this.uri, {this.byKey = const {}});
 
   final String uri;
+  final Map<String, String> byKey;
 
   @override
-  Future<String> resolveUri(String key) async => uri;
+  Future<String> resolveUri(String key) async => byKey[key] ?? uri;
 
   @override
   Future<String> putBytes({
