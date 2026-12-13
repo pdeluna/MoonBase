@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/confirm_sign_out.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/controllers/auth_controller.dart'
     as auth_controller;
 import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_providers.dart'
@@ -94,6 +95,8 @@ class ProfileScreen extends ConsumerWidget {
             leading: const Icon(Icons.logout),
             title: const Text('Log out'),
             onTap: () async {
+              final confirmed = await confirmSignOut(context);
+              if (!confirmed || !context.mounted) return;
               ref.read(selectedBaseProvider.notifier).state = null;
               await ref
                   .read(auth_controller.authControllerProvider.notifier)
