@@ -224,4 +224,7 @@ class InMemoryBaseLocalDataSource implements BaseLocalDataSource {
   Future<void> setLastAccessedBase(String userId, String baseId) async {
     // No-op for dev environment
   }
+
+  @override
+  Future<void> clearLastAccessedBase(String userId) async {}
 }

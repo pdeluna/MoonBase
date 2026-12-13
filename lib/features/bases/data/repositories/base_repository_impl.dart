@@ -117,4 +117,9 @@ class BaseRepositoryImpl implements BaseRepository {
   Future<Either<Failure, void>> setLastAccessedBase(
           {required UserId userId, required BaseId baseId}) =>
       guardVoid(() => local.setLastAccessedBase(userId.value, baseId.value));
+
+  @override
+  Future<Either<Failure, void>> clearLastAccessedBase(
+          {required UserId userId}) =>
+      guardVoid(() => local.clearLastAccessedBase(userId.value));
 }

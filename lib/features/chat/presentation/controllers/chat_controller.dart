@@ -154,6 +154,13 @@ class ChatController extends StateNotifier<ChatState> {
     super.dispose();
   }
 
+  /// Drops the message subscription. Used when the effective base is cleared
+  /// so a deleted base cannot keep delivering errors into the UI.
+  void stop() {
+    _sub?.cancel();
+    _sub = null;
+  }
+
   /// Sorts messages newest first so ListView(reverse: true) shows newest at bottom.
   static List<Message> _newestFirst(List<Message> list) {
     final copy = List<Message>.from(list);

@@ -117,7 +117,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R7: deleting the base you're currently on leaves a black screen
 
-**Status:** open; cause found in code. Both platforms. **Priority 4** for the next build; also feature item F2.
+**Status:** done in code on `fix/delete-base-and-password` (Dec 12). Deleting or leaving the current base clears the selection and last-accessed before the write, and shows the no-base screen. It does not switch to another base. A failure puts both back and keeps the dialog open. Leftover Firestore and Storage cleanup is R7b. Device check still open.
 
 **What happens:** an owner deletes the base they're viewing (long-press → Delete Base → confirm). The base is deleted, but the screen goes black. The app has to be force-closed and reopened.
 
@@ -136,16 +136,11 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 - Ordering makes it worse: the delete runs **before** anything moves off the base, so the open listeners are still attached when the documents disappear.
 
 **Fix:**
-1. Extract Leave's `_moveOffLeftBase` into one shared helper, e.g. `moveOffBase(WidgetRef ref, {required String baseId, required String uid})` in the bases presentation layer. Leave and Delete both call it. That way there's one copy that can't drift again.
-2. In Delete, call it **before** `deleteBaseProvider(baseId)`: switch to the next base (or none) first, then delete. Keep the success snackbar.
-3. With no bases left, `effectiveSelectedBaseProvider` must resolve to `null`, and Home must show the existing "no base" state (create/join), not a blank screen.
-4. Defensive check: screens watching a base should show their error or empty state, not throw, if the base disappears underneath them. This covers the other case too: a **non-owner** viewing a base when the owner deletes it from another phone. Test that case on two phones as part of the fix.
-5. Tests:
-   - Delete of the selected base selects the next base and updates the last-accessed base.
-   - Delete of the base shown only through the last-accessed fallback also moves off it.
-   - Delete of the last remaining base leaves no selection.
-   - Leave behaviour is unchanged.
-   - Device checks: owner deletes the current base with another base available, then with no other base; a second phone is viewing the base when it's deleted.
+1. One helper, `moveOffBase`, used by Leave and Delete. If the effective base is the one being left, it sets the selection to null and clears last-accessed in memory and in prefs before the write. It does not pick another base. Leaving or deleting some other base does not move you.
+2. On failure, the previous selection and last-accessed are put back and the dialog stays open.
+3. With no effective base, Home shows `NoBaseView`. Chat, location, and the app bar already ask you to pick a base.
+4. Chat drops its message and reaction subscriptions when the effective base becomes null. Calendar, location, and the call banner already show an error or nothing when the feed fails, which covers the other phone still pointed at the deleted base until its one-shot base list reloads.
+5. Tests: delete of the selected base, delete of the last-accessed fallback, delete of a different base, delete of the last base, a failed delete restores both, leave of the current base matches delete, leave of another base does not. Device checks: owner deletes the current base with another base available, then with none; a second phone is viewing chat, calendar, and location when it is deleted.
 
 ## R8: renaming a base (long-press → Update) doesn't show the new name
 

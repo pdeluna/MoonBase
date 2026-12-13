@@ -49,4 +49,6 @@ abstract class BaseRepository {
   Future<Either<Failure, Base?>> getLastAccessedBase(UserId userId);
   Future<Either<Failure, void>> setLastAccessedBase(
       {required UserId userId, required BaseId baseId});
+  Future<Either<Failure, void>> clearLastAccessedBase(
+      {required UserId userId});
 }

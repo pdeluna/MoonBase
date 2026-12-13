@@ -431,10 +431,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     // ref.listen must be called from build; handles base changes
     ref.listen<Base?>(effectiveSelectedBaseProvider, (previous, next) {
-      if (next != null) {
-        _loadedBaseId = next.id.value;
-        loadBase(next.id.value);
+      if (next == null) {
+        _loadedBaseId = null;
+        ref.read(chatControllerProvider.notifier).stop();
+        ref.read(reactionControllerProvider.notifier).stop();
+        return;
       }
+      _loadedBaseId = next.id.value;
+      loadBase(next.id.value);
     });
 
     ref.listen<SendFailureEvent?>(
