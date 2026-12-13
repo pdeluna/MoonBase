@@ -170,7 +170,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R9: permission prompts (all at once where possible; iOS must use the system prompt)
 
-**Status:** open (added Dec 10). **Priority 3.** Both platforms; iOS is the visible failure. Absorbs the Dec 6 deferred bug: the Location tab doesn't prompt on open, only after toggling "Share my location" off and on.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). The iOS prompt follows the OS status (`8165816`). The automatic location prompt only runs while the Location tab is visible (`bd72fee`). Device check still open.
 
 **What's wrong:**
 - Permissions are asked one at a time, scattered across features, sometimes behind the app's own dialog.
@@ -188,11 +188,11 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R10: base sidebar opens by accident (Location tab globe)
 
-**Status:** open (added Dec 10). Cosmetic.
+**Status:** open (added Dec 10). Cosmetic. Cause found in code; not fixed yet.
 
 **What happens:** the base sidebar opens too easily. On the Location tab, dragging the globe often opens it instead of rotating the globe.
 
-**Likely cause (check in code):** the sidebar's open gesture (Scaffold drawer edge-drag or a custom horizontal-drag detector) wins the gesture arena against the globe's pan.
+**Cause:** `RefactoredSwipableBaseSidebar` (`lib/features/bases/presentation/widgets/refactored_swipable_sidebar.dart`) wraps the whole shell in one horizontal drag. A sideways drag anywhere on the child, including a pan on the Location globe, can open the sidebar. It is not a Scaffold drawer.
 
 **Fix:** disable the sidebar's drag-to-open while the Location tab is showing (the menu button still opens it), and narrow the edge-drag width elsewhere. Device check: panning the globe from near the left edge never opens the sidebar; the sidebar still opens by button everywhere and by edge swipe on other tabs.
 
