@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/chat/domain/chat_media_policy.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
@@ -46,6 +47,7 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.onClearContext,
     this.isEditing = false,
     this.editingHasMedia = false,
+    this.dismissKeyboardOnTapOutside = true,
   });
 
   final TextEditingController messageController;
@@ -87,6 +89,10 @@ class MessageComposer extends ConsumerStatefulWidget {
   /// When [isEditing], whether the message already has media — empty text
   /// is then a valid caption removal. Ignored outside edit mode.
   final bool editingHasMedia;
+
+  /// Chat turns this off while a game overlay is up, so dismissing the
+  /// game does not also dismiss the keyboard.
+  final bool dismissKeyboardOnTapOutside;
 
   static const Key contextBarKey = ValueKey('composer-context-bar');
   static const Key contextClearKey = ValueKey('composer-context-clear');
@@ -147,8 +153,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
     final imageCount =
         widget.stagedMedia.where((m) => m.type == MediaType.image).length;
-    final hasVideo =
-        widget.stagedMedia.any((m) => m.type == MediaType.video);
+    final hasVideo = widget.stagedMedia.any((m) => m.type == MediaType.video);
     // If a video is staged, photos will replace it — offer a full photo slot.
     final remaining = hasVideo
         ? widget.maxMedia
@@ -211,21 +216,26 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                   icon: const Icon(Icons.casino_outlined),
                   onPressed: _toyboxEnabled ? widget.onOpenToybox : null,
                 ),
-                IconButton(
-                  tooltip: _attachEnabled
-                      ? 'Attach media'
-                      : widget.isEditing
-                          ? 'Attachments stay as they are while editing'
-                          : widget.stagedMedia.length >= widget.maxMedia
-                              ? 'Max ${widget.maxMedia} attachments'
-                              : 'Select a base to attach',
-                  icon: const Icon(Icons.add_photo_alternate_outlined),
-                  onPressed: _attachEnabled ? _openPicker : null,
+                TextFieldTapRegion(
+                  child: IconButton(
+                    tooltip: _attachEnabled
+                        ? 'Attach media'
+                        : widget.isEditing
+                            ? 'Attachments stay as they are while editing'
+                            : widget.stagedMedia.length >= widget.maxMedia
+                                ? 'Max ${widget.maxMedia} attachments'
+                                : 'Select a base to attach',
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    onPressed: _attachEnabled ? _openPicker : null,
+                  ),
                 ),
                 Expanded(
                   child: TextField(
                     controller: widget.messageController,
                     enabled: widget.canSend,
+                    onTapOutside: widget.dismissKeyboardOnTapOutside
+                        ? unfocusOnTapOutside
+                        : null,
                     decoration: InputDecoration(
                       hintText: widget.canSend
                           ? widget.isEditing
@@ -265,9 +275,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                FloatingActionButton.small(
-                  onPressed: canSend ? widget.onSendMessage : null,
-                  child: Icon(widget.isEditing ? Icons.check : Icons.send),
+                TextFieldTapRegion(
+                  child: FloatingActionButton.small(
+                    onPressed: canSend ? widget.onSendMessage : null,
+                    child: Icon(widget.isEditing ? Icons.check : Icons.send),
+                  ),
                 ),
               ],
             ),

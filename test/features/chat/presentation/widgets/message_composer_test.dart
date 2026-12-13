@@ -60,8 +60,7 @@ void main() {
   FloatingActionButton sendFab(WidgetTester tester) =>
       tester.widget<FloatingActionButton>(find.byType(FloatingActionButton));
 
-  testWidgets(
-      'video pending (isSending) disables attach, send, and Toybox',
+  testWidgets('video pending (isSending) disables attach, send, and Toybox',
       (tester) async {
     await pumpComposer(tester, isSending: true);
 
@@ -127,4 +126,125 @@ void main() {
     );
     expect(sendFab(tester).onPressed, isNull);
   });
+
+  testWidgets('tap outside unfocuses; a game on stage does not',
+      (tester) async {
+    Future<void> pump({required bool dismiss}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  const Text('outside'),
+                  MessageComposer(
+                    messageController: controller,
+                    onSendMessage: () {},
+                    canSend: true,
+                    baseId: const BaseId('b1'),
+                    stagedMedia: const [],
+                    onStage: (_) {},
+                    onUnstage: (_) {},
+                    onOpenToybox: () {},
+                    isSending: false,
+                    dismissKeyboardOnTapOutside: dismiss,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+    }
+
+    await pump(dismiss: true);
+    expect(focused(tester), isTrue);
+    await tester.tap(find.text('outside'));
+    await tester.pump();
+    expect(focused(tester), isFalse);
+
+    await pump(dismiss: false);
+    expect(focused(tester), isTrue);
+    await tester.tap(find.text('outside'));
+    await tester.pump();
+    expect(focused(tester), isTrue);
+  });
+
+  testWidgets('send still fires on one tap while the field is focused',
+      (tester) async {
+    var sends = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: MessageComposer(
+              messageController: controller,
+              onSendMessage: () => sends++,
+              canSend: true,
+              baseId: const BaseId('b1'),
+              stagedMedia: const [],
+              onStage: (_) {},
+              onUnstage: (_) {},
+              onOpenToybox: () {},
+              isSending: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pump();
+    expect(sends, 1);
+    expect(focused(tester), isTrue);
+  });
+
+  testWidgets('send and attach taps keep the field focused', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: MessageComposer(
+              messageController: controller,
+              onSendMessage: () {},
+              canSend: true,
+              baseId: const BaseId('b1'),
+              stagedMedia: const [],
+              onStage: (_) {},
+              onUnstage: (_) {},
+              onOpenToybox: () {},
+              isSending: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(focused(tester), isTrue);
+
+    final attach = find.byIcon(Icons.add_photo_alternate_outlined);
+    final attachDown = await tester.startGesture(tester.getCenter(attach));
+    await tester.pump();
+    expect(focused(tester), isTrue);
+    await attachDown.cancel();
+
+    final sendDown = await tester.startGesture(
+      tester.getCenter(find.byType(FloatingActionButton)),
+    );
+    await tester.pump();
+    expect(focused(tester), isTrue);
+    await sendDown.up();
+    await tester.pump();
+    expect(focused(tester), isTrue);
+  });
 }
+
+bool focused(WidgetTester tester) => tester
+    .state<EditableTextState>(find.byType(EditableText))
+    .widget
+    .focusNode
+    .hasFocus;
