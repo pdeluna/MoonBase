@@ -9,7 +9,6 @@ import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
-import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/create_base_dialog.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/join_base_dialog.dart';
 import '../../../../test_utils/mocks_bases.dart';
