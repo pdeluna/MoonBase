@@ -109,8 +109,12 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     if (state.busy || state.isOnFor(baseId)) return const Right(null);
     if (state.liveUntil != null) await turnOff();
     if (!mounted) return const Right(null);
-    state = LiveLocationState(busy: true, notice: state.notice);
     final until = liveUntilFor(_now(), debugShort: _debugShort);
+    // The local snapshot of this write can arrive before the future
+    // completes. Hold it so reconcile does not clear it as a leftover.
+    state = LiveLocationState(busy: true, notice: state.notice);
+    _holdBase = baseId;
+    _holdUntil = until;
     final result = await _share(
       ShareMyLocationParams(
         baseId: baseId,
@@ -121,6 +125,10 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     );
     if (!mounted) return result;
     if (result.isLeft) {
+      if (_holdBase == baseId) {
+        _holdBase = null;
+        _holdUntil = null;
+      }
       _fail(_failure(result));
       return result;
     }
@@ -190,6 +198,9 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
           until.toUtc().isAtSameMomentAs(_holdUntil!.toUtc()) &&
           isLiveShare(mine!, now: _now());
       if (held) return;
+      // turnOn is still writing this deadline. A snapshot that does not
+      // show it yet must not drop the hold.
+      if (state.busy) return;
       _holdBase = null;
       _holdUntil = null;
     }

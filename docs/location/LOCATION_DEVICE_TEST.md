@@ -39,6 +39,7 @@ Debug installs (`flutter run`, or a debug APK) use a **1 minute** deadline. A re
 - [ ] **L22.** A turns on airplane mode, then taps Stop. Within about 20 seconds A sees "Saved on this phone…". The notification is already gone. A reconnects, and B stops saying "live until".
 - [ ] **L23.** (Mac day) The iPhone asks with the updated while-in-use sentence, shows the background location indicator while live, and does not ask for Always. After the 1 minute debug deadline, live location stops.
 - [ ] **L24.** A turns Live location on, swipes MoonBase away, then reopens it. Live location is off, the switch is off, and B no longer says "live until". The location row is still there.
+- [ ] **L26.** Sharing is on and location permission is already granted. A turns Live location on. The switch stays on, and B says "live until". If the write fails, A sees the failure on the Location tab and the switch stays off.
 - [ ] **L25.** A **release** build on two physical phones. A turns Live location on, locks the screen, and walks for 15–20 minutes. B gets an update about every 5 minutes (at least 3), and A's notification stays up the whole time. A stops it from the notification afterwards. The 2-hour auto-off is L16 on a debug install.
 
 ## Bad networks

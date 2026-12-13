@@ -22,6 +22,8 @@ class _Repo implements LocationRepository {
   final shares = <DateTime?>[];
   final clears = <int>[];
   Failure? nextClearFailure;
+  Failure? shareFailure;
+  Completer<void>? shareGate;
 
   @override
   Stream<LocationFeed> watchLocations({required BaseId baseId}) =>
@@ -35,6 +37,11 @@ class _Repo implements LocationRepository {
     DateTime? liveUntil,
   }) async {
     shares.add(liveUntil);
+    final gate = shareGate;
+    if (gate != null) await gate.future;
+    final failure = shareFailure;
+    shareFailure = null;
+    if (failure != null) return Left(failure);
     return const Right(null);
   }
 
@@ -247,6 +254,59 @@ void main() {
 
     expect(repo.shares, hasLength(shares));
     expect(controller.state.liveUntil, isNull);
+  });
+
+  test('a feed echo during turnOn does not clear the session', () async {
+    final gate = Completer<void>();
+    repo.shareGate = gate;
+    final pending =
+        controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+    final until = now.add(kLiveShareMax);
+
+    controller.reconcile(
+      baseId: baseId,
+      uid: uid,
+      baseName: 'Family',
+      mine: mine(until),
+    );
+    await settle();
+
+    expect(repo.shares, [until]);
+    expect(repo.clears, isEmpty);
+    expect(controller.state.isOnFor(baseId), isFalse);
+    gate.complete();
+    await pending;
+    await settle();
+
+    expect(controller.state.isOnFor(baseId), isTrue);
+    expect(controller.state.liveUntil, until);
+    expect(repo.clears, isEmpty);
+    expect(service.texts, hasLength(1));
+  });
+
+  test('a failed turnOn shows the failure and still clears a leftover',
+      () async {
+    repo.shareFailure = const UnknownFailure('unavailable');
+
+    final result =
+        await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    expect(result.isLeft, isTrue);
+    expect(controller.state.notice?.failure, isA<UnknownFailure>());
+    expect(controller.state.isOnFor(baseId), isFalse);
+    final until = now.add(const Duration(minutes: 40));
+    controller.reconcile(
+      baseId: baseId,
+      uid: uid,
+      baseName: 'Family',
+      mine: mine(until),
+    );
+    await settle();
+
+    expect(repo.clears, [1]);
+    expect(service.texts, isEmpty);
   });
 
   test('opening the app clears a leftover liveUntil and does not start',
