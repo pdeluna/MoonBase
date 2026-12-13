@@ -142,6 +142,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 4. Chat drops its message and reaction subscriptions when the effective base becomes null. Calendar, location, and the call banner already show an error or nothing when the feed fails, which covers the other phone still pointed at the deleted base until its one-shot base list reloads.
 5. Tests: delete of the selected base, delete of the last-accessed fallback, delete of a different base, delete of the last base, a failed delete restores both, leave of the current base matches delete, leave of another base does not. Device checks: owner deletes the current base with another base available, then with none; a second phone is viewing chat, calendar, and location when it is deleted.
 6. Before moving off, delete and leave read the base from the server (`Source.server`, 20s cap). Airplane mode shows the connection sentence and does not queue the write. Firestore persistence is on, so a `batch.commit` or document `delete` that had already been accepted would sync after reconnect; the server read is what stops that. Leave is a transaction, which the SDK does not queue, but it has no app timeout, so the same gate covers it.
+7. Post-trip, not in this change: once `cleanupDeletedBase` is deployed, client delete can shrink to deleting the base doc and its `inviteCodes`. The function sweeps the rest. That is one write, so a failure cannot leave a partial delete.
 
 ## R7b: leftover Firestore and Storage after a base is deleted
 
