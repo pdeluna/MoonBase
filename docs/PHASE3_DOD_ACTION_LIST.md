@@ -170,6 +170,7 @@ A Phase 3 build is "done" when:
 - **1.3.2** `ChatScreen._sendMessage`: pass `_staged` to `chatController.send(...)`. After success, clear `_staged`. On failure, keep staged items so the user can retry.
 - **1.3.3** `MessageBubble`: render `MediaTile`s above the text body (or alone, when `content.isEmpty`). Tap → `MediaPreview` route. Constrain to ~240px max width; respect mine/theirs layout.
 - **1.3.3a** (2026-12) The preview pages. Chat swipes every photo and video in the base message stream, oldest first, attachment order inside a message. The calendar swipes that day's tiles: today's stories first, then shares oldest first. A video starts on the play button and pauses when the page changes. Pinch-zoom blocks paging until the scale is back to 1. The current page and its neighbours have their URIs resolved ahead of the swipe.
+- **1.3.3b** (2026-12) Save. The viewer saves the current page. The calendar day can select tiles, including videos, and save them one at a time; Cancel finishes the current item and skips the rest, and the count is "Saved N of M". Each save copies to a temp file (a download is streamed) and deletes that copy. Permission is asked on the first save only. iOS declares `NSPhotoLibraryAddUsageDescription`. Android `WRITE_EXTERNAL_STORAGE` is `maxSdkVersion` 28.
 - **1.3.4** No new providers in tile/composer (keep "dumb tiles" rule from Phase 2). Resolved URIs are computed by `MediaTile` itself via the `mediaStorageProvider`.
 
 **Testing:**

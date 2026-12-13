@@ -213,10 +213,14 @@ class IosReadinessValidator {
       'Background audio mode is declared.',
       'UIBackgroundModes must include audio.',
     );
+    final addDescription =
+        _plistValue(infoPlist, 'NSPhotoLibraryAddUsageDescription');
     _expect(
-      _plistValue(infoPlist, 'NSPhotoLibraryAddUsageDescription') == null,
-      'No unused photo-library write permission is declared.',
-      'Do not declare NSPhotoLibraryAddUsageDescription without a save flow.',
+      addDescription != null &&
+          addDescription.toLowerCase().contains('photo') &&
+          addDescription.toLowerCase().contains('video'),
+      'Photo library add text explains saving photos and videos.',
+      'NSPhotoLibraryAddUsageDescription must mention photo and video.',
     );
     final locationDescription =
         _plistValue(infoPlist, 'NSLocationWhenInUseUsageDescription');

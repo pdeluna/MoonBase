@@ -49,6 +49,8 @@
 	<string>MoonBase uses the camera for photos and videos you share in chat, and for video in calls when you turn your camera on.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>MoonBase lets you choose photos and videos to share in your base.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>MoonBase saves photos and videos you choose to your photo library.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MoonBase uses the microphone during calls you join and when you record a video to share.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

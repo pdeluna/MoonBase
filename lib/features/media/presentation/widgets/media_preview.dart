@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -19,6 +20,7 @@ const double _kZoomLocksPaging = 1.01;
 /// contain [media], stays one page. Images pinch-zoom. While zoomed in,
 /// sideways drags pan the photo and do not change the page. Videos show
 /// a play button and do not autoplay; leaving the page pauses them.
+/// Save copies the current page into the device gallery.
 ///
 /// The current page and its neighbours have their URIs resolved before
 /// the swipe. Scheme-agnostic: [MediaStorage.resolveUri], then file or
@@ -80,6 +82,7 @@ class _MediaPreviewState extends ConsumerState<MediaPreview> {
   PageController? _pageController;
   final Map<String, Future<String>> _uris = {};
   var _zoomed = false;
+  var _saving = false;
 
   @override
   void initState() {
@@ -105,6 +108,18 @@ class _MediaPreviewState extends ConsumerState<MediaPreview> {
   void _setZoomed(bool zoomed) {
     if (!mounted || zoomed == _zoomed) return;
     setState(() => _zoomed = zoomed);
+  }
+
+  Future<void> _saveCurrent() async {
+    if (_saving || _index >= _pages.length) return;
+    setState(() => _saving = true);
+    final result =
+        await ref.read(saveMediaToGalleryProvider).call(_pages[_index]);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    final message = result.fold((failure) => failure.message, (_) => 'Saved');
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _prefetch(MediaStorage storage) {
@@ -158,6 +173,14 @@ class _MediaPreviewState extends ConsumerState<MediaPreview> {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         elevation: 0,
+        actions: [
+          IconButton(
+            key: const Key('save-media'),
+            tooltip: 'Save',
+            onPressed: _saving ? null : () => unawaited(_saveCurrent()),
+            icon: const Icon(Icons.save_alt),
+          ),
+        ],
       ),
       body: body,
     );

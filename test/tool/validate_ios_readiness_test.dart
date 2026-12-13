@@ -166,6 +166,21 @@ void main() {
     );
   });
 
+  test('a missing photo-library add description fails', () {
+    fixture.writeInfoPlist(includePhotoAdd: false);
+
+    final validator = validate();
+
+    expect(
+      validator.errors,
+      contains(
+        contains(
+          'NSPhotoLibraryAddUsageDescription must mention photo and video',
+        ),
+      ),
+    );
+  });
+
   test('a missing location usage description fails', () {
     fixture.writeInfoPlist(includeLocation: false);
 
@@ -174,7 +189,8 @@ void main() {
     expect(
       validator.errors,
       contains(
-        contains('NSLocationWhenInUseUsageDescription must mention location and base'),
+        contains(
+            'NSLocationWhenInUseUsageDescription must mention location and base'),
       ),
     );
   });
@@ -187,7 +203,8 @@ void main() {
     expect(
       validator.errors,
       contains(
-        contains('NSLocationWhenInUseUsageDescription must mention location and base'),
+        contains(
+            'NSLocationWhenInUseUsageDescription must mention location and base'),
       ),
     );
   });
@@ -266,6 +283,7 @@ class _IosReadinessFixture {
         'MoonBase shares your location with your base when you turn it on, including live updates in the background until you stop them.',
     bool includeLocation = true,
     bool includeAlwaysLocation = false,
+    bool includePhotoAdd = true,
   }) {
     final values = <String, String>{
       'NSCameraUsageDescription':
@@ -273,6 +291,10 @@ class _IosReadinessFixture {
       'NSPhotoLibraryUsageDescription':
           'MoonBase lets you choose photos and videos to share in your base.',
     };
+    if (includePhotoAdd) {
+      values['NSPhotoLibraryAddUsageDescription'] =
+          'MoonBase saves photos and videos you choose to your photo library.';
+    }
     if (includeMicrophone) {
       values['NSMicrophoneUsageDescription'] = microphone;
     }

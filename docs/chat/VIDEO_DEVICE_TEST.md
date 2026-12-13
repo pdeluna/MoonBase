@@ -42,3 +42,13 @@ Android phone. The same screens are on the Mac build; this change adds no permis
 | 11 | Chat: tap a photo. Swipe through that base's photos and videos in send order (attachments left to right). A video shows a play button and does not start. Swiping away pauses it. | | |
 | 12 | Pinch a photo in. A sideways drag moves the photo and does not change the page. Zoom back out: the swipe changes the page. | | |
 | 13 | Calendar, today: stories first, then that day's shares oldest first. Another day does not include today's stories. Videos are in the swipe set. | | |
+
+## Save to the photo library
+
+Android phone, then the same screens on the Mac build. The first save is the permission prompt. The emulator is not the check.
+
+| # | Check | Android | Mac day |
+|---|--------|---------|---------|
+| 14 | Viewer: Save puts that photo in the gallery. A video saves too. | | |
+| 15 | Calendar: Select, pick several including a video, Save. They land one at a time and the count reads **Saved N of M**. Cancel during the batch stops the rest; the count stays short of M. | | |
+| 16 | The permission prompt appears on the first save of a batch and not on the next. **Mac day:** the prompt's purpose string is the add-only sentence (saves photos and videos you choose). | | |
