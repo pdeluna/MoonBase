@@ -7,6 +7,7 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/current_u
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
     as bases;
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 
 /// Zero-size, in `HomeScreen`'s `Stack` (like
@@ -70,11 +71,16 @@ class _LocationAutoRefreshHostState
     if (base == null || uid == null || uid.isEmpty) return;
     final me = UserId(uid);
     final feed = ref.read(baseLocationFeedProvider(base.id)).valueOrNull;
+    final mine = feed?.locations.where((location) => location.uid == me);
+    final live = mine != null &&
+        mine.isNotEmpty &&
+        isLiveShare(mine.first, now: ref.read(locationClockProvider)());
     unawaited(
       ref.read(locationAutoRefresherProvider).maybeRefresh(
             baseId: base.id,
             uid: me,
             isSharing: feed?.isSharing(me) ?? false,
+            isLive: live,
             locationTabVisible: widget.locationTabVisible,
           ),
     );

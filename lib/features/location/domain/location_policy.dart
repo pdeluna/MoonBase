@@ -26,6 +26,16 @@ const Duration kLiveShareWriteGap = Duration(minutes: 5);
 /// Debug builds only. Short enough to watch auto-off on a device.
 const Duration kLiveShareDebugDuration = Duration(minutes: 1);
 
+/// Background fixes: about 100 m, and a new point only after moving this far.
+const int kLiveDistanceFilterM = 100;
+
+/// True while [location.liveUntil] is still ahead of [now].
+bool isLiveShare(MemberLocation location, {required DateTime now}) {
+  final until = location.liveUntil;
+  if (until == null) return false;
+  return !liveShareExpired(now: now, liveUntil: until);
+}
+
 /// Deadline stored as `liveUntil`. [debugShort] is for a debug build.
 DateTime liveUntilFor(DateTime now, {required bool debugShort}) =>
     now.toUtc().add(debugShort ? kLiveShareDebugDuration : kLiveShareMax);

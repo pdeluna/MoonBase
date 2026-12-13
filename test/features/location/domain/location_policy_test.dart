@@ -146,5 +146,29 @@ void main() {
         now.add(const Duration(minutes: 1)),
       );
     });
+
+    test('a member is not live once liveUntil is reached', () {
+      final ahead = at('a');
+      final live = MemberLocation(
+        uid: ahead.uid,
+        lat: ahead.lat,
+        lng: ahead.lng,
+        accuracyM: ahead.accuracyM,
+        capturedAt: ahead.capturedAt,
+        liveUntil: now.add(const Duration(minutes: 1)),
+      );
+      final ended = MemberLocation(
+        uid: ahead.uid,
+        lat: ahead.lat,
+        lng: ahead.lng,
+        accuracyM: ahead.accuracyM,
+        capturedAt: ahead.capturedAt,
+        liveUntil: now,
+      );
+
+      expect(isLiveShare(at('a'), now: now), isFalse);
+      expect(isLiveShare(live, now: now), isTrue);
+      expect(isLiveShare(ended, now: now), isFalse);
+    });
   });
 }

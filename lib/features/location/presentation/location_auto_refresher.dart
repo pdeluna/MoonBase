@@ -34,13 +34,16 @@ class LocationAutoRefresher {
   ///
   /// [locationTabVisible] is the only path that may ask. When it is false
   /// the attempt still refreshes, but it leaves the one prompt unused.
+  /// [isLive] skips the refresh: a live share writes on its own clock, and
+  /// this refresh would replace the doc without `liveUntil`.
   Future<bool> maybeRefresh({
     required BaseId baseId,
     required UserId uid,
     required bool isSharing,
     required bool locationTabVisible,
+    bool isLive = false,
   }) async {
-    if (!isSharing || _inFlight) return false;
+    if (!isSharing || isLive || _inFlight) return false;
     final now = _clock();
     final last = _lastAttempt[baseId];
     final throttled =
