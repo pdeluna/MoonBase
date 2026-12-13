@@ -13,6 +13,9 @@ final pendingNotificationBaseIdProvider = StateProvider<String?>((ref) => null);
 /// Chats tab on the home screen. The home screen applies this once mounted.
 const int chatsHomeTab = 1;
 
+/// Location tab on the home screen. Same order as the home screen's pages.
+const int locationHomeTab = 2;
+
 /// Home tab requested before the home screen is mounted. Cleared once applied.
 final pendingHomeTabProvider = StateProvider<int?>((ref) => null);
 

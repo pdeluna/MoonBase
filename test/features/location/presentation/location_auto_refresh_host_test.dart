@@ -46,7 +46,11 @@ void main() {
     when(() => share(any())).thenAnswer((_) async => const Right(null));
   });
 
-  Future<void> pumpHost(WidgetTester tester, {required bool sharing}) async {
+  Future<void> pumpHost(
+    WidgetTester tester, {
+    required bool sharing,
+    bool locationTabVisible = true,
+  }) async {
     final feed = LocationFeed(
       locations: [
         if (sharing)
@@ -70,7 +74,11 @@ void main() {
           shareMyLocationUseCaseProvider.overrideWithValue(share),
           locationClockProvider.overrideWithValue(() => now),
         ],
-        child: const MaterialApp(home: LocationAutoRefreshHost()),
+        child: MaterialApp(
+          home: LocationAutoRefreshHost(
+            locationTabVisible: locationTabVisible,
+          ),
+        ),
       ),
     );
     await tester.pump();
@@ -83,14 +91,68 @@ void main() {
       ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   }
 
-  testWidgets('when my feed arrives and I am sharing, refreshes once, '
-      'never asking for permission', (tester) async {
+  testWidgets(
+      'when my feed arrives on the Location tab, the first refresh may ask',
+      (tester) async {
     await pumpHost(tester, sharing: true);
 
     final p = verify(() => share(captureAny())).captured.single
         as ShareMyLocationParams;
     expect(p.baseId, base.id);
-    expect(p.mayAskPermission, isFalse);
+    expect(p.mayAskPermission, isTrue);
+  });
+
+  testWidgets('another tab refreshes without asking; opening Location asks',
+      (tester) async {
+    final feed = LocationFeed(
+      locations: [
+        MemberLocation(
+          uid: 'me'.uid,
+          lat: 49.8951,
+          lng: -97.1384,
+          accuracyM: 10,
+          capturedAt: now,
+        ),
+      ],
+      freshness: LocationFreshness.live,
+    );
+    var locationTabVisible = false;
+    late StateSetter setHost;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bases.effectiveSelectedBaseProvider.overrideWith((ref) => base),
+          currentUserIdProvider.overrideWithValue('me'),
+          baseLocationFeedProvider
+              .overrideWith((ref, baseId) => Stream.value(feed)),
+          shareMyLocationUseCaseProvider.overrideWithValue(share),
+          locationClockProvider.overrideWithValue(() => now),
+        ],
+        child: MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              setHost = setState;
+              return LocationAutoRefreshHost(
+                locationTabVisible: locationTabVisible,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final first = verify(() => share(captureAny())).captured.single
+        as ShareMyLocationParams;
+    expect(first.mayAskPermission, isFalse);
+
+    setHost(() => locationTabVisible = true);
+    await tester.pump();
+
+    final again = verify(() => share(captureAny())).captured.last
+        as ShareMyLocationParams;
+    expect(again.mayAskPermission, isTrue);
   });
 
   testWidgets('not sharing: never refreshes, even on resume', (tester) async {
@@ -114,6 +176,8 @@ void main() {
     now = now.add(const Duration(seconds: 1));
     resume(tester);
     await tester.pump();
-    verify(() => share(any())).called(1);
+    final again = verify(() => share(captureAny())).captured.single
+        as ShareMyLocationParams;
+    expect(again.mayAskPermission, isFalse);
   });
 }

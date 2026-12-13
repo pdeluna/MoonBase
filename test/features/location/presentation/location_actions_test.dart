@@ -137,11 +137,16 @@ void main() {
       when(() => share(any())).thenAnswer((_) async => const Right(null));
     });
 
-    Future<bool> refresh({BaseId? base, bool isSharing = true}) =>
+    Future<bool> refresh({
+      BaseId? base,
+      bool isSharing = true,
+      bool locationTabVisible = true,
+    }) =>
         refresher.maybeRefresh(
           baseId: base ?? baseId,
           uid: uid,
           isSharing: isSharing,
+          locationTabVisible: locationTabVisible,
         );
 
     test('does nothing for someone who isn\'t sharing', () async {
@@ -149,9 +154,21 @@ void main() {
       verifyNever(() => share(any()));
     });
 
-    test('refreshes without ever asking for permission', () async {
+    test('the first refresh may ask; a later one does not', () async {
+      expect(await refresh(), isTrue);
+      expect(lastShare().mayAskPermission, isTrue);
+
+      now = now.add(kAutoRefreshThrottle);
       expect(await refresh(), isTrue);
       expect(lastShare().mayAskPermission, isFalse);
+    });
+
+    test('off the Location tab does not ask or use up the prompt', () async {
+      expect(await refresh(locationTabVisible: false), isTrue);
+      expect(lastShare().mayAskPermission, isFalse);
+
+      expect(await refresh(), isTrue);
+      expect(lastShare().mayAskPermission, isTrue);
     });
 
     test('at most once per throttle window, per base', () async {

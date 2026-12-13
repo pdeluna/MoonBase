@@ -15,12 +15,21 @@ import 'package:moonbase_skeleton/features/location/presentation/providers/locat
 ///
 /// It asks [LocationAutoRefresher] to refresh the user's own location:
 /// - when the selected base's feed first arrives (app open, base change);
-/// - when MoonBase returns to the foreground.
+/// - when MoonBase returns to the foreground;
+/// - when the Location tab becomes visible.
 ///
-/// It reacts to `resumed` only, like `CallCameraPauser`. Closing the OS
-/// permission dialog can also produce `resumed`; the throttle absorbs it.
+/// The automatic permission prompt is only passed through while
+/// [locationTabVisible] is true. It reacts to `resumed` only, like
+/// `CallCameraPauser`. Closing the OS permission dialog can also produce
+/// `resumed`; the throttle absorbs it.
 class LocationAutoRefreshHost extends ConsumerStatefulWidget {
-  const LocationAutoRefreshHost({super.key});
+  const LocationAutoRefreshHost({
+    super.key,
+    required this.locationTabVisible,
+  });
+
+  /// True while the home screen is showing the Location tab.
+  final bool locationTabVisible;
 
   @override
   ConsumerState<LocationAutoRefreshHost> createState() =>
@@ -28,12 +37,19 @@ class LocationAutoRefreshHost extends ConsumerStatefulWidget {
 }
 
 class _LocationAutoRefreshHostState
-    extends ConsumerState<LocationAutoRefreshHost>
-    with WidgetsBindingObserver {
+    extends ConsumerState<LocationAutoRefreshHost> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didUpdateWidget(LocationAutoRefreshHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.locationTabVisible && widget.locationTabVisible) {
+      _maybeRefresh();
+    }
   }
 
   @override
@@ -59,6 +75,7 @@ class _LocationAutoRefreshHostState
             baseId: base.id,
             uid: me,
             isSharing: feed?.isSharing(me) ?? false,
+            locationTabVisible: widget.locationTabVisible,
           ),
     );
   }
