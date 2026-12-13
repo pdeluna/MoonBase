@@ -288,4 +288,26 @@ describe('locations — shape', () => {
     await seedLocation(BOB);
     await assertFails(updateDoc(locationRef(dbFor(BOB)), { lat: 10 }));
   });
+
+  test('accepts a write with no liveUntil', async () => {
+    await assertSucceeds(setDoc(locationRef(dbFor(BOB)), validLocation()));
+  });
+
+  test('accepts liveUntil two hours ahead', async () => {
+    await assertSucceeds(setDoc(locationRef(dbFor(BOB)), validLocation({
+      liveUntil: minutesFromNow(120),
+    })));
+  });
+
+  test('rejects liveUntil more than two hours five minutes ahead', async () => {
+    await assertFails(setDoc(locationRef(dbFor(BOB)), validLocation({
+      liveUntil: minutesFromNow(126),
+    })));
+  });
+
+  test('rejects liveUntil that is not a timestamp', async () => {
+    await assertFails(setDoc(locationRef(dbFor(BOB)), validLocation({
+      liveUntil: 'later',
+    })));
+  });
 });

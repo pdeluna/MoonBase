@@ -221,13 +221,16 @@ service cloud.firestore {
     // no sharing flag anywhere else. capturedAt is the phone's fix time (what
     // the app shows); updatedAt is the server clock, checked here only. A
     // capturedAt in the past is fine: the write may have waited offline.
+    // liveUntil is optional. When present it is the live-sharing deadline,
+    // at most 2 hours 5 minutes ahead of the server.
     function isValidLocationWrite(baseId, uid) {
       let d = request.resource.data;
       return isSelf(uid)
         && isMember(baseId)
         && hasSchemaV1()
         && d.keys().hasOnly([
-          'lat', 'lng', 'accuracyM', 'capturedAt', 'updatedAt', 'schemaVersion'
+          'lat', 'lng', 'accuracyM', 'capturedAt', 'updatedAt', 'schemaVersion',
+          'liveUntil'
         ])
         && d.keys().hasAll([
           'lat', 'lng', 'accuracyM', 'capturedAt', 'updatedAt', 'schemaVersion'
@@ -237,7 +240,11 @@ service cloud.firestore {
         && d.accuracyM is number && d.accuracyM >= 0
         && d.capturedAt is timestamp
         && d.capturedAt <= request.time + duration.value(5, 'm')
-        && d.updatedAt == request.time;
+        && d.updatedAt == request.time
+        && (!('liveUntil' in d)
+          || (d.liveUntil is timestamp
+            && d.liveUntil <= request.time + duration.value(2, 'h')
+              + duration.value(5, 'm')));
     }
 
     function isValidThemeMode(mode) {
@@ -696,7 +703,7 @@ service cloud.firestore {
 
       // -----------------------------------------------------------------------
       // bases/{baseId}/locations/{uid}
-      // Opt-in location sharing, foreground only. Members read every doc in
+      // Opt-in location sharing. Members read every doc in
       // the base. The member writes only their own doc while a member.
       // Delete: the member while still a member (stop sharing, a future leave
       // flow), or the owner (a future remove-member flow).

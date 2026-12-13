@@ -500,9 +500,10 @@ One doc per member who is sharing their location in this base. `{uid}` is that m
 | `accuracyM` | number | ≥ 0. The OS's accuracy radius in metres; over 100 shows "approx." |
 | `capturedAt` | timestamp | When the phone took the reading. **This is what the app shows** ("x ago"). May be in the past (a write can wait offline); at most 5 minutes in the future |
 | `updatedAt` | timestamp | `serverTimestamp()`. Rules require `updatedAt == request.time`. Not shown: a queued write gets the time it reached the server |
+| `liveUntil` | timestamp, optional | Live-sharing deadline. Absent when sharing is not live. At most 2 hours 5 minutes ahead of `request.time` |
 | `schemaVersion` | number | `1` |
 
-`hasOnly` and `hasAll` on those six keys. Read: any base member (`isMember`). Create and update: `isValidLocationWrite(baseId, uid)` — that member only, while a member, with the shape above. Delete: that member while still a member, or the owner.
+`hasAll` on the six required keys. `hasOnly` also allows `liveUntil`. Read: any base member (`isMember`). Create and update: `isValidLocationWrite(baseId, uid)` — that member only, while a member, with the shape above. Delete: that member while still a member, or the owner.
 
 Written only while MoonBase is open: when the member turns sharing on, pulls to refresh, or opens MoonBase or switches to this base (at most once per 2 minutes per base). Nothing runs in the background. The client skips a doc it can't read instead of failing the feed.
 
@@ -606,7 +607,7 @@ Full rules: [`firestore.rules`](../firestore.rules) (draft for review).
 | `calls/{callId}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
 | `calls/{callId}/rings/{uid}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
 | `memberSettings/{uid}` | that member, while a member (`isSelf` and `isMember`) | create/update: `canWriteMemberSettings` — that member only, while `uid` is in `memberUids`; client may change only `callStartedMuted`, `updatedBy`, `updatedAt`, `schemaVersion` (`callStartedMuted` optional bool); `chatMutedUntil` is never client-writable (only `setChatMute`). Delete denied. An owner branch can be added inside `canWriteMemberSettings` later |
-| `locations/{uid}` | base member (`isMember`) | create/update: `isValidLocationWrite` — that member only, while a member; keys `lat`, `lng`, `accuracyM`, `capturedAt`, `updatedAt`, `schemaVersion` exactly; `schemaVersion == 1`; `lat` −90..90, `lng` −180..180, `accuracyM` ≥ 0; `capturedAt` a timestamp no more than 5 min ahead of `request.time`; `updatedAt == request.time`. Delete: that member while a member, or the owner |
+| `locations/{uid}` | base member (`isMember`) | create/update: `isValidLocationWrite` — that member only, while a member; required keys `lat`, `lng`, `accuracyM`, `capturedAt`, `updatedAt`, `schemaVersion`; optional `liveUntil` timestamp at most 2 h 5 min ahead of `request.time`; `schemaVersion == 1`; `lat` −90..90, `lng` −180..180, `accuracyM` ≥ 0; `capturedAt` a timestamp no more than 5 min ahead of `request.time`; `updatedAt == request.time`. Delete: that member while a member, or the owner |
 | `calls/{callId}/private/{doc}` | denied | denied. Reserved |
 | `locks/{lockId}` | denied | denied. `locks/call` is the get-or-create anchor; Admin SDK only |
 | stories | — | not ruled / not shipped |
