@@ -92,8 +92,11 @@ void main() {
       );
 
       expect(rows.map((r) => r.name).toList(), ['You', 'Mom', 'Dad']);
-      expect(rows.map((r) => r.agoLabel).toList(),
-          ['yesterday', '4 min ago', '38 min ago']);
+      expect(rows.map((r) => r.agoLabel).toList(), [
+        'last updated yesterday',
+        'last updated 4 min ago',
+        'last updated 38 min ago',
+      ]);
       expect(rows.map((r) => r.isMe).toList(), [true, false, false]);
       expect(rows.map((r) => r.isApproximate).toList(), [false, false, true]);
       expect(rows.map((r) => r.isStale).toList(), [true, false, false]);

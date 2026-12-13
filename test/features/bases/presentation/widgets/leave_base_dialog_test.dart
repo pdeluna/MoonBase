@@ -12,6 +12,7 @@ import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/leave_base_dialog.dart';
 import 'package:moonbase_skeleton/features/location/domain/repositories/location_repository.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 import '../../../../test_utils/mocks_bases.dart';
 
 class _MockLocationRepository extends Mock implements LocationRepository {}
@@ -67,6 +68,8 @@ void main() {
           currentUserIdProvider.overrideWithValue('me'),
           baseRepositoryProvider.overrideWithValue(bases),
           locationRepositoryProvider.overrideWithValue(locations),
+          haltLiveLocationProvider.overrideWithValue((_) {}),
+          releaseLiveLocationProvider.overrideWithValue((_) {}),
           basesListProvider.overrideWith(
             (ref) async => [family, school, friends],
           ),

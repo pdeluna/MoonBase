@@ -43,7 +43,7 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 27 | Location docs outlive leave / removal / `deleteBase` | Leave or remove-member UI ships, or `deleteBase` is next changed | Delete `locations/{uid}` in the same transaction; add a `deleteBase` sweep. Rules already allow it — no rules change |
 | 28 | Precise location (`ACCESS_FINE_LOCATION`) has no Play declaration | Before the first Play Store release | Play Console location declaration, or coarse-only plus the location button |
 | 29 | geolocator's `GeolocatorLocationService` (`foregroundServiceType="location"`) is merged in but never started | Before the first Play Store release | Remove it with `tools:node="remove"` after a device check that foreground fixes still work |
-| 30 | Location is foreground only | The family needs updates while the app is closed | Background permission, iOS Always, a location foreground service and Play review; the iOS CI guard must be changed on purpose |
+| 30 | **Resolved on `feat/live-location`:** live location while the app is in the background, while-in-use only | — | No `ACCESS_BACKGROUND_LOCATION`, no iOS Always. Own Android location foreground service, iOS `location` background mode. The validator requires that mode and still forbids both Always strings |
 | 31 | Place names are town / district level, looked up offline | Street-level addresses are wanted | A geocoder sees coordinates (Google on Android, Apple on iOS), or offline street data (large) — decide the privacy trade-off first |
 | 32 | No "ask for location" | The family wants a fresh location from someone who hasn't opened the app | A push through the Phase B notification path that opens the app; the answer is still a foreground share |
 | 33 | **Partly resolved:** the globe stops at region scale; street level is the Google street map (D9) | — | See #35 for an offline street map |
@@ -410,13 +410,11 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 
 ---
 
-## 30 — Location is foreground only
+## 30 — Live location, while-in-use only
 
-**Parked as:** no `ACCESS_BACKGROUND_LOCATION`, no iOS Always, no location background mode, no foreground service. CI fails on the iOS side if any of those appear.
+**Was parked as:** no `ACCESS_BACKGROUND_LOCATION`, no iOS Always, no location background mode, no foreground service.
 
-**Trigger:** the family needs updates while MoonBase is closed.
-
-**Change:** a separate project — permissions, a foreground service, Play background-location review, and a deliberate change to `tool/validate_ios_readiness.dart`. Re-read the child-safety notes first.
+**Resolved on `feat/live-location`:** a Live location switch writes `liveUntil` (two hours, or one minute in a debug build) and updates at most every 5 minutes until then. Android runs MoonBase's location foreground service (`FOREGROUND_SERVICE_LOCATION`, `stopWithTask`, no `ACCESS_BACKGROUND_LOCATION`). iOS declares the `location` background mode and keeps the while-in-use indicator. The validator requires that mode and still forbids both Always strings. Geolocator's own location service is still not started (#29).
 
 ---
 

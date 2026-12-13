@@ -3,7 +3,7 @@ import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
-import 'package:moonbase_skeleton/features/location/presentation/captured_ago.dart';
+import 'package:moonbase_skeleton/features/location/presentation/live_location_copy.dart';
 
 /// Shown for a sharer whose name isn't known yet (members still loading or
 /// failed to load) or who has no nickname.
@@ -99,7 +99,7 @@ List<LocationRow> buildLocationRows({
         isMe: l.uid == me,
         lat: l.lat,
         lng: l.lng,
-        agoLabel: capturedAgo(l.capturedAt, now: now),
+        agoLabel: locationStatusLabel(l, now: now),
         isApproximate: isApproximate(l),
         isStale: isStale(l, now: now),
         place: placeOf?.call(l.lat, l.lng),

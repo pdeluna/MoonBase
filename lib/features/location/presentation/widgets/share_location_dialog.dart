@@ -6,8 +6,8 @@ class ShareLocationDialog extends StatelessWidget {
 
   static const title = 'Share your location?';
   static const whenCopy =
-      'It updates when you open MoonBase with this base selected, never '
-      'while the app is closed.';
+      'It updates when you open MoonBase with this base selected. '
+      'Live location, while it is on, keeps updating until its deadline.';
   static const stopCopy = 'Turn it off here any time. That deletes it.';
   static const cancelLabel = 'Cancel';
   static const shareLabel = 'Share';

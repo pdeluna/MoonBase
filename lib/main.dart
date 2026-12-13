@@ -38,6 +38,7 @@ import 'package:moonbase_skeleton/features/location/data/datasources/location_fi
 import 'package:moonbase_skeleton/features/location/data/device/geolocator_device_location.dart';
 import 'package:moonbase_skeleton/features/location/data/repositories/location_repository_impl.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 
 import 'package:moonbase_skeleton/features/calls/data/call_sound_cues.dart';
 import 'package:moonbase_skeleton/features/calls/data/call_sound_prefs.dart';
@@ -298,6 +299,7 @@ void main() async {
               readUserId: () => ref.read(currentUserProvider).asData?.value?.id,
               unregister: ref.read(unregisterDeviceProvider),
             ),
+        () => ref.read(liveLocationControllerProvider.notifier).stopForSignOut(),
       ];
     }),
   ];

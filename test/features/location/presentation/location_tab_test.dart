@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,12 +12,19 @@ import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
     as bases;
+import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
+import 'package:moonbase_skeleton/features/location/domain/repositories/device_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/repositories/live_location_foreground_service.dart';
+import 'package:moonbase_skeleton/features/location/domain/repositories/location_repository.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/clear_live_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/publish_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/stop_sharing_location.dart';
+import 'package:moonbase_skeleton/features/location/presentation/controllers/live_location_controller.dart';
 import 'package:moonbase_skeleton/features/location/data/places/place_index.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/globe_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_launch.dart';
@@ -119,6 +128,17 @@ void main() {
           locationClockProvider.overrideWithValue(() => now),
           shareMyLocationUseCaseProvider.overrideWithValue(share),
           stopSharingLocationUseCaseProvider.overrideWithValue(stop),
+          liveLocationControllerProvider.overrideWith(
+            (ref) => LiveLocationController(
+              share: share,
+              publish: PublishLocation(_QuietLocationRepository()),
+              clear: ClearLiveLocation(_QuietLocationRepository()),
+              device: _QuietDeviceLocation(),
+              service: _QuietLiveService(),
+              now: () => now,
+              debugShort: false,
+            ),
+          ),
           mapsLauncherProvider.overrideWithValue((uri) async {
             launched.add(uri);
             return true;
@@ -222,9 +242,9 @@ void main() {
       find.text(LocationRowTile.placeText('Shibuya')),
       findsNWidgets(3),
     );
-    expect(find.text('1 min ago'), findsOneWidget);
-    expect(find.text('38 min ago'), findsOneWidget);
-    expect(find.text('3 h ago'), findsOneWidget);
+    expect(find.text('last updated 1 min ago'), findsOneWidget);
+    expect(find.text('last updated 38 min ago'), findsOneWidget);
+    expect(find.text('last updated 3 h ago'), findsOneWidget);
     expect(find.text(LocationRowTile.approxLabel), findsOneWidget);
 
     double opacityOf(String uid) => tester
@@ -352,4 +372,89 @@ void main() {
 
     expect(find.text(LocationTab.queuedCopy), findsOneWidget);
   });
+
+  testWidgets('live location is disabled until sharing is on', (tester) async {
+    await pumpTab(tester);
+
+    final tile = tester.widget<SwitchListTile>(
+      find.byKey(const Key('live-location-switch')),
+    );
+    expect(tile.value, isFalse);
+    expect(tile.onChanged, isNull);
+  });
+
+  testWidgets('a future liveUntil turns the switch on and labels the row',
+      (tester) async {
+    await pumpTab(
+      tester,
+      locations: [
+        MemberLocation(
+          uid: 'me'.uid,
+          lat: 35.6595,
+          lng: 139.7005,
+          accuracyM: 10,
+          capturedAt: now,
+          liveUntil: now.add(const Duration(hours: 1)),
+        ),
+      ],
+    );
+
+    final tile = tester.widget<SwitchListTile>(
+      find.byKey(const Key('live-location-switch')),
+    );
+    expect(tile.value, isTrue);
+    expect(tile.onChanged, isNotNull);
+    expect(find.textContaining('live until '), findsOneWidget);
+  });
+}
+
+class _QuietLocationRepository implements LocationRepository {
+  @override
+  Stream<LocationFeed> watchLocations({required BaseId baseId}) =>
+      const Stream.empty();
+
+  @override
+  Future<Either<Failure, void>> shareLocation({
+    required BaseId baseId,
+    required UserId uid,
+    required DeviceFix fix,
+    DateTime? liveUntil,
+  }) async =>
+      const Right(null);
+
+  @override
+  Future<Either<Failure, void>> clearLiveUntil({
+    required BaseId baseId,
+    required UserId uid,
+  }) async =>
+      const Right(null);
+
+  @override
+  Future<Either<Failure, void>> stopSharing({
+    required BaseId baseId,
+    required UserId uid,
+  }) async =>
+      const Right(null);
+}
+
+class _QuietDeviceLocation implements DeviceLocation {
+  @override
+  Future<Either<Failure, DeviceFix>> currentFix({
+    required bool mayAskPermission,
+  }) async =>
+      const Left(LocationFixUnavailableFailure());
+
+  @override
+  Stream<DeviceFix> watchFixes() => const Stream.empty();
+}
+
+class _QuietLiveService implements LiveLocationForegroundService {
+  @override
+  Future<void> start({required String text}) async {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  void listenForStop(void Function() onStop) {}
 }

@@ -265,6 +265,7 @@ class _LocationGlobeState extends ConsumerState<LocationGlobe>
         labelOffset: const Offset(0, GlobeMarker.tipOffset),
         labelBuilder: (context, point, isHovering, isVisible) => GlobeMarker(
           label: pin.label,
+          statusLabel: pin.statusLabel,
           isMe: pin.isMe,
           isStale: pin.isStale,
           showLabel: labelVisibleAt(

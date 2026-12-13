@@ -489,7 +489,7 @@ This is not `settings/notifications`. That doc stays reserved for a later base-l
 
 ---
 
-### `bases/{baseId}/locations/{uid}` — location sharing (opt-in, foreground only)
+### `bases/{baseId}/locations/{uid}` — location sharing (opt-in)
 
 One doc per member who is sharing their location in this base. `{uid}` is that member's Auth UID. **The doc existing is the opt-in:** turning sharing on writes it, turning it off deletes it. There is no sharing flag anywhere else.
 
@@ -505,7 +505,7 @@ One doc per member who is sharing their location in this base. `{uid}` is that m
 
 `hasAll` on the six required keys. `hasOnly` also allows `liveUntil`. Read: any base member (`isMember`). Create and update: `isValidLocationWrite(baseId, uid)` — that member only, while a member, with the shape above. Delete: that member while still a member, or the owner.
 
-Written only while MoonBase is open: when the member turns sharing on, pulls to refresh, or opens MoonBase or switches to this base (at most once per 2 minutes per base). Nothing runs in the background. The client skips a doc it can't read instead of failing the feed.
+A normal share is written while MoonBase is open: when the member turns sharing on, pulls to refresh, or opens MoonBase or switches to this base (at most once per 2 minutes per base). Live location also writes `liveUntil`, then at most one fix every 5 minutes until that time. The client treats a member as not live once `liveUntil` is reached. Stopping live location removes the field and keeps the doc. Turning sharing off deletes the doc. The client skips a doc it can't read instead of failing the feed.
 
 `deleteBase` does not sweep `locations`, and nothing deletes a member's doc when they leave or are removed yet (no leave or remove-member UI exists). Once the member list has loaded, the client hides rows for uids that aren't members. See triggers #27 and #34.
 
@@ -764,13 +764,13 @@ A call belongs to one scope. This slice implements `{ type: 'base', id }` only. 
 
 Room name `base:{baseId}:{callId}` is the lookup key for the webhook. See the calls section above.
 
-### Location sharing — the doc is the opt-in, foreground only (2026-12)
+### Location sharing — the doc is the opt-in (2026-12)
 
 - **One source of truth.** `locations/{uid}` existing *is* "sharing". The toggle reads the feed; there's no flag on the profile, in `memberSettings` or on the device.
 - **Per base.** Sharing is chosen per base and written only to the selected base.
 - **`capturedAt` is shown, `updatedAt` is not.** A write queued during a dual-stack hang gets `updatedAt` when it lands, which would make an old location look fresh.
-- **Foreground only.** No background permission, no location foreground service, no iOS "Always". `tool/validate_ios_readiness.dart` fails CI if iOS ever declares Always or the `location` background mode.
-- **Bounded writes.** Share and stop use `guardWithTimeout`; a timeout means "saved on this phone", not lost.
+- **Live location.** `liveUntil` on the same doc is the deadline. No `ACCESS_BACKGROUND_LOCATION` and no iOS Always strings. Android uses MoonBase's location foreground service. The validator requires the iOS `location` background mode and still fails if either Always string is declared.
+- **Bounded writes.** Share, live updates, and stop use `guardWithTimeout`; a timeout means "saved on this phone", not lost.
 - **No map tiles.** The in-app globe uses a bundled NASA texture and makes no requests. Street level opens Google Maps with coordinates only.
 
 Full log: [`location/LOCATION_DECISIONS.md`](location/LOCATION_DECISIONS.md). Parked items: [`FIRESTORE_UPDATE_TRIGGERS.md`](FIRESTORE_UPDATE_TRIGGERS.md) #27–#34.

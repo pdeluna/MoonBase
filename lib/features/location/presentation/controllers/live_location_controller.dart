@@ -89,6 +89,13 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   BaseId? _holdBase;
   DateTime? _holdUntil;
 
+  /// Drops the hold from [halt] so a failed leave or share-off can resume.
+  void release(BaseId baseId) {
+    if (_holdBase != baseId) return;
+    _holdBase = null;
+    _holdUntil = null;
+  }
+
   /// Starts live sharing. The deadline is [kLiveShareMax], or
   /// [kLiveShareDebugDuration] when [debugShort] is set.
   Future<Either<Failure, void>> turnOn({

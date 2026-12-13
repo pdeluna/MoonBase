@@ -7,7 +7,7 @@ Tick each line, and note the build and the date.
 ## Basics
 
 - [ ] **L1.** The bottom bar reads Home, Chats, Location, Profile. Opening a call notification still lands on Chats.
-- [ ] **L2.** A turns the switch on. The dialog names the base. A taps Share, the phone asks for location, and A picks Precise and While using the app. A's row appears as "You, just now" on A, and as A's nickname on B within a few seconds.
+- [ ] **L2.** A turns the switch on. The dialog names the base. A taps Share, the phone asks for location, and A picks Precise and While using the app. A's row appears as "You, last updated just now" on A, and as A's nickname on B within a few seconds.
 - [ ] **L3.** B taps Open in Maps on A's row. Google Maps opens with a pin at A, and the link holds only coordinates.
 - [ ] **L4.** A turns the switch off, with no dialog. A's row disappears on A at once and on B within seconds. The Firestore console shows `bases/{baseId}/locations/{A's uid}` gone.
 
@@ -20,10 +20,24 @@ Tick each line, and note the build and the date.
 
 ## Automatic refresh
 
-- [ ] **L9.** A is sharing. A sends MoonBase to the background for more than 2 minutes, moves a little, and reopens it. On B, A's row resets to "just now".
+- [ ] **L9.** A is sharing, not live. A sends MoonBase to the background for more than 2 minutes, moves a little, and reopens it. On B, A's row resets to "last updated just now".
 - [ ] **L10.** A reopens MoonBase again within 2 minutes. On B, A's time keeps aging, because there was no new write.
 - [ ] **L11.** A shares in base X only, then switches to base Y. Nothing is written in Y (check the console).
-- [ ] **L12.** A force-quits MoonBase. On B, A's row keeps aging and never updates. Nothing runs in the background.
+- [ ] **L12.** A force-quits MoonBase while sharing but not live. On B, A's row keeps aging and never updates.
+
+## Live location
+
+Debug installs (`flutter run`, or a debug APK) use a **1 minute** deadline. A release build uses **2 hours**. Android checks are on a physical phone. The iPhone checks wait for the Mac build. The emulator is not used for these.
+
+- [ ] **L15.** Sharing is off. The Live location switch is disabled. A turns sharing on, then Live location. A debug install's notification reads "Sharing live location with <base> until <time>" and has Stop. B's globe and list say "live until HH:MM".
+- [ ] **L16.** A debug install turns Live location on and waits about 1 minute without tapping Stop. The notification goes away. B switches to "last updated …". The location row is still there.
+- [ ] **L17.** A taps Stop on the notification. The notification goes away. B stops saying "live until" within a few seconds. A's location row remains.
+- [ ] **L18.** A turns Live location off from the switch. Same result as L17.
+- [ ] **L19.** A turns sharing off while live. The row disappears on B, and the notification is gone.
+- [ ] **L20.** A is live, then signs out. The notification is gone. After signing back in, Live location is off and B says "last updated …".
+- [ ] **L21.** A is live, then leaves the base. The notification is gone and the location doc is gone.
+- [ ] **L22.** A turns on airplane mode, then taps Stop. Within about 20 seconds A sees "Saved on this phone…". The notification is already gone. A reconnects, and B stops saying "live until".
+- [ ] **L23.** (Mac day) The iPhone asks with the updated while-in-use sentence, shows the background location indicator while live, and does not ask for Always. After the 1 minute debug deadline, live location stops.
 
 ## Bad networks
 
