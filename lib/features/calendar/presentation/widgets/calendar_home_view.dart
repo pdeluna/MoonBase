@@ -314,7 +314,9 @@ class _ReadyBody extends ConsumerWidget {
         isToday ? stories?.tiles ?? const <MediaRef>[] : const <MediaRef>[];
     if (storyTiles.isEmpty && shares.isEmpty) return null;
 
-    void open(MediaRef media) => MediaPreview.open(context, media);
+    final gallery = dayGallery(stories: storyTiles, shares: shares);
+    void open(MediaRef media) =>
+        MediaPreview.open(context, media, gallery: gallery);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

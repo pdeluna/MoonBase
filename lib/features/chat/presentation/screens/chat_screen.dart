@@ -9,6 +9,7 @@ import 'package:moonbase_skeleton/core/presentation/debug_error_details.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
+import 'package:moonbase_skeleton/features/chat/domain/chat_gallery.dart';
 import 'package:moonbase_skeleton/features/chat/domain/chat_media_policy.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
@@ -822,6 +823,7 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
     }
 
     final byId = _byId;
+    final gallery = chatGallery(widget.messages);
 
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -865,6 +867,7 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
                 : () => widget.onReply(message),
             onEdit: canEdit ? () => widget.onEdit(message) : null,
             onDelete: canDelete ? () => widget.onDelete(message) : null,
+            gallery: gallery,
             onReact: me == null || message.isPending
                 ? null
                 : (kind) =>

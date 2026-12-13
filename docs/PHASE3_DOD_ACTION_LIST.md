@@ -169,6 +169,7 @@ A Phase 3 build is "done" when:
 - **1.3.1** `MessageComposer`: add a leading attach `IconButton`. On tap, opens `MediaPickerSheet`; on success, append the `MediaRef` to a local `List<MediaRef> _staged` (max 4); render a small horizontal preview strip above the input field with per-item remove (×). Disable attach when `_staged.length == max`.
 - **1.3.2** `ChatScreen._sendMessage`: pass `_staged` to `chatController.send(...)`. After success, clear `_staged`. On failure, keep staged items so the user can retry.
 - **1.3.3** `MessageBubble`: render `MediaTile`s above the text body (or alone, when `content.isEmpty`). Tap → `MediaPreview` route. Constrain to ~240px max width; respect mine/theirs layout.
+- **1.3.3a** (2026-12) The preview pages. Chat swipes every photo and video in the base message stream, oldest first, attachment order inside a message. The calendar swipes that day's tiles: today's stories first, then shares oldest first. A video starts on the play button and pauses when the page changes. Pinch-zoom blocks paging until the scale is back to 1. The current page and its neighbours have their URIs resolved ahead of the swipe.
 - **1.3.4** No new providers in tile/composer (keep "dumb tiles" rule from Phase 2). Resolved URIs are computed by `MediaTile` itself via the `mediaStorageProvider`.
 
 **Testing:**

@@ -30,5 +30,15 @@ Mark each row when observed. iOS-only rows are labeled **Mac day**.
 
 | # | Check | Android | Mac day |
 |---|--------|---------|---------|
-| 9 | Calendar memories **skip** the video (image-only shares) | | |
+| 9 | Calendar memories include the video in that day's share | | |
 | 10 | **Mac day:** first Camera (Video) / Video Library / record prompts show the updated purpose strings (camera mentions photo+video+call; library photo+video; mic call+video) | — | |
+
+## Paged viewer
+
+Android phone. The same screens are on the Mac build; this change adds no permission. The emulator is not the check.
+
+| # | Check | Android | Mac day |
+|---|--------|---------|---------|
+| 11 | Chat: tap a photo. Swipe through that base's photos and videos in send order (attachments left to right). A video shows a play button and does not start. Swiping away pauses it. | | |
+| 12 | Pinch a photo in. A sideways drag moves the photo and does not change the page. Zoom back out: the swipe changes the page. | | |
+| 13 | Calendar, today: stories first, then that day's shares oldest first. Another day does not include today's stories. Videos are in the swipe set. | | |

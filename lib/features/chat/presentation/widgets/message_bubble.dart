@@ -47,6 +47,7 @@ class MessageBubble extends StatelessWidget {
     this.canDelete = false,
     this.replyTo,
     this.replyToAuthorName,
+    this.gallery = const [],
   });
 
   final Message message;
@@ -76,6 +77,10 @@ class MessageBubble extends StatelessWidget {
   /// Whether Edit / Delete rows appear (Reply appears when [onReply] is set).
   final bool canEdit;
   final bool canDelete;
+
+  /// Photos and videos the preview can swipe, oldest first. Empty opens
+  /// this message's attachment on its own.
+  final List<MediaRef> gallery;
 
   /// Original message for the reply quote (null → deleted fallback).
   final Message? replyTo;
@@ -109,7 +114,9 @@ class MessageBubble extends StatelessWidget {
         message.syncStatus == SyncStatus.localOnly;
     final canReact = onReact != null && !message.isPending;
     final canOpenSheet = !message.isPending &&
-        (canReact || onReply != null || (canEdit && onEdit != null) ||
+        (canReact ||
+            onReply != null ||
+            (canEdit && onEdit != null) ||
             (canDelete && onDelete != null));
     final group = reactions ?? ReactionGroup.empty;
     final showQuote = message.replyToId != null;
@@ -162,9 +169,8 @@ class MessageBubble extends StatelessWidget {
                   key: replyQuoteKey(message.id.value),
                   // No author line when the original is gone — only the
                   // deleted-body copy.
-                  authorName: replyTo == null
-                      ? null
-                      : (replyToAuthorName ?? 'Unknown'),
+                  authorName:
+                      replyTo == null ? null : (replyToAuthorName ?? 'Unknown'),
                   body: replyBodyPreview(replyTo),
                   alignEnd: isMine,
                   scheme: scheme,
@@ -172,7 +178,10 @@ class MessageBubble extends StatelessWidget {
                 ),
               if (showQuote && (hasMedia || hasText)) const SizedBox(height: 4),
               if (hasMedia) ...[
-                _MessageMediaStack(media: message.media),
+                _MessageMediaStack(
+                  media: message.media,
+                  gallery: gallery,
+                ),
                 if (hasText) const SizedBox(height: 6),
               ],
               if (hasText)
@@ -447,9 +456,10 @@ class _FailedStatus extends StatelessWidget {
 /// 2-column grid (2–4 items), constrained to [_kBubbleMediaMaxWidth] so
 /// bubbles never spill across the screen on phones.
 class _MessageMediaStack extends StatelessWidget {
-  const _MessageMediaStack({required this.media});
+  const _MessageMediaStack({required this.media, required this.gallery});
 
   final List<MediaRef> media;
+  final List<MediaRef> gallery;
 
   @override
   Widget build(BuildContext context) {
@@ -466,7 +476,7 @@ class _MessageMediaStack extends StatelessWidget {
           aspectRatio: 1,
           child: MediaTile(
             media: only,
-            onTap: () => MediaPreview.open(context, only),
+            onTap: () => MediaPreview.open(context, only, gallery: gallery),
           ),
         ),
       );
@@ -487,7 +497,7 @@ class _MessageMediaStack extends StatelessWidget {
           final m = media[i];
           return MediaTile(
             media: m,
-            onTap: () => MediaPreview.open(context, m),
+            onTap: () => MediaPreview.open(context, m, gallery: gallery),
           );
         },
       ),
