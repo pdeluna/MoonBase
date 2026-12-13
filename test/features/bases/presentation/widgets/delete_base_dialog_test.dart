@@ -36,6 +36,8 @@ void main() {
         )).thenAnswer((_) async => const Right(null));
     when(() => bases.clearLastAccessedBase(userId: any(named: 'userId')))
         .thenAnswer((_) async => const Right(null));
+    when(() => bases.confirmServerReachable(baseId: any(named: 'baseId')))
+        .thenAnswer((_) async => const Right(null));
     when(() => bases.setLastAccessedBase(
           userId: any(named: 'userId'),
           baseId: any(named: 'baseId'),
@@ -183,5 +185,29 @@ void main() {
           userId: 'me'.uid,
           baseId: school.id,
         )).called(1);
+  });
+
+  testWidgets('offline delete stays in the dialog and does not delete',
+      (tester) async {
+    when(() => bases.confirmServerReachable(baseId: any(named: 'baseId')))
+        .thenAnswer((_) async => const Left(NetworkFailure('unavailable')));
+    final container = await openDialog(
+      tester,
+      deleting: school,
+      listed: [family, school],
+      selected: school,
+    );
+
+    await confirm(tester);
+
+    expect(find.byType(DeleteBaseDialog), findsOneWidget);
+    expect(find.text(DeleteBaseDialog.needsConnectionCopy), findsOneWidget);
+    expect(container.read(selectedBaseProvider), school);
+    verifyNever(() => bases.deleteBase(
+          baseId: any(named: 'baseId'),
+          requesterUserId: any(named: 'requesterUserId'),
+        ));
+    verifyNever(
+        () => bases.clearLastAccessedBase(userId: any(named: 'userId')));
   });
 }

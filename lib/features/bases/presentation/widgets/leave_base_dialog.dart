@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
@@ -20,6 +21,8 @@ class LeaveBaseDialog extends ConsumerStatefulWidget {
     required this.baseName,
   });
 
+  static const needsConnectionCopy = 'You need a connection to leave this base';
+
   final String baseId;
   final String baseName;
 
@@ -34,6 +37,24 @@ class _LeaveBaseDialogState extends ConsumerState<LeaveBaseDialog> {
     final uid = ref.read(currentUserIdProvider);
     if (uid == null) return;
     setState(() => _leaving = true);
+
+    final reachable = await ref.read(confirmServerReachableProvider)(
+      widget.baseId.bid,
+    );
+    if (!mounted) return;
+    final blocked = reachable.fold<Failure?>((f) => f, (_) => null);
+    if (blocked != null) {
+      setState(() => _leaving = false);
+      final offline =
+          blocked is NetworkFailure || blocked is NetworkTimeoutFailure;
+      showFailureSnackBar(
+        context,
+        blocked,
+        message: offline ? LeaveBaseDialog.needsConnectionCopy : null,
+        prefix: offline ? null : "Couldn't leave base",
+      );
+      return;
+    }
 
     final move = await moveOffBase(ref, baseId: widget.baseId, uid: uid);
     if (!mounted) return;

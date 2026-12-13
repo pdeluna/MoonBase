@@ -117,7 +117,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R7: deleting the base you're currently on leaves a black screen
 
-**Status:** done in code on `fix/delete-base-and-password` (Dec 12). Deleting or leaving the current base clears the selection and last-accessed before the write, and shows the no-base screen. It does not switch to another base. A failure puts both back and keeps the dialog open. Leftover Firestore and Storage cleanup is R7b, in this branch and not deployed. Device check still open.
+**Status:** done in code on `fix/delete-base-and-password` (Dec 13). Deleting or leaving the current base clears the selection and last-accessed before the write, and shows the no-base screen. It does not switch to another base. A failure puts both back and keeps the dialog open. Offline, both refuse before any write ("You need a connection to delete this base" / "You need a connection to leave this base"). Leftover Firestore and Storage cleanup is R7b, in this branch and not deployed. Device check still open.
 
 **What happens:** an owner deletes the base they're viewing (long-press → Delete Base → confirm). The base is deleted, but the screen goes black. The app has to be force-closed and reopened.
 
@@ -141,6 +141,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 3. With no effective base, Home shows `NoBaseView`. Chat, location, and the app bar already ask you to pick a base.
 4. Chat drops its message and reaction subscriptions when the effective base becomes null. Calendar, location, and the call banner already show an error or nothing when the feed fails, which covers the other phone still pointed at the deleted base until its one-shot base list reloads.
 5. Tests: delete of the selected base, delete of the last-accessed fallback, delete of a different base, delete of the last base, a failed delete restores both, leave of the current base matches delete, leave of another base does not. Device checks: owner deletes the current base with another base available, then with none; a second phone is viewing chat, calendar, and location when it is deleted.
+6. Before moving off, delete and leave read the base from the server (`Source.server`, 20s cap). Airplane mode shows the connection sentence and does not queue the write. Firestore persistence is on, so a `batch.commit` or document `delete` that had already been accepted would sync after reconnect; the server read is what stops that. Leave is a transaction, which the SDK does not queue, but it has no app timeout, so the same gate covers it.
 
 ## R7b: leftover Firestore and Storage after a base is deleted
 

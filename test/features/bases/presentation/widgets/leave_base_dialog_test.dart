@@ -50,6 +50,8 @@ void main() {
         )).thenAnswer((_) async => const Right(null));
     when(() => bases.clearLastAccessedBase(userId: any(named: 'userId')))
         .thenAnswer((_) async => const Right(null));
+    when(() => bases.confirmServerReachable(baseId: any(named: 'baseId')))
+        .thenAnswer((_) async => const Right(null));
   });
 
   /// Opens the dialog for [leaving] while the user is in [current], and
@@ -153,5 +155,24 @@ void main() {
 
     expect(find.byType(LeaveBaseDialog), findsOneWidget);
     expect(container.read(selectedBaseProvider), school);
+  });
+
+  testWidgets('offline leave stays in the dialog and does not leave',
+      (tester) async {
+    when(() => bases.confirmServerReachable(baseId: any(named: 'baseId')))
+        .thenAnswer((_) async => const Left(NetworkFailure('unavailable')));
+    final container =
+        await openDialog(tester, current: school, leaving: school);
+
+    await tester.tap(find.byKey(const Key('leave-base-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LeaveBaseDialog), findsOneWidget);
+    expect(find.text(LeaveBaseDialog.needsConnectionCopy), findsOneWidget);
+    expect(container.read(selectedBaseProvider), school);
+    verifyNever(() => bases.leaveBase(
+          baseId: any(named: 'baseId'),
+          userId: any(named: 'userId'),
+        ));
   });
 }

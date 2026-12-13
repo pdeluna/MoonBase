@@ -31,6 +31,11 @@ abstract class BaseRepository {
       required UserId requesterUserId});
   Future<Either<Failure, void>> deleteBase(
       {required BaseId baseId, required UserId requesterUserId});
+
+  /// Server read of [baseId]. Fails with a network failure when Firestore
+  /// cannot be reached, before a delete or leave queues a local write.
+  Future<Either<Failure, void>> confirmServerReachable(
+      {required BaseId baseId});
   Future<Either<Failure, String>> generateInviteCode(
       {required BaseId baseId, required UserId requesterUserId});
 
@@ -49,6 +54,5 @@ abstract class BaseRepository {
   Future<Either<Failure, Base?>> getLastAccessedBase(UserId userId);
   Future<Either<Failure, void>> setLastAccessedBase(
       {required UserId userId, required BaseId baseId});
-  Future<Either<Failure, void>> clearLastAccessedBase(
-      {required UserId userId});
+  Future<Either<Failure, void>> clearLastAccessedBase({required UserId userId});
 }

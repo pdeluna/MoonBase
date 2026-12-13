@@ -184,6 +184,11 @@ class BaseFirestoreDataSource implements BaseLocalDataSource {
     await _baseRef(baseId).delete();
   }
 
+  @override
+  Future<void> confirmServerReachable({required String baseId}) async {
+    await _baseRef(baseId).get(const GetOptions(source: Source.server));
+  }
+
   /// Deletes invite docs and their `inviteCodes/{code}` mappings.
   /// A missing mapping is treated as success (already cleaned).
   Future<void> _pageDeleteInvitesAndMappings(String baseId) async {

@@ -68,6 +68,12 @@ class BaseRepositoryImpl implements BaseRepository {
       guardVoid(() => local.deleteBase(baseId: baseId.value));
 
   @override
+  Future<Either<Failure, void>> confirmServerReachable(
+          {required BaseId baseId}) =>
+      guardWithTimeout(
+          () => local.confirmServerReachable(baseId: baseId.value));
+
+  @override
   Future<Either<Failure, String>> generateInviteCode(
           {required BaseId baseId, required UserId requesterUserId}) =>
       guard(() => local.generateInviteCode(baseId: baseId.value));

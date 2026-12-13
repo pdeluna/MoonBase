@@ -330,6 +330,9 @@ class BaseSharedPrefsDataSource implements BaseLocalDataSource {
   }
 
   @override
+  Future<void> confirmServerReachable({required String baseId}) async {}
+
+  @override
   Future<void> deleteBase({required String baseId}) async {
     final bases = _readBases();
     final baseData = bases.remove(baseId);

@@ -12,6 +12,10 @@ abstract class BaseLocalDataSource {
   Future<void> leaveBase({required String baseId, required String userId});
   Future<void> renameBase({required String baseId, required String newName});
   Future<void> deleteBase({required String baseId});
+
+  /// Completes only after a server read. Local sources have no server and
+  /// complete immediately.
+  Future<void> confirmServerReachable({required String baseId});
   Future<String> generateInviteCode({required String baseId});
 
   // Invite methods
