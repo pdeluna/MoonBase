@@ -261,7 +261,13 @@ void main() {
 
     final android = settings! as AndroidSettings;
     expect(android.accuracy, LocationAccuracy.medium);
-    expect(android.distanceFilter, kLiveDistanceFilterM);
+    expect(android.distanceFilter, 0);
+    expect(android.intervalDuration, kLiveShareWriteGap);
     expect(android.foregroundNotificationConfig, isNull);
+
+    location.watchFixes(interval: const Duration(minutes: 1));
+    final short = settings! as AndroidSettings;
+    expect(short.intervalDuration, const Duration(minutes: 1));
+    expect(short.distanceFilter, 0);
   });
 }

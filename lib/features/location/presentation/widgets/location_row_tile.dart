@@ -12,6 +12,7 @@ class LocationRowTile extends StatelessWidget {
   });
 
   static const approxLabel = 'approx.';
+  static const liveLabel = 'Live';
   static const openMapsLabel = 'Open in Maps';
   static const staleOpacity = 0.5;
 
@@ -43,7 +44,8 @@ class LocationRowTile extends StatelessWidget {
         title: Row(
           children: [
             Flexible(
-              child: Text(row.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              child:
+                  Text(row.name, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
             if (place != null) ...[
               const SizedBox(width: 6),
@@ -52,8 +54,8 @@ class LocationRowTile extends StatelessWidget {
                   placeText(place),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: text.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant),
+                  style:
+                      text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),
             ],
@@ -68,6 +70,21 @@ class LocationRowTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (row.isLive) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  liveLabel,
+                  style: text.labelSmall
+                      ?.copyWith(color: scheme.onPrimaryContainer),
+                ),
+              ),
+            ],
             if (row.isApproximate) ...[
               const SizedBox(width: 8),
               Container(

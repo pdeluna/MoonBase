@@ -16,7 +16,7 @@ const double kSameCityKm = 50;
 const double _earthRadiusKm = 6371;
 
 /// What a globe pin shows: one sharer, or everyone in one city. The status
-/// line is "live until HH:MM" or "last updated …", so a label tick can
+/// line is "Live · updated …" or "last updated …", so a label tick can
 /// replace the pin when that line changes.
 @immutable
 class GlobePin {
@@ -48,7 +48,7 @@ class GlobePin {
   /// Whether every location on this pin is over an hour old.
   final bool isStale;
 
-  /// "live until HH:MM", or "last updated …" when this pin is not live.
+  /// "Live · updated …", or "last updated …" when this pin is not live.
   final String statusLabel;
 
   /// The other members on this pin, in row order. Empty for one sharer.
@@ -70,9 +70,8 @@ class GlobePin {
       listEquals(other.otherIds, otherIds);
 
   @override
-  int get hashCode =>
-      Object.hash(id, lat, lng, label, isMe, isStale, statusLabel,
-          Object.hashAll(otherIds));
+  int get hashCode => Object.hash(id, lat, lng, label, isMe, isStale,
+      statusLabel, Object.hashAll(otherIds));
 }
 
 /// One pin per city (D11). Rows come in display order (you first, then
@@ -110,7 +109,7 @@ GlobePin _pinFor(List<LocationRow> city) {
     label: city.length == 1 ? first.name : '${first.name} +${city.length - 1}',
     isMe: city.any((row) => row.isMe),
     isStale: city.every((row) => row.isStale),
-    statusLabel: first.agoLabel,
+    statusLabel: first.isLive ? 'Live · ${first.agoLabel}' : first.agoLabel,
     otherIds: List<String>.unmodifiable([
       for (final row in city.skip(1)) row.uid.value,
     ]),

@@ -40,13 +40,17 @@ class LiveLocationState {
   DateTime? deadlineFor(BaseId id) => baseId == id ? liveUntil : null;
 }
 
-/// One live share. [liveUntil] on the location doc is the deadline.
+/// One live share. [liveUntil] on the location doc is the deadline, reset
+/// when this phone moves more than [kLiveMovementM].
 ///
 /// Live sharing starts only from [turnOn]. The first write happens
-/// immediately. Later writes wait [kLiveShareWriteGap]. The alarm calls
-/// stop at [liveUntil]. Stop removes the field and leaves the location doc,
-/// except [halt], which only stops this phone because the caller is about
-/// to delete the doc. Opening the app does not resume: a future [liveUntil]
+/// immediately. A later position or a new deadline waits [kLiveShareWriteGap],
+/// and a timer writes it when that gap elapses. A move whose stored
+/// deadline would lapse before the next allowed write is written at once.
+/// A second timer stops at [liveUntil], or at the hard cap if that comes
+/// first. Stop removes the field and leaves the location doc, except
+/// [halt], which only stops this phone because the caller is about to
+/// delete the doc. Opening the app does not resume: a future [liveUntil]
 /// with no session on this phone is cleared the same way as Stop.
 class LiveLocationController extends StateNotifier<LiveLocationState> {
   LiveLocationController({
@@ -58,6 +62,7 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     required DateTime Function() now,
     required bool Function() debugShort,
     LiveAlarm? alarm,
+    LiveAlarm? flushAlarm,
   })  : _share = share,
         _publish = publish,
         _clear = clear,
@@ -66,6 +71,7 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
         _now = now,
         _debugShort = debugShort,
         _alarm = alarm ?? TimerLiveAlarm(),
+        _flushAlarm = flushAlarm ?? TimerLiveAlarm(),
         super(const LiveLocationState()) {
     service.listenForStop(() => unawaited(turnOff()));
   }
@@ -81,9 +87,15 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   final bool Function() _debugShort;
   bool _sessionShort = false;
   final LiveAlarm _alarm;
+  final LiveAlarm _flushAlarm;
 
   UserId? _uid;
   DateTime? _lastWriteAt;
+  DateTime? _startedAt;
+  DateTime? _writtenUntil;
+  DeviceFix? _anchor;
+  DeviceFix? _pendingFix;
+  DateTime? _pendingUntil;
   StreamSubscription<DeviceFix>? _fixes;
   var _seq = 0;
   var _stopping = false;
@@ -128,23 +140,31 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
         liveUntil: until,
       ),
     );
-    if (!mounted) return result;
-    if (result.isLeft) {
-      if (_holdBase == baseId) {
-        _holdBase = null;
-        _holdUntil = null;
-      }
-      _fail(_failure(result));
-      return result;
+    if (!mounted) {
+      return switch (result) {
+        Left(:final value) => Left(value),
+        Right() => const Right(null),
+      };
     }
-    _begin(
-      baseId: baseId,
-      uid: uid,
-      baseName: baseName,
-      until: until,
-      wroteAt: _now(),
-    );
-    return const Right(null);
+    switch (result) {
+      case Left():
+        if (_holdBase == baseId) {
+          _holdBase = null;
+          _holdUntil = null;
+        }
+        _fail(_failure(result));
+        return result;
+      case Right(:final value):
+        _begin(
+          baseId: baseId,
+          uid: uid,
+          baseName: baseName,
+          until: until,
+          wroteAt: _now(),
+          anchor: value,
+        );
+        return const Right(null);
+    }
   }
 
   /// Removes `liveUntil` and stops this phone. Sharing stays on.
@@ -251,44 +271,154 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     required String baseName,
     required DateTime until,
     required DateTime wroteAt,
+    required DeviceFix anchor,
   }) {
     _uid = uid;
     _lastWriteAt = wroteAt;
+    _startedAt = wroteAt;
+    _writtenUntil = until;
+    _anchor = anchor;
+    _pendingFix = null;
+    _pendingUntil = null;
     _holdBase = null;
     _holdUntil = null;
     state = LiveLocationState(baseId: baseId, liveUntil: until);
     unawaited(
       _service.start(
-        text: liveNotificationText(baseName: baseName, liveUntil: until),
+        title: liveNotificationTitle(baseName),
+        body: liveNotificationBody(debugShort: _sessionShort),
       ),
     );
     _fixes?.cancel();
-    _fixes = _device.watchFixes().listen(
+    _fixes = _device
+        .watchFixes(interval: liveWriteGap(debugShort: _sessionShort))
+        .listen(
           (fix) => unawaited(_onFix(fix)),
           onError: (Object _) {},
         );
-    _arm(until);
+    _arm();
   }
 
-  void _arm(DateTime until) {
-    final delay = until.difference(_now());
+  /// Stops at the earlier of [LiveLocationState.liveUntil] and the hard cap.
+  /// Both this timer and the flush timer can fail to run while iOS has
+  /// suspended the app.
+  void _arm() {
+    final until = state.liveUntil;
+    final started = _startedAt;
+    if (until == null || started == null) return;
+    final capAt = started.add(liveHardCap(debugShort: _sessionShort));
+    final stopAt = until.isBefore(capAt) ? until : capAt;
+    final delay = stopAt.difference(_now());
     if (delay <= Duration.zero) {
-      unawaited(turnOff());
+      unawaited(_expire(_stopKind(capAt)));
       return;
     }
-    _alarm.schedule(delay, () => unawaited(turnOff()));
+    _alarm.schedule(delay, () => unawaited(_expire(_stopKind(capAt))));
+  }
+
+  LiveStopKind _stopKind(DateTime capAt) =>
+      _now().isBefore(capAt) ? LiveStopKind.still : LiveStopKind.cap;
+
+  /// Live ended because the phone stayed still or the cap was reached.
+  /// Stop, sharing off, leave, and sign-out do not come through here.
+  Future<void> _expire(LiveStopKind kind) async {
+    if (_stopping || state.liveUntil == null) return;
+    await _service.showStopped(
+      title: liveStoppedTitle,
+      body: liveStoppedBody(kind: kind, debugShort: _sessionShort),
+    );
+    await turnOff();
   }
 
   Future<void> _onFix(DeviceFix fix) async {
     final baseId = state.baseId;
     final uid = _uid;
     final until = state.liveUntil;
-    if (baseId == null || uid == null || until == null) return;
-    if (liveShareExpired(now: _now(), liveUntil: until)) {
-      await turnOff();
+    final started = _startedAt;
+    if (baseId == null || uid == null || until == null || started == null) {
       return;
     }
-    if (!liveWriteDue(now: _now(), lastWriteAt: _lastWriteAt)) return;
+    final capAt = started.add(liveHardCap(debugShort: _sessionShort));
+    if (!_now().isBefore(capAt)) {
+      await _expire(LiveStopKind.cap);
+      return;
+    }
+    if (liveShareExpired(now: _now(), liveUntil: until)) {
+      await _expire(LiveStopKind.still);
+      return;
+    }
+    var deadline = until;
+    final anchor = _anchor;
+    if (anchor != null && _moved(anchor, fix)) {
+      _anchor = fix;
+      deadline = liveUntilFor(_now(), debugShort: _sessionShort);
+      state = LiveLocationState(
+        baseId: baseId,
+        liveUntil: deadline,
+        notice: state.notice,
+      );
+      _arm();
+      final nextAllowed =
+          (_lastWriteAt ?? _now()).add(liveWriteGap(debugShort: _sessionShort));
+      final stored = _writtenUntil;
+      if (stored != null && !stored.isAfter(nextAllowed)) {
+        await _write(fix, deadline);
+        return;
+      }
+    }
+    _queue(fix, deadline);
+  }
+
+  bool _moved(DeviceFix anchor, DeviceFix fix) =>
+      distanceMeters(
+        fromLat: anchor.lat,
+        fromLng: anchor.lng,
+        toLat: fix.lat,
+        toLng: fix.lng,
+      ) >
+      kLiveMovementM;
+
+  /// Holds the newest unsent position and deadline, and writes them when
+  /// the gap elapses even if no further fix arrives.
+  void _queue(DeviceFix fix, DateTime until) {
+    _pendingFix = fix;
+    _pendingUntil = until;
+    final gap = liveWriteGap(debugShort: _sessionShort);
+    if (liveWriteDue(now: _now(), lastWriteAt: _lastWriteAt, gap: gap)) {
+      _flushAlarm.cancel();
+      unawaited(_flush());
+      return;
+    }
+    final due = _lastWriteAt!.add(gap);
+    _flushAlarm.schedule(
+      due.difference(_now()),
+      () => unawaited(_flush()),
+    );
+  }
+
+  Future<void> _flush() async {
+    final fix = _pendingFix;
+    final until = _pendingUntil;
+    final started = _startedAt;
+    if (fix == null || until == null || state.liveUntil == null) return;
+    if (started != null &&
+        !_now().isBefore(started.add(liveHardCap(debugShort: _sessionShort)))) {
+      await _expire(LiveStopKind.cap);
+      return;
+    }
+    final deadline = state.liveUntil;
+    if (deadline != null &&
+        liveShareExpired(now: _now(), liveUntil: deadline)) {
+      await _expire(LiveStopKind.still);
+      return;
+    }
+    await _write(fix, until);
+  }
+
+  Future<void> _write(DeviceFix fix, DateTime until) async {
+    final baseId = state.baseId;
+    final uid = _uid;
+    if (baseId == null || uid == null) return;
     final result = await _publish(
       PublishLocationParams(
         baseId: baseId,
@@ -298,22 +428,34 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
       ),
     );
     if (!mounted || state.baseId != baseId) return;
-    if (result.isRight) {
-      _lastWriteAt = _now();
+    if (result.isLeft) {
+      _fail(_failure(result));
       return;
     }
-    _fail(_failure(result));
+    _lastWriteAt = _now();
+    _writtenUntil = until;
+    if (identical(_pendingFix, fix)) {
+      _pendingFix = null;
+      _pendingUntil = null;
+      _flushAlarm.cancel();
+    }
   }
 
-  Failure _failure(Either<Failure, void> result) => result.fold(
+  Failure _failure<T>(Either<Failure, T> result) => result.fold(
       (failure) => failure, (_) => throw StateError('expected Left'));
 
   void _haltLocal() {
     _fixes?.cancel();
     _fixes = null;
     _alarm.cancel();
+    _flushAlarm.cancel();
     unawaited(_service.stop());
     _lastWriteAt = null;
+    _startedAt = null;
+    _writtenUntil = null;
+    _anchor = null;
+    _pendingFix = null;
+    _pendingUntil = null;
     _uid = null;
     if (!mounted) return;
     state = LiveLocationState(notice: state.notice);
@@ -337,6 +479,7 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   void dispose() {
     _fixes?.cancel();
     _alarm.cancel();
+    _flushAlarm.cancel();
     super.dispose();
   }
 }

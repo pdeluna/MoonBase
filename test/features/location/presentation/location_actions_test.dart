@@ -5,12 +5,20 @@ import 'package:mocktail/mocktail.dart';
 import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/stop_sharing_location.dart';
 import 'package:moonbase_skeleton/features/location/presentation/controllers/location_actions_controller.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_auto_refresher.dart';
+
+final _sharedFix = DeviceFix(
+  lat: 0,
+  lng: 0,
+  accuracyM: 1,
+  capturedAt: DateTime.utc(2026, 1, 1),
+);
 
 class _MockShare extends Mock implements ShareMyLocation {}
 
@@ -55,7 +63,7 @@ void main() {
 
     test('turning on may ask for permission; success shows no notice',
         () async {
-      when(() => share(any())).thenAnswer((_) async => const Right(null));
+      when(() => share(any())).thenAnswer((_) async => Right(_sharedFix));
 
       await controller.turnOn();
 
@@ -90,7 +98,7 @@ void main() {
     });
 
     test('refresh during a live session keeps liveUntil', () async {
-      when(() => share(any())).thenAnswer((_) async => const Right(null));
+      when(() => share(any())).thenAnswer((_) async => Right(_sharedFix));
       final until = DateTime.utc(2026, 12, 20, 14);
 
       await controller.refresh(liveUntil: until);
@@ -112,13 +120,13 @@ void main() {
     });
 
     test('a second action while busy is ignored', () async {
-      final pending = Completer<Either<Failure, void>>();
+      final pending = Completer<Either<Failure, DeviceFix>>();
       when(() => share(any())).thenAnswer((_) => pending.future);
 
       final first = controller.turnOn();
       expect(controller.state.busy, isTrue);
       await controller.turnOff();
-      pending.complete(const Right(null));
+      pending.complete(Right(_sharedFix));
       await first;
 
       verifyNever(() => stop(any()));
@@ -145,7 +153,7 @@ void main() {
     setUp(() {
       now = DateTime.utc(2026, 12, 20, 12);
       refresher = LocationAutoRefresher(share: share, clock: () => now);
-      when(() => share(any())).thenAnswer((_) async => const Right(null));
+      when(() => share(any())).thenAnswer((_) async => Right(_sharedFix));
     });
 
     Future<bool> refresh({
@@ -204,12 +212,12 @@ void main() {
     });
 
     test('an attempt already in flight blocks another', () async {
-      final pending = Completer<Either<Failure, void>>();
+      final pending = Completer<Either<Failure, DeviceFix>>();
       when(() => share(any())).thenAnswer((_) => pending.future);
 
       final first = refresh();
       expect(await refresh(base: otherBase), isFalse);
-      pending.complete(const Right(null));
+      pending.complete(Right(_sharedFix));
       expect(await first, isTrue);
     });
   });

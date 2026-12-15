@@ -6,6 +6,7 @@ import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dar
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
 import 'package:moonbase_skeleton/features/location/data/platform/method_channel_live_location_service.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/clear_live_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/publish_location.dart';
 import 'package:moonbase_skeleton/features/location/presentation/controllers/live_location_controller.dart';
@@ -75,7 +76,11 @@ final liveLocationControllerProvider =
     publish: PublishLocation(ref.read(locationRepositoryProvider)),
     clear: ClearLiveLocation(ref.read(locationRepositoryProvider)),
     device: ref.read(deviceLocationProvider),
-    service: MethodChannelLiveLocationService(),
+    service: MethodChannelLiveLocationService(
+      onOpenLocation: () {
+        ref.read(pendingHomeTabProvider.notifier).state = locationHomeTab;
+      },
+    ),
     now: ref.read(locationClockProvider),
     debugShort: () {
       if (!kDebugMode) return false;

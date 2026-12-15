@@ -2,26 +2,43 @@ import 'package:moonbase_skeleton/features/location/domain/entities/member_locat
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
 import 'package:moonbase_skeleton/features/location/presentation/captured_ago.dart';
 
-/// `HH:MM` in the phone's local time.
-String liveClockLabel(DateTime instant) {
-  final local = instant.toLocal();
-  final hour = local.hour.toString().padLeft(2, '0');
-  final minute = local.minute.toString().padLeft(2, '0');
-  return '$hour:$minute';
+/// Why a live share stopped on its own. A tap on Stop is not one of these.
+enum LiveStopKind {
+  /// [kLiveShareMax] after the last movement, or the short stillness window.
+  still,
+
+  /// [kLiveShareHardCap] after Live was turned on, or the short cap.
+  cap,
 }
 
-/// The Android notification sentence.
-String liveNotificationText({
-  required String baseName,
-  required DateTime liveUntil,
+/// Ongoing notification title.
+String liveNotificationTitle(String baseName) =>
+    'Sharing live location with $baseName';
+
+/// Ongoing notification body.
+String liveNotificationBody({required bool debugShort}) => debugShort
+    ? 'Turns off after 3 minutes without moving'
+    : 'Turns off after 2 hours without moving';
+
+/// One-shot notification title when Live stops on its own.
+const String liveStoppedTitle = 'Live location turned off';
+
+/// One-shot notification body for [kind].
+String liveStoppedBody({
+  required LiveStopKind kind,
+  required bool debugShort,
 }) =>
-    'Sharing live location with $baseName until ${liveClockLabel(liveUntil)}';
+    switch (kind) {
+      LiveStopKind.still =>
+        debugShort ? 'No movement for 3 minutes' : 'No movement for 2 hours',
+      LiveStopKind.cap =>
+        debugShort ? '10-minute limit reached' : '12-hour limit reached',
+    };
 
 /// Globe and list status. A member is not live once [MemberLocation.liveUntil]
 /// has been reached, even if the field is still on the doc.
 String locationStatusLabel(MemberLocation location, {required DateTime now}) {
-  if (isLiveShare(location, now: now)) {
-    return 'live until ${liveClockLabel(location.liveUntil!)}';
-  }
-  return 'last updated ${capturedAgo(location.capturedAt, now: now)}';
+  final ago = capturedAgo(location.capturedAt, now: now);
+  if (isLiveShare(location, now: now)) return 'updated $ago';
+  return 'last updated $ago';
 }

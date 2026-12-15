@@ -92,7 +92,7 @@ class LocationActionsController extends StateNotifier<LocationActionsState> {
         () => _stop(StopSharingLocationParams(baseId: _baseId, uid: _uid)),
       );
 
-  Future<void> _run(Future<Either<Failure, void>> Function() action) async {
+  Future<void> _run<T>(Future<Either<Failure, T>> Function() action) async {
     if (state.busy) return;
     state = LocationActionsState(busy: true, notice: state.notice);
     final result = await action();

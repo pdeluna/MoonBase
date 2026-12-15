@@ -57,8 +57,10 @@ class GeolocatorDeviceLocation implements DeviceLocation {
       });
 
   @override
-  Stream<DeviceFix> watchFixes() => _platform
-      .getPositionStream(locationSettings: liveFixSettings(ios: _ios))
+  Stream<DeviceFix> watchFixes({Duration? interval}) => _platform
+      .getPositionStream(
+        locationSettings: liveFixSettings(ios: _ios, interval: interval),
+      )
       .map(_toFix);
 
   Future<DeviceFix> _fix() async {
@@ -97,9 +99,10 @@ class GeolocatorDeviceLocation implements DeviceLocation {
 }
 
 /// Live-sharing settings. iOS keeps updates going in the background with the
-/// while-in-use indicator. Android does not ask geolocator to start its own
+/// while-in-use indicator, and only after the phone moves. Android asks on
+/// [interval] at balanced accuracy and does not start geolocator's own
 /// foreground service; MoonBase starts one.
-LocationSettings liveFixSettings({required bool ios}) {
+LocationSettings liveFixSettings({required bool ios, Duration? interval}) {
   if (ios) {
     return AppleSettings(
       accuracy: LocationAccuracy.medium,
@@ -111,6 +114,7 @@ LocationSettings liveFixSettings({required bool ios}) {
   }
   return AndroidSettings(
     accuracy: LocationAccuracy.medium,
-    distanceFilter: kLiveDistanceFilterM,
+    distanceFilter: 0,
+    intervalDuration: interval ?? kLiveShareWriteGap,
   );
 }

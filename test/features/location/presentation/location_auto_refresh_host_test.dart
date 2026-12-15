@@ -8,6 +8,7 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/current_u
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
     as bases;
+import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
@@ -16,6 +17,13 @@ import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_loc
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_auto_refresh_host.dart';
+
+final _sharedFix = DeviceFix(
+  lat: 0,
+  lng: 0,
+  accuracyM: 1,
+  capturedAt: DateTime.utc(2026, 1, 1),
+);
 
 class _MockShare extends Mock implements ShareMyLocation {}
 
@@ -43,7 +51,7 @@ void main() {
   setUp(() {
     share = _MockShare();
     now = DateTime.utc(2026, 12, 20, 12);
-    when(() => share(any())).thenAnswer((_) async => const Right(null));
+    when(() => share(any())).thenAnswer((_) async => Right(_sharedFix));
   });
 
   Future<void> pumpHost(

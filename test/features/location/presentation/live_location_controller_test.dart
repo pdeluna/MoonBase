@@ -82,20 +82,36 @@ class _Device implements DeviceLocation {
     return Right(fix);
   }
 
+  Duration? interval;
+
   @override
-  Stream<DeviceFix> watchFixes() => points.stream;
+  Stream<DeviceFix> watchFixes({Duration? interval}) {
+    this.interval = interval;
+    return points.stream;
+  }
 }
 
 class _Service implements LiveLocationForegroundService {
-  final texts = <String>[];
+  final starts = <({String title, String body})>[];
+  final stopped = <({String title, String body})>[];
   var stops = 0;
   void Function()? onStop;
 
   @override
-  Future<void> start({required String text}) async => texts.add(text);
+  Future<void> start({required String title, required String body}) async {
+    starts.add((title: title, body: body));
+  }
 
   @override
   Future<void> stop() async => stops++;
+
+  @override
+  Future<void> showStopped({
+    required String title,
+    required String body,
+  }) async {
+    stopped.add((title: title, body: body));
+  }
 
   @override
   void listenForStop(void Function() onStop) => this.onStop = onStop;
@@ -134,6 +150,7 @@ void main() {
   late _Device device;
   late _Service service;
   late _Alarm alarm;
+  late _Alarm flush;
   late LiveLocationController controller;
 
   var debugShort = false;
@@ -147,6 +164,7 @@ void main() {
         now: () => now,
         debugShort: () => debugShort,
         alarm: alarm,
+        flushAlarm: flush,
       );
 
   Future<void> settle() async {
@@ -161,6 +179,7 @@ void main() {
     device = _Device(fix);
     service = _Service();
     alarm = _Alarm();
+    flush = _Alarm();
     debugShort = false;
     controller = build();
   });
@@ -179,8 +198,14 @@ void main() {
         liveUntil: until,
       );
 
-  test('the first write is immediate and the next waits five minutes',
-      () async {
+  DeviceFix at(double lat) => DeviceFix(
+        lat: lat,
+        lng: fix.lng,
+        accuracyM: fix.accuracyM,
+        capturedAt: now,
+      );
+
+  test('the first write is immediate and the next waits ten minutes', () async {
     await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
     await settle();
 
@@ -188,16 +213,17 @@ void main() {
     expect(repo.shares, [until]);
     expect(controller.state.liveUntil, until);
     expect(alarm.delay, kLiveShareMax);
+    expect(service.starts.single.title, liveNotificationTitle('Family'));
     expect(
-      service.texts.single,
-      liveNotificationText(baseName: 'Family', liveUntil: until),
+      service.starts.single.body,
+      liveNotificationBody(debugShort: false),
     );
 
     device.points.add(fix);
     await settle();
     expect(repo.shares, [until]);
 
-    now = now.add(const Duration(minutes: 4, seconds: 59));
+    now = now.add(const Duration(minutes: 9, seconds: 59));
     device.points.add(fix);
     await settle();
     expect(repo.shares, [until]);
@@ -206,6 +232,115 @@ void main() {
     device.points.add(fix);
     await settle();
     expect(repo.shares, [until, until]);
+  });
+
+  test('a move is written when the gap elapses, with no further fix', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    now = now.add(const Duration(minutes: 1));
+    device.points.add(at(fix.lat + 0.003));
+    await settle();
+    expect(repo.shares, hasLength(1));
+
+    now = now.add(const Duration(minutes: 1));
+    device.points.add(at(fix.lat + 0.006));
+    await settle();
+
+    expect(repo.shares, hasLength(1));
+    final extended = now.add(kLiveShareMax);
+    expect(controller.state.liveUntil, extended);
+    expect(flush.delay, const Duration(minutes: 8));
+
+    now = now.add(flush.delay!);
+    flush.fire!.call();
+    await settle();
+
+    expect(repo.shares, hasLength(2));
+    expect(repo.shares.last, extended);
+    expect(service.stopped, isEmpty);
+  });
+
+  test('a move near the stored deadline writes immediately', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+    final stored = controller.state.liveUntil!;
+
+    now = now.add(const Duration(minutes: 110));
+    device.points.add(fix);
+    await settle();
+    expect(repo.shares, [stored, stored]);
+
+    now = now.add(const Duration(minutes: 1));
+    device.points.add(at(fix.lat + 0.003));
+    await settle();
+
+    expect(repo.shares, hasLength(3));
+    expect(repo.shares.last, now.add(kLiveShareMax));
+  });
+
+  test('jitter inside 250 m does not extend liveUntil', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+    final until = controller.state.liveUntil!;
+
+    device.points.add(at(fix.lat + 0.001));
+    await settle();
+
+    expect(controller.state.liveUntil, until);
+    expect(repo.shares, [until]);
+  });
+
+  test('two hours still stops live sharing and posts the notice', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    now = controller.state.liveUntil!;
+    alarm.fire!.call();
+    await settle();
+
+    expect(service.stopped.single.title, liveStoppedTitle);
+    expect(service.stopped.single.body, 'No movement for 2 hours');
+    expect(repo.clears, [1]);
+    expect(controller.state.liveUntil, isNull);
+  });
+
+  test('the 12 hour cap stops live sharing', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    now = now.add(kLiveShareHardCap);
+    device.points.add(at(fix.lat + 0.003));
+    await settle();
+
+    expect(service.stopped.single.body, '12-hour limit reached');
+    expect(repo.clears, [1]);
+    expect(controller.state.isOnFor(baseId), isFalse);
+  });
+
+  test('short timings apply only while the developer toggle is on', () async {
+    controller.dispose();
+    debugShort = true;
+    controller = build();
+
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    expect(controller.state.liveUntil, now.add(kLiveShareDebugDuration));
+    expect(alarm.delay, kLiveShareDebugDuration);
+    expect(device.interval, kLiveShareDebugWriteGap);
+
+    now = now.add(const Duration(seconds: 20));
+    device.points.add(at(fix.lat + 0.003));
+    await settle();
+    expect(repo.shares, hasLength(1));
+    expect(flush.delay, const Duration(seconds: 40));
+
+    now = now.add(kLiveShareDebugCap);
+    device.points.add(at(fix.lat + 0.006));
+    await settle();
+    expect(service.stopped.single.body, '10-minute limit reached');
+    expect(controller.state.liveUntil, isNull);
   });
 
   test('a debug deadline is three minutes and the alarm clears it', () async {
@@ -306,7 +441,7 @@ void main() {
     expect(controller.state.isOnFor(baseId), isTrue);
     expect(controller.state.liveUntil, until);
     expect(repo.clears, isEmpty);
-    expect(service.texts, hasLength(1));
+    expect(service.starts, hasLength(1));
   });
 
   test('a failed turnOn shows the failure and still clears a leftover',
@@ -330,7 +465,7 @@ void main() {
     await settle();
 
     expect(repo.clears, [1]);
-    expect(service.texts, isEmpty);
+    expect(service.starts, isEmpty);
   });
 
   test('opening the app clears a leftover liveUntil and does not start',
@@ -354,7 +489,7 @@ void main() {
 
     expect(repo.clears, [1]);
     expect(repo.shares, isEmpty);
-    expect(service.texts, isEmpty);
+    expect(service.starts, isEmpty);
     expect(controller.state.liveUntil, isNull);
     expect(controller.state.isOnFor(baseId), isFalse);
   });
@@ -368,7 +503,7 @@ void main() {
     await controller.stopForSignOut();
     await settle();
     expect(controller.state.liveUntil, isNull);
-    expect(service.texts, hasLength(1));
+    expect(service.starts, hasLength(1));
 
     controller.reconcile(
       baseId: baseId,
@@ -380,7 +515,7 @@ void main() {
 
     expect(repo.clears, [1, 1]);
     expect(repo.shares, hasLength(1));
-    expect(service.texts, hasLength(1));
+    expect(service.starts, hasLength(1));
     expect(controller.state.liveUntil, isNull);
     expect(controller.state.isOnFor(baseId), isFalse);
   });

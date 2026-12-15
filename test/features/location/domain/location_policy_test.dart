@@ -107,22 +107,43 @@ void main() {
   });
 
   group('live sharing clock', () {
-    test('the first write is due and the next waits five minutes', () {
+    test('the first write is due and the next waits ten minutes', () {
+      expect(kLiveShareWriteGap, const Duration(minutes: 10));
       expect(liveWriteDue(now: now, lastWriteAt: null), isTrue);
       expect(
         liveWriteDue(
           now: now,
-          lastWriteAt: now.subtract(const Duration(minutes: 5)),
+          lastWriteAt: now.subtract(kLiveShareWriteGap),
         ),
         isTrue,
       );
       expect(
         liveWriteDue(
           now: now,
-          lastWriteAt: now.subtract(const Duration(minutes: 5, seconds: -1)),
+          lastWriteAt: now.subtract(
+            kLiveShareWriteGap - const Duration(seconds: 1),
+          ),
         ),
         isFalse,
       );
+    });
+
+    test('250 m is movement and 100 m is not', () {
+      const lat = 35.6;
+      final near = distanceMeters(
+        fromLat: lat,
+        fromLng: 139.7,
+        toLat: lat + 0.001,
+        toLng: 139.7,
+      );
+      final far = distanceMeters(
+        fromLat: lat,
+        fromLng: 139.7,
+        toLat: lat + 0.003,
+        toLng: 139.7,
+      );
+      expect(near, lessThan(kLiveMovementM));
+      expect(far, greaterThan(kLiveMovementM));
     });
 
     test('expiry is the liveUntil instant', () {

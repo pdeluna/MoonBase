@@ -13,6 +13,21 @@ class MainActivity : FlutterActivity() {
         ensureCallActivityChannel(this)
         ensureChatMessagesChannel(this)
         super.onCreate(savedInstanceState)
+        deliverOpenLocation(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deliverOpenLocation(intent)
+    }
+
+    private fun deliverOpenLocation(intent: Intent?) {
+        if (intent?.getBooleanExtra(LiveLocationService.extraOpenLocation, false) != true) {
+            return
+        }
+        intent.removeExtra(LiveLocationService.extraOpenLocation)
+        LiveLocationBridge.openLocation()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -31,8 +46,27 @@ class MainActivity : FlutterActivity() {
         LiveLocationBridge.channel = liveLocation
         liveLocation.setMethodCallHandler { call, result ->
             when (call.method) {
-                "start" -> startLiveLocation(call.argument<String>("text"), result)
+                "start" -> startLiveLocation(
+                    call.argument<String>("title"),
+                    call.argument<String>("body"),
+                    result,
+                )
                 "stop" -> stopLiveLocation(result)
+                "stopped" -> {
+                    val title = call.argument<String>("title")
+                    val body = call.argument<String>("body")
+                    if (title.isNullOrEmpty() || body.isNullOrEmpty()) {
+                        result.error("stopped_failed", "Missing notification text", null)
+                    } else {
+                        LiveLocationService.showStopped(this, title, body)
+                        result.success(null)
+                    }
+                }
+                "consumeOpenLocation" -> {
+                    val open = LiveLocationBridge.pendingOpenLocation
+                    LiveLocationBridge.pendingOpenLocation = false
+                    result.success(open)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -99,18 +133,21 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun startLiveLocation(text: String?, result: MethodChannel.Result) {
-        if (text.isNullOrEmpty()) {
+    private fun startLiveLocation(
+        title: String?,
+        body: String?,
+        result: MethodChannel.Result,
+    ) {
+        if (title.isNullOrEmpty() || body.isNullOrEmpty()) {
             result.error("start_failed", "Missing notification text", null)
             return
         }
         try {
             ContextCompat.startForegroundService(
                 this,
-                Intent(this, LiveLocationService::class.java).putExtra(
-                    LiveLocationService.extraText,
-                    text,
-                ),
+                Intent(this, LiveLocationService::class.java)
+                    .putExtra(LiveLocationService.extraTitle, title)
+                    .putExtra(LiveLocationService.extraBody, body),
             )
             result.success(null)
         } catch (error: Exception) {

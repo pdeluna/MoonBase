@@ -414,7 +414,7 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 
 **Was parked as:** no `ACCESS_BACKGROUND_LOCATION`, no iOS Always, no location background mode, no foreground service.
 
-**Resolved on `feat/live-location`:** a Live location switch writes `liveUntil` (two hours, or one minute in a debug build) and updates at most every 5 minutes until then. Android runs MoonBase's location foreground service (`FOREGROUND_SERVICE_LOCATION`, `stopWithTask`, no `ACCESS_BACKGROUND_LOCATION`). iOS declares the `location` background mode and keeps the while-in-use indicator. The validator requires that mode and still forbids both Always strings. Geolocator's own location service is still not started (#29).
+**Resolved on `feat/live-location`:** a Live location switch writes `liveUntil` (last movement plus two hours, or three minutes when the debug short-live toggle is on) and updates at most every 10 minutes (one minute with that toggle). Android runs MoonBase's location foreground service (`FOREGROUND_SERVICE_LOCATION`, `stopWithTask`, no `ACCESS_BACKGROUND_LOCATION`). iOS declares the `location` background mode and keeps the while-in-use indicator. The validator requires that mode and still forbids both Always strings. Geolocator's own location service is still not started (#29).
 
 ---
 

@@ -36,6 +36,13 @@ import 'package:moonbase_skeleton/features/location/presentation/widgets/locatio
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/share_location_dialog.dart';
 
+final _sharedFix = DeviceFix(
+  lat: 0,
+  lng: 0,
+  accuracyM: 1,
+  capturedAt: DateTime.utc(2026, 1, 1),
+);
+
 class _MockShare extends Mock implements ShareMyLocation {}
 
 class _MockStop extends Mock implements StopSharingLocation {}
@@ -70,7 +77,7 @@ void main() {
     share = _MockShare();
     stop = _MockStop();
     launched = [];
-    when(() => share(any())).thenAnswer((_) async => const Right(null));
+    when(() => share(any())).thenAnswer((_) async => Right(_sharedFix));
     when(() => stop(any())).thenAnswer((_) async => const Right(null));
   });
 
@@ -405,7 +412,9 @@ void main() {
     );
     expect(tile.value, isTrue);
     expect(tile.onChanged, isNotNull);
-    expect(find.textContaining('live until '), findsOneWidget);
+    expect(find.text(LocationRowTile.liveLabel), findsOneWidget);
+    expect(find.text('updated just now'), findsOneWidget);
+    expect(find.text(LocationTab.liveSubtitle), findsOneWidget);
   });
 
   testWidgets('pull to refresh while live keeps liveUntil', (tester) async {
@@ -475,12 +484,18 @@ class _QuietDeviceLocation implements DeviceLocation {
       const Left(LocationFixUnavailableFailure());
 
   @override
-  Stream<DeviceFix> watchFixes() => const Stream.empty();
+  Stream<DeviceFix> watchFixes({Duration? interval}) => const Stream.empty();
 }
 
 class _QuietLiveService implements LiveLocationForegroundService {
   @override
-  Future<void> start({required String text}) async {}
+  Future<void> start({required String title, required String body}) async {}
+
+  @override
+  Future<void> showStopped({
+    required String title,
+    required String body,
+  }) async {}
 
   @override
   Future<void> stop() async {}

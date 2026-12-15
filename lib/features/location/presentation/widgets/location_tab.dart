@@ -36,6 +36,9 @@ class LocationTab extends ConsumerWidget {
   static const toggleTitle = 'Share my location with this base';
   static const shareSubtitle = 'Updates when you open MoonBase.';
   static const liveTitle = 'Live location';
+  static const liveSubtitle =
+      'Updates every 10 minutes, even with the screen off. '
+      'Turns off after 2 hours without moving.';
   static const nobodyCopy = 'Nobody in this base is sharing their location.';
   static const feedErrorCopy = "Couldn't load locations.";
   static const namesErrorCopy = "Couldn't load names.";
@@ -208,6 +211,7 @@ class _LocationBody extends ConsumerWidget {
                             key: const Key('live-location-switch'),
                             dense: true,
                             title: const Text(LocationTab.liveTitle),
+                            subtitle: const Text(LocationTab.liveSubtitle),
                             value: live,
                             onChanged: !sharing || actions.busy
                                 ? null

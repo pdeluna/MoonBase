@@ -26,13 +26,19 @@ void main() {
       isAndroid: true,
     );
 
-    await service.start(text: 'Sharing live location with Family until 14:30');
+    await service.start(
+      title: 'Sharing live location with Family',
+      body: 'Turns off after 2 hours without moving',
+    );
     await service.stop();
 
     expect(calls.map((call) => call.method).toList(), ['start', 'stop']);
     expect(
       calls.first.arguments,
-      {'text': 'Sharing live location with Family until 14:30'},
+      {
+        'title': 'Sharing live location with Family',
+        'body': 'Turns off after 2 hours without moving',
+      },
     );
   });
 
@@ -65,7 +71,10 @@ void main() {
       isAndroid: false,
     );
 
-    await service.start(text: 'Sharing live location with Family until 14:30');
+    await service.start(
+      title: 'Sharing live location with Family',
+      body: 'Turns off after 2 hours without moving',
+    );
     await service.stop();
 
     expect(calls, isEmpty);
