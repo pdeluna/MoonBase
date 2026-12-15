@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/debug/developer_settings.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
@@ -21,8 +22,7 @@ final locationClockProvider =
 /// One subscription per base, shared by the tab and the auto-refresher.
 final baseLocationFeedProvider =
     StreamProvider.autoDispose.family<LocationFeed, BaseId>(
-  (ref, baseId) =>
-      ref.watch(watchBaseLocationsUseCaseProvider)(baseId: baseId),
+  (ref, baseId) => ref.watch(watchBaseLocationsUseCaseProvider)(baseId: baseId),
 );
 
 /// The base's members, read once per base (no members stream exists, as in
@@ -30,8 +30,9 @@ final baseLocationFeedProvider =
 final locationMembersProvider =
     FutureProvider.autoDispose.family<List<BaseMember>, BaseId>(
   (ref, baseId) async {
-    final result =
-        await ref.read(baseRepositoryProvider).listMembersForBase(baseId: baseId);
+    final result = await ref
+        .read(baseRepositoryProvider)
+        .listMembersForBase(baseId: baseId);
     return result.match((failure) => throw failure, (members) => members);
   },
 );
@@ -64,8 +65,9 @@ final locationAutoRefresherProvider = Provider<LocationAutoRefresher>(
   ),
 );
 
-/// One live share for the signed-in phone. Debug builds use the one-minute
-/// deadline so auto-off can be watched; release builds use two hours.
+/// One live share for the signed-in phone. The short timings apply only when
+/// this is a debug build and the developer toggle is on, read when Live
+/// turns on. A release build does not read the toggle.
 final liveLocationControllerProvider =
     StateNotifierProvider<LiveLocationController, LiveLocationState>(
   (ref) => LiveLocationController(
@@ -75,7 +77,10 @@ final liveLocationControllerProvider =
     device: ref.read(deviceLocationProvider),
     service: MethodChannelLiveLocationService(),
     now: ref.read(locationClockProvider),
-    debugShort: kDebugMode,
+    debugShort: () {
+      if (!kDebugMode) return false;
+      return ref.read(developerSettingsProvider).shortLiveLocation;
+    },
   ),
 );
 

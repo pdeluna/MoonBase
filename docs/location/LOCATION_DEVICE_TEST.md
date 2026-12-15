@@ -27,20 +27,21 @@ Tick each line, and note the build and the date.
 
 ## Live location
 
-Debug installs (`flutter run`, or a debug APK) use a **1 minute** deadline. A release build uses **2 hours**. Android checks are on a physical phone. The iPhone checks wait for the Mac build. The emulator is not used for these.
+Debug installs (`flutter run`, or a debug APK) use the **release timings** unless Profile → Developer → Short live-location test is on. That toggle is off until set, and it is not in a release build. With it on, Live turns off after **3 minutes** still. Android checks are on a physical phone. The iPhone checks wait for the Mac build. The emulator is not used for these.
 
+- [ ] **L27.** A debug install. Profile has a Developer section at the bottom; a release build does not. Short live-location test is off. With it off, Live uses the same window as a release build. Turn it on, then start Live: it turns off after about 3 minutes. Turning the toggle off while that session is running does not change it.
 - [ ] **L15.** Sharing is off. The Live location switch is disabled. A turns sharing on, then Live location. A debug install's notification reads "Sharing live location with <base> until <time>" and has Stop. B's globe and list say "live until HH:MM".
-- [ ] **L16.** A debug install turns Live location on and waits about 1 minute without tapping Stop. The notification goes away. B switches to "last updated …". The location row is still there.
+- [ ] **L16.** With Short live-location test on, A turns Live location on and waits about 3 minutes without tapping Stop. The notification goes away. B switches to "last updated …". The location row is still there.
 - [ ] **L17.** A taps Stop on the notification. The notification goes away. B stops saying "live until" within a few seconds. A's location row remains.
 - [ ] **L18.** A turns Live location off from the switch. Same result as L17.
 - [ ] **L19.** A turns sharing off while live. The row disappears on B, and the notification is gone.
 - [ ] **L20.** A is live, then signs out. The notification is gone. After signing back in, Live location is off and B says "last updated …".
 - [ ] **L21.** A is live, then leaves the base. The notification is gone and the location doc is gone.
 - [ ] **L22.** A turns on airplane mode, then taps Stop. Within about 20 seconds A sees "Saved on this phone…". The notification is already gone. A reconnects, and B stops saying "live until".
-- [ ] **L23.** (Mac day) The iPhone asks with the updated while-in-use sentence, shows the background location indicator while live, and does not ask for Always. After the 1 minute debug deadline, live location stops.
+- [ ] **L23.** (Mac day) The iPhone asks with the updated while-in-use sentence, shows the background location indicator while live, and does not ask for Always. With Short live-location test on, live location stops after about 3 minutes.
 - [ ] **L24.** A turns Live location on, swipes MoonBase away, then reopens it. Live location is off, the switch is off, and B no longer says "live until". The location row is still there.
 - [ ] **L26.** Sharing is on and location permission is already granted. A turns Live location on. The switch stays on, and B says "live until". If the write fails, A sees the failure on the Location tab and the switch stays off.
-- [ ] **L25.** A **release** build on two physical phones. A turns Live location on, locks the screen, and walks for 15–20 minutes. B gets an update about every 5 minutes (at least 3), and A's notification stays up the whole time. A stops it from the notification afterwards. The 2-hour auto-off is L16 on a debug install.
+- [ ] **L25.** A **release** build on two physical phones. A turns Live location on, locks the screen, and walks for 15–20 minutes. B gets an update about every 5 minutes (at least 3), and A's notification stays up the whole time. A stops it from the notification afterwards. The 2-hour auto-off is L16 with Short live-location test on.
 
 ## Bad networks
 

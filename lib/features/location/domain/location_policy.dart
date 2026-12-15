@@ -23,8 +23,8 @@ const Duration kLiveShareMax = Duration(hours: 2);
 /// Least time between live-location writes after the first one.
 const Duration kLiveShareWriteGap = Duration(minutes: 5);
 
-/// Debug builds only. Short enough to watch auto-off on a device.
-const Duration kLiveShareDebugDuration = Duration(minutes: 1);
+/// Stillness window when the debug short-live toggle is on.
+const Duration kLiveShareDebugDuration = Duration(minutes: 3);
 
 /// Background fixes: about 100 m, and a new point only after moving this far.
 const int kLiveDistanceFilterM = 100;
@@ -36,16 +36,16 @@ bool isLiveShare(MemberLocation location, {required DateTime now}) {
   return !liveShareExpired(now: now, liveUntil: until);
 }
 
-/// Deadline stored as `liveUntil`. [debugShort] is for a debug build.
+/// Deadline stored as `liveUntil`. [debugShort] is the debug toggle, read
+/// when a session starts. A debug build with the toggle off uses the
+/// release window.
 DateTime liveUntilFor(DateTime now, {required bool debugShort}) =>
     now.toUtc().add(debugShort ? kLiveShareDebugDuration : kLiveShareMax);
 
 /// The first write is always due. Later writes wait [kLiveShareWriteGap].
 bool liveWriteDue({required DateTime now, DateTime? lastWriteAt}) {
   if (lastWriteAt == null) return true;
-  return !now
-      .toUtc()
-      .isBefore(lastWriteAt.toUtc().add(kLiveShareWriteGap));
+  return !now.toUtc().isBefore(lastWriteAt.toUtc().add(kLiveShareWriteGap));
 }
 
 /// True once [now] has reached [liveUntil]. That instant is already expired.

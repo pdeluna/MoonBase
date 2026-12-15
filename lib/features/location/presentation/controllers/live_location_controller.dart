@@ -56,7 +56,7 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     required DeviceLocation device,
     required LiveLocationForegroundService service,
     required DateTime Function() now,
-    required bool debugShort,
+    required bool Function() debugShort,
     LiveAlarm? alarm,
   })  : _share = share,
         _publish = publish,
@@ -76,7 +76,10 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   final DeviceLocation _device;
   final LiveLocationForegroundService _service;
   final DateTime Function() _now;
-  final bool _debugShort;
+
+  /// Read when [turnOn] starts. A later change does not affect this session.
+  final bool Function() _debugShort;
+  bool _sessionShort = false;
   final LiveAlarm _alarm;
 
   UserId? _uid;
@@ -100,7 +103,8 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   }
 
   /// Starts live sharing. The deadline is [kLiveShareMax], or
-  /// [kLiveShareDebugDuration] when [debugShort] is set.
+  /// [kLiveShareDebugDuration] when [debugShort] returns true at this call.
+  /// That value stays on the session if the toggle changes later.
   Future<Either<Failure, void>> turnOn({
     required BaseId baseId,
     required UserId uid,
@@ -109,7 +113,8 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     if (state.busy || state.isOnFor(baseId)) return const Right(null);
     if (state.liveUntil != null) await turnOff();
     if (!mounted) return const Right(null);
-    final until = liveUntilFor(_now(), debugShort: _debugShort);
+    _sessionShort = _debugShort();
+    final until = liveUntilFor(_now(), debugShort: _sessionShort);
     // The local snapshot of this write can arrive before the future
     // completes. Hold it so reconcile does not clear it as a leftover.
     state = LiveLocationState(busy: true, notice: state.notice);

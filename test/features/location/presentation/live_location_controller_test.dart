@@ -136,15 +136,16 @@ void main() {
   late _Alarm alarm;
   late LiveLocationController controller;
 
-  LiveLocationController build({required bool debugShort}) =>
-      LiveLocationController(
+  var debugShort = false;
+
+  LiveLocationController build() => LiveLocationController(
         share: ShareMyLocation(repo, device),
         publish: PublishLocation(repo),
         clear: ClearLiveLocation(repo),
         device: device,
         service: service,
         now: () => now,
-        debugShort: debugShort,
+        debugShort: () => debugShort,
         alarm: alarm,
       );
 
@@ -160,7 +161,8 @@ void main() {
     device = _Device(fix);
     service = _Service();
     alarm = _Alarm();
-    controller = build(debugShort: false);
+    debugShort = false;
+    controller = build();
   });
 
   tearDown(() {
@@ -206,9 +208,10 @@ void main() {
     expect(repo.shares, [until, until]);
   });
 
-  test('a debug deadline is one minute and the alarm clears it', () async {
+  test('a debug deadline is three minutes and the alarm clears it', () async {
     controller.dispose();
-    controller = build(debugShort: true);
+    debugShort = true;
+    controller = build();
 
     await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
     await settle();
@@ -223,6 +226,27 @@ void main() {
     expect(repo.clears, [1]);
     expect(controller.state.liveUntil, isNull);
     expect(service.stops, greaterThan(0));
+  });
+
+  test('toggling short timings does not change a running session', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    final until = now.add(kLiveShareMax);
+    expect(controller.state.liveUntil, until);
+
+    debugShort = true;
+    device.points.add(fix);
+    await settle();
+    expect(controller.state.liveUntil, until);
+    expect(alarm.delay, kLiveShareMax);
+
+    await controller.turnOff();
+    await settle();
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    expect(controller.state.liveUntil, now.add(kLiveShareDebugDuration));
   });
 
   test('the notification Stop clears liveUntil', () async {

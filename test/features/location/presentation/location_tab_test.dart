@@ -136,7 +136,7 @@ void main() {
               device: _QuietDeviceLocation(),
               service: _QuietLiveService(),
               now: () => now,
-              debugShort: false,
+              debugShort: () => false,
             ),
           ),
           mapsLauncherProvider.overrideWithValue((uri) async {

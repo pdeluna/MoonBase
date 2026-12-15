@@ -136,15 +136,16 @@ void main() {
       );
     });
 
-    test('a normal deadline is two hours and a debug one is one minute', () {
+    test('a normal deadline is two hours and a short one is three minutes', () {
       expect(
         liveUntilFor(now, debugShort: false),
-        now.add(const Duration(hours: 2)),
+        now.add(kLiveShareMax),
       );
       expect(
         liveUntilFor(now, debugShort: true),
-        now.add(const Duration(minutes: 1)),
+        now.add(kLiveShareDebugDuration),
       );
+      expect(kLiveShareDebugDuration, const Duration(minutes: 3));
     });
 
     test('a member is not live once liveUntil is reached', () {
