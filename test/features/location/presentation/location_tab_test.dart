@@ -501,5 +501,9 @@ class _QuietLiveService implements LiveLocationForegroundService {
   Future<void> stop() async {}
 
   @override
-  void listenForStop(void Function() onStop) {}
+  void listenForStop(
+    void Function() onStop, {
+    void Function()? onStartFailed,
+    void Function()? onNotificationsBlocked,
+  }) {}
 }

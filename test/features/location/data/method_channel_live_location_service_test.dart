@@ -60,6 +60,57 @@ void main() {
     expect(stops, 1);
   });
 
+  test('a start that throws tells the listener', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      throw PlatformException(code: 'start_failed');
+    });
+    var failed = 0;
+    final service = MethodChannelLiveLocationService(
+      channel: channel,
+      isAndroid: true,
+    );
+    service.listenForStop(() {}, onStartFailed: () => failed++);
+
+    await service.start(
+      title: 'Sharing live location with Family',
+      body: 'Turns off after 2 hours without moving',
+    );
+
+    expect(failed, 1);
+  });
+
+  test('a start failure and blocked notifications reach the listener',
+      () async {
+    var failed = 0;
+    var blocked = 0;
+    final service = MethodChannelLiveLocationService(
+      channel: channel,
+      isAndroid: true,
+    );
+    service.listenForStop(
+      () {},
+      onStartFailed: () => failed++,
+      onNotificationsBlocked: () => blocked++,
+    );
+
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    await messenger.handlePlatformMessage(
+      liveLocationChannelName,
+      channel.codec.encodeMethodCall(const MethodCall('startFailed')),
+      (_) {},
+    );
+    await messenger.handlePlatformMessage(
+      liveLocationChannelName,
+      channel.codec.encodeMethodCall(const MethodCall('notificationsBlocked')),
+      (_) {},
+    );
+
+    expect(failed, 1);
+    expect(blocked, 1);
+  });
+
   test('iOS does not call the channel', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {

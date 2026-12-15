@@ -1,6 +1,9 @@
 package com.deluna.moonbase
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.core.content.ContextCompat
@@ -149,10 +152,25 @@ class MainActivity : FlutterActivity() {
                     .putExtra(LiveLocationService.extraTitle, title)
                     .putExtra(LiveLocationService.extraBody, body),
             )
+            if (liveNotificationsBlocked()) {
+                LiveLocationBridge.notificationsBlocked()
+            }
             result.success(null)
         } catch (error: Exception) {
             result.error("start_failed", error.message, null)
         }
+    }
+
+    private fun liveNotificationsBlocked(): Boolean {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager != null && !manager.areNotificationsEnabled()) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        }
+        return false
     }
 
     private fun stopLiveLocation(result: MethodChannel.Result) {

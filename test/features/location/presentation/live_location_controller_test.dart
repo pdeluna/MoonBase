@@ -5,6 +5,7 @@ import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
+import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/live_alarm.dart';
@@ -96,6 +97,8 @@ class _Service implements LiveLocationForegroundService {
   final stopped = <({String title, String body})>[];
   var stops = 0;
   void Function()? onStop;
+  void Function()? onStartFailed;
+  void Function()? onNotificationsBlocked;
 
   @override
   Future<void> start({required String title, required String body}) async {
@@ -114,7 +117,15 @@ class _Service implements LiveLocationForegroundService {
   }
 
   @override
-  void listenForStop(void Function() onStop) => this.onStop = onStop;
+  void listenForStop(
+    void Function() onStop, {
+    void Function()? onStartFailed,
+    void Function()? onNotificationsBlocked,
+  }) {
+    this.onStop = onStop;
+    this.onStartFailed = onStartFailed;
+    this.onNotificationsBlocked = onNotificationsBlocked;
+  }
 }
 
 class _Alarm implements LiveAlarm {
@@ -393,6 +404,38 @@ void main() {
 
     expect(repo.clears, [1]);
     expect(controller.state.isOnFor(baseId), isFalse);
+    expect(service.stopped, isEmpty);
+  });
+
+  test('a foreground start failure turns live off and shows it', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    service.onStartFailed!.call();
+    await settle();
+
+    expect(controller.state.isOnFor(baseId), isFalse);
+    expect(
+      controller.state.notice!.failure,
+      isA<LiveLocationStartFailure>(),
+    );
+    expect(repo.clears, [1]);
+    expect(service.stopped, isEmpty);
+  });
+
+  test('notifications off keeps live on and shows a notice', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    service.onNotificationsBlocked!.call();
+    await settle();
+
+    expect(controller.state.isOnFor(baseId), isTrue);
+    expect(
+      controller.state.notice!.failure,
+      isA<LiveLocationNotificationsFailure>(),
+    );
+    expect(repo.clears, isEmpty);
   });
 
   test('a stale feed does not restart a share that just stopped', () async {

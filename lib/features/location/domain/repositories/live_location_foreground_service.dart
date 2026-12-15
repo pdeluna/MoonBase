@@ -14,6 +14,12 @@ abstract class LiveLocationForegroundService {
   /// does nothing there.
   Future<void> showStopped({required String title, required String body});
 
-  /// The notification Stop action calls [onStop].
-  void listenForStop(void Function() onStop);
+  /// The notification Stop action calls [onStop]. [onStartFailed] runs when
+  /// Android could not start the foreground service. [onNotificationsBlocked]
+  /// runs when notifications are off; the service still starts.
+  void listenForStop(
+    void Function() onStop, {
+    void Function()? onStartFailed,
+    void Function()? onNotificationsBlocked,
+  });
 }

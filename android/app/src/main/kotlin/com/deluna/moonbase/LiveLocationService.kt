@@ -33,6 +33,7 @@ class LiveLocationService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
             )
         } catch (error: Exception) {
+            LiveLocationBridge.startFailed()
             stopSelf()
         }
         return START_NOT_STICKY
@@ -44,16 +45,7 @@ class LiveLocationService : Service() {
     }
 
     private fun buildNotification(title: String, body: String): Notification {
-        val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                channelName,
-                NotificationManager.IMPORTANCE_LOW,
-            )
-            channel.description = channelDescription
-            manager.createNotificationChannel(channel)
-        }
+        ensureChannel(this)
         val stop = PendingIntent.getService(
             this,
             1,
@@ -65,14 +57,16 @@ class LiveLocationService : Service() {
             .setContentTitle(title)
             .setContentText(body)
             .setOngoing(true)
+            .setSilent(true)
             .addAction(0, "Stop", stop)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
     }
 
     companion object {
         const val notificationId = 257
-        const val channelId = "moonbase_live_location"
+        const val channelId = "moonbase_live_location_v2"
+        const val legacyChannelId = "moonbase_live_location"
         const val channelName = "Live location"
         const val channelDescription = "Shown while live location is on."
         const val extraTitle = "title"
@@ -82,17 +76,24 @@ class LiveLocationService : Service() {
         const val actionStop = "com.deluna.moonbase.action.STOP_LIVE_LOCATION"
         const val actionOpenLocation = "com.deluna.moonbase.action.OPEN_LIVE_LOCATION"
 
-        fun showStopped(context: android.content.Context, title: String, body: String) {
+        fun ensureChannel(context: android.content.Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager = context.getSystemService(NotificationManager::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(
-                    channelId,
-                    channelName,
-                    NotificationManager.IMPORTANCE_LOW,
-                )
-                channel.description = channelDescription
-                manager.createNotificationChannel(channel)
-            }
+            manager.deleteNotificationChannel(legacyChannelId)
+            val channel = NotificationChannel(
+                channelId,
+                channelName,
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
+            channel.description = channelDescription
+            channel.setSound(null, null)
+            channel.enableVibration(false)
+            manager.createNotificationChannel(channel)
+        }
+
+        fun showStopped(context: android.content.Context, title: String, body: String) {
+            ensureChannel(context)
+            val manager = context.getSystemService(NotificationManager::class.java)
             val open = PendingIntent.getActivity(
                 context,
                 2,
@@ -107,6 +108,7 @@ class LiveLocationService : Service() {
                 .setContentTitle(title)
                 .setContentText(body)
                 .setAutoCancel(true)
+                .setSilent(true)
                 .setContentIntent(open)
                 .build()
             manager.notify(stoppedNotificationId, notification)

@@ -7,6 +7,7 @@ import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/domain/live_alarm.dart';
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
 import 'package:moonbase_skeleton/features/location/domain/repositories/device_location.dart';
@@ -73,7 +74,18 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
         _alarm = alarm ?? TimerLiveAlarm(),
         _flushAlarm = flushAlarm ?? TimerLiveAlarm(),
         super(const LiveLocationState()) {
-    service.listenForStop(() => unawaited(turnOff()));
+    service.listenForStop(
+      () => unawaited(turnOff()),
+      onStartFailed: () {
+        if (state.liveUntil == null) return;
+        _fail(const LiveLocationStartFailure());
+        unawaited(turnOff());
+      },
+      onNotificationsBlocked: () {
+        if (state.liveUntil == null) return;
+        _fail(const LiveLocationNotificationsFailure());
+      },
+    );
   }
 
   final ShareMyLocation _share;

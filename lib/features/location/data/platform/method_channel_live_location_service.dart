@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:moonbase_skeleton/core/error_mapper.dart';
 import 'package:moonbase_skeleton/features/location/domain/repositories/live_location_foreground_service.dart';
 
 const String liveLocationChannelName = 'moonbase/live_location';
@@ -24,14 +25,18 @@ class MethodChannelLiveLocationService
   final MethodChannel _channel;
   final bool _isAndroid;
   final void Function()? _onOpenLocation;
+  void Function()? _onStartFailed;
 
   @override
-  Future<void> start({required String title, required String body}) {
-    if (!_isAndroid) return Future<void>.value();
-    return _channel.invokeMethod<void>('start', <String, String>{
-      'title': title,
-      'body': body,
-    });
+  Future<void> start({required String title, required String body}) async {
+    if (!_isAndroid) return;
+    final result = await guard<void>(
+      () => _channel.invokeMethod<void>('start', <String, String>{
+        'title': title,
+        'body': body,
+      }),
+    );
+    if (result.isLeft) _onStartFailed?.call();
   }
 
   @override
@@ -50,13 +55,22 @@ class MethodChannelLiveLocationService
   }
 
   @override
-  void listenForStop(void Function() onStop) {
+  void listenForStop(
+    void Function() onStop, {
+    void Function()? onStartFailed,
+    void Function()? onNotificationsBlocked,
+  }) {
+    _onStartFailed = onStartFailed;
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'notificationStop':
           onStop();
         case 'openLocation':
           _onOpenLocation?.call();
+        case 'startFailed':
+          onStartFailed?.call();
+        case 'notificationsBlocked':
+          onNotificationsBlocked?.call();
       }
     });
     if (!_isAndroid || _onOpenLocation == null) return;

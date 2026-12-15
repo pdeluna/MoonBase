@@ -18,4 +18,12 @@ object LiveLocationBridge {
         pendingOpenLocation = true
         channel?.invokeMethod("openLocation", null)
     }
+
+    fun startFailed() {
+        channel?.invokeMethod("startFailed", null)
+    }
+
+    fun notificationsBlocked() {
+        channel?.invokeMethod("notificationsBlocked", null)
+    }
 }
