@@ -171,6 +171,7 @@ void main() {
     await pumpTab(tester, locations: [at('mom')]);
 
     expect(switchValue(tester), isFalse);
+    expect(find.text(LocationTab.shareSubtitle), findsOneWidget);
   });
 
   testWidgets('the switch reads the feed: on with my doc', (tester) async {

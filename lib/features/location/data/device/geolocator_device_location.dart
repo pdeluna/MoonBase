@@ -13,7 +13,8 @@ import 'package:moonbase_skeleton/features/location/domain/repositories/device_l
 
 /// [DeviceLocation] on geolocator.
 ///
-/// [currentFix] is one foreground reading. [watchFixes] is the live-sharing
+/// [currentFix] uses a last-known fix at most [kLastKnownMaxAge] old, and
+/// starts GPS only when there isn't one. [watchFixes] is the live-sharing
 /// stream: about 100 m, iOS background updates on, no Always permission.
 ///
 /// Everything runs inside `guard()`. Geolocator's own exceptions, and the
@@ -61,6 +62,11 @@ class GeolocatorDeviceLocation implements DeviceLocation {
       .map(_toFix);
 
   Future<DeviceFix> _fix() async {
+    final last = await _platform.getLastKnownPosition();
+    if (last != null &&
+        _now().difference(last.timestamp.toUtc()) <= kLastKnownMaxAge) {
+      return _toFix(last);
+    }
     try {
       final position = await _platform.getCurrentPosition(
         locationSettings: const LocationSettings(
@@ -70,11 +76,6 @@ class GeolocatorDeviceLocation implements DeviceLocation {
       );
       return _toFix(position);
     } on TimeoutException {
-      final last = await _platform.getLastKnownPosition();
-      if (last != null &&
-          _now().difference(last.timestamp.toUtc()) <= kLastKnownMaxAge) {
-        return _toFix(last);
-      }
       throw const LocationFixUnavailableFailure();
     } on LocationServiceDisabledException {
       throw const LocationServicesOffFailure();

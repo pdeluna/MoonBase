@@ -9,7 +9,7 @@ const Duration kStaleAfter = Duration(minutes: 60);
 
 /// D3: the least time between automatic refreshes (resume or a base
 /// change) for one base. Turning sharing on and pull-to-refresh skip it.
-const Duration kAutoRefreshThrottle = Duration(minutes: 2);
+const Duration kAutoRefreshThrottle = Duration(minutes: 10);
 
 /// How long to wait for a fresh fix before falling back (data layer).
 const Duration kFixTimeLimit = Duration(seconds: 10);

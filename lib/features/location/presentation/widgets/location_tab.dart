@@ -34,6 +34,7 @@ class LocationTab extends ConsumerWidget {
 
   static const noBaseCopy = 'Pick a base to see who is sharing their location.';
   static const toggleTitle = 'Share my location with this base';
+  static const shareSubtitle = 'Updates when you open MoonBase.';
   static const liveTitle = 'Live location';
   static const nobodyCopy = 'Nobody in this base is sharing their location.';
   static const feedErrorCopy = "Couldn't load locations.";
@@ -181,6 +182,7 @@ class _LocationBody extends ConsumerWidget {
                             key: const Key('location-sharing-switch'),
                             dense: true,
                             title: const Text(LocationTab.toggleTitle),
+                            subtitle: const Text(LocationTab.shareSubtitle),
                             value: sharing,
                             onChanged: actions.busy
                                 ? null

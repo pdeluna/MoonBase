@@ -183,6 +183,7 @@ void main() {
     });
 
     test('at most once per throttle window, per base', () async {
+      expect(kAutoRefreshThrottle, const Duration(minutes: 10));
       expect(await refresh(), isTrue);
 
       now = now.add(kAutoRefreshThrottle - const Duration(seconds: 1));

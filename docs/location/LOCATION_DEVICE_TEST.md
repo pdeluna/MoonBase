@@ -20,8 +20,8 @@ Tick each line, and note the build and the date.
 
 ## Automatic refresh
 
-- [ ] **L9.** A is sharing, not live. A sends MoonBase to the background for more than 2 minutes, moves a little, and reopens it. On B, A's row resets to "last updated just now".
-- [ ] **L10.** A reopens MoonBase again within 2 minutes. On B, A's time keeps aging, because there was no new write.
+- [ ] **L9.** A is sharing, not live. A sends MoonBase to the background for more than 10 minutes, moves a little, and reopens it. On B, A's row resets to "last updated just now".
+- [ ] **L10.** A reopens MoonBase again within 10 minutes. On B, A's time keeps aging, because there was no new write. A fresh last-known fix (under 2 minutes old) is what gets posted; GPS does not have to start.
 - [ ] **L11.** A shares in base X only, then switches to base Y. Nothing is written in Y (check the console).
 - [ ] **L12.** A force-quits MoonBase while sharing but not live. On B, A's row keeps aging and never updates.
 

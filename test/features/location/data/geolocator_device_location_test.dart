@@ -56,6 +56,9 @@ void main() {
   void timesOut() =>
       positionAnswers(() async => throw TimeoutException('no fix'));
 
+  void noRecentFix() =>
+      when(() => platform.getLastKnownPosition()).thenAnswer((_) async => null);
+
   Failure leftOf(Either<Failure, DeviceFix> e) =>
       e.match((f) => f, (_) => fail('expected Left, got Right'));
 
@@ -76,6 +79,7 @@ void main() {
   test('granted: the fix carries the position\'s own time, in UTC', () async {
     servicesOn();
     permissionIs(LocationPermission.whileInUse);
+    noRecentFix();
     final taken = now.subtract(const Duration(seconds: 3));
     positionAnswers(() async => position(at: taken, accuracy: 15));
 
@@ -96,6 +100,7 @@ void main() {
   test('asks for high accuracy with the policy time limit', () async {
     servicesOn();
     permissionIs(LocationPermission.always);
+    noRecentFix();
     positionAnswers(() async => position(at: now));
 
     await location.currentFix(mayAskPermission: false);
@@ -113,6 +118,7 @@ void main() {
     test('denied and allowed to ask: asks once, then gets the fix', () async {
       servicesOn();
       permissionIs(LocationPermission.denied);
+      noRecentFix();
       when(() => platform.requestPermission())
           .thenAnswer((_) async => LocationPermission.whileInUse);
       positionAnswers(() async => position(at: now));
@@ -158,10 +164,9 @@ void main() {
     setUp(() {
       servicesOn();
       permissionIs(LocationPermission.whileInUse);
-      timesOut();
     });
 
-    test('a last-known fix within the limit is used, with its own time',
+    test('a last-known fix within the limit is used and GPS stays off',
         () async {
       final taken = now.subtract(kLastKnownMaxAge);
       when(() => platform.getLastKnownPosition())
@@ -170,9 +175,15 @@ void main() {
       final fix = rightOf(await location.currentFix(mayAskPermission: false));
 
       expect(fix.capturedAt, taken);
+      verifyNever(
+        () => platform.getCurrentPosition(
+          locationSettings: any(named: 'locationSettings'),
+        ),
+      );
     });
 
     test('an older last-known fix is refused', () async {
+      timesOut();
       when(() => platform.getLastKnownPosition()).thenAnswer(
         (_) async => position(
           at: now.subtract(kLastKnownMaxAge + const Duration(seconds: 1)),
@@ -185,10 +196,11 @@ void main() {
     });
 
     test('no last-known fix: unavailable, never a network timeout', () async {
-      when(() => platform.getLastKnownPosition())
-          .thenAnswer((_) async => null);
+      timesOut();
+      when(() => platform.getLastKnownPosition()).thenAnswer((_) async => null);
 
-      final failure = leftOf(await location.currentFix(mayAskPermission: false));
+      final failure =
+          leftOf(await location.currentFix(mayAskPermission: false));
 
       expect(failure, isA<LocationFixUnavailableFailure>());
       expect(failure, isNot(isA<NetworkTimeoutFailure>()));
@@ -199,6 +211,7 @@ void main() {
       () async {
     servicesOn();
     permissionIs(LocationPermission.whileInUse);
+    noRecentFix();
     positionAnswers(
       () async => throw const LocationServiceDisabledException(),
     );
