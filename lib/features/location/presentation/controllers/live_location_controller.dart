@@ -47,7 +47,8 @@ class LiveLocationState {
 /// Live sharing starts only from [turnOn]. The first write happens
 /// immediately. A later position or a new deadline waits [kLiveShareWriteGap],
 /// and a timer writes it when that gap elapses. A move whose stored
-/// deadline would lapse before the next allowed write is written at once.
+/// deadline would lapse before the next allowed write is written at once,
+/// and that write drops any position still waiting for the gap.
 /// A second timer stops at [liveUntil], or at the hard cap if that comes
 /// first. Stop removes the field and leaves the location doc, except
 /// [halt], which only stops this phone because the caller is about to
@@ -374,6 +375,9 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
           (_lastWriteAt ?? _now()).add(liveWriteGap(debugShort: _sessionShort));
       final stored = _writtenUntil;
       if (stored != null && !stored.isAfter(nextAllowed)) {
+        _pendingFix = null;
+        _pendingUntil = null;
+        _flushAlarm.cancel();
         await _write(fix, deadline);
         return;
       }

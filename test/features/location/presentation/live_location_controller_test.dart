@@ -21,6 +21,7 @@ import 'package:moonbase_skeleton/features/location/presentation/live_location_c
 
 class _Repo implements LocationRepository {
   final shares = <DateTime?>[];
+  final fixes = <DeviceFix>[];
   final clears = <int>[];
   Failure? nextClearFailure;
   Failure? shareFailure;
@@ -38,6 +39,7 @@ class _Repo implements LocationRepository {
     DateTime? liveUntil,
   }) async {
     shares.add(liveUntil);
+    fixes.add(fix);
     final gate = shareGate;
     if (gate != null) await gate.future;
     final failure = shareFailure;
@@ -288,6 +290,42 @@ void main() {
 
     expect(repo.shares, hasLength(3));
     expect(repo.shares.last, now.add(kLiveShareMax));
+  });
+
+  test('an immediate move drops the queued heartbeat', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+    final stored = controller.state.liveUntil!;
+
+    now = now.add(const Duration(minutes: 110));
+    device.points.add(fix);
+    await settle();
+    expect(repo.shares, [stored, stored]);
+
+    now = now.add(const Duration(minutes: 1));
+    device.points.add(fix);
+    await settle();
+    expect(repo.shares, [stored, stored]);
+    expect(flush.fire, isNotNull);
+
+    now = now.add(const Duration(minutes: 1));
+    final moved = at(fix.lat + 0.003);
+    device.points.add(moved);
+    await settle();
+
+    final deadline = now.add(kLiveShareMax);
+    expect(repo.shares, hasLength(3));
+    expect(repo.fixes.last.lat, moved.lat);
+    expect(repo.shares.last, deadline);
+    expect(flush.fire, isNull);
+
+    now = now.add(kLiveShareWriteGap);
+    flush.fire?.call();
+    await settle();
+
+    expect(repo.shares, hasLength(3));
+    expect(repo.fixes.last.lat, moved.lat);
+    expect(repo.shares.last, deadline);
   });
 
   test('jitter inside 250 m does not extend liveUntil', () async {

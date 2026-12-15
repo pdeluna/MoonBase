@@ -58,6 +58,7 @@ class LiveLocationService : Service() {
             .setContentText(body)
             .setOngoing(true)
             .setSilent(true)
+            .setContentIntent(openLocationIntent(this, 3))
             .addAction(0, "Stop", stop)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
@@ -91,18 +92,23 @@ class LiveLocationService : Service() {
             manager.createNotificationChannel(channel)
         }
 
+        fun openLocationIntent(
+            context: android.content.Context,
+            requestCode: Int,
+        ): PendingIntent = PendingIntent.getActivity(
+            context,
+            requestCode,
+            Intent(context, MainActivity::class.java)
+                .setAction(actionOpenLocation)
+                .putExtra(extraOpenLocation, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         fun showStopped(context: android.content.Context, title: String, body: String) {
             ensureChannel(context)
             val manager = context.getSystemService(NotificationManager::class.java)
-            val open = PendingIntent.getActivity(
-                context,
-                2,
-                Intent(context, MainActivity::class.java)
-                    .setAction(actionOpenLocation)
-                    .putExtra(extraOpenLocation, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            val open = openLocationIntent(context, 2)
             val notification = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_live_location)
                 .setContentTitle(title)
