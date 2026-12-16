@@ -151,17 +151,41 @@ class _UnusedMediaStorage implements MediaStorage {
   Future<void> delete(String key) async {}
 }
 
+class _ChatHarness extends StatefulWidget {
+  const _ChatHarness();
+
+  @override
+  State<_ChatHarness> createState() => _ChatHarnessState();
+}
+
+class _ChatHarnessState extends State<_ChatHarness> {
+  bool showChat = true;
+
+  void setVisible(bool show) => setState(() => showChat = show);
+
+  @override
+  Widget build(BuildContext context) =>
+      showChat ? const ChatScreen() : const SizedBox.shrink();
+}
+
+void _setChatVisible(WidgetTester tester, bool show) {
+  tester.state<_ChatHarnessState>(find.byType(_ChatHarness)).setVisible(show);
+}
+
 Future<void> _pumpChat(
   WidgetTester tester, {
   required _OptionsRepo repo,
   required User me,
   required Base base,
+  StateProvider<Base>? selectedBase,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         ...idleCallProviderOverrides(),
-        effectiveSelectedBaseProvider.overrideWith((ref) => base),
+        effectiveSelectedBaseProvider.overrideWith(
+          (ref) => selectedBase == null ? base : ref.watch(selectedBase),
+        ),
         currentUserProvider.overrideWith((ref) => AsyncValue<User?>.data(me)),
         basesListProvider.overrideWith((ref) async => [base]),
         memberPresentationProvider.overrideWith(
@@ -188,7 +212,7 @@ Future<void> _pumpChat(
               ),
             )),
       ],
-      child: const MaterialApp(home: ChatScreen()),
+      child: const MaterialApp(home: _ChatHarness()),
     ),
   );
   await tester.pump();
@@ -420,5 +444,133 @@ void main() {
     );
     expect(find.text('Delete this message for everyone?'), findsNothing);
     expect(repo.deleteCalls, isEmpty);
+  });
+
+  TextEditingController composer(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).controller!;
+
+  testWidgets('typing keeps the cursor at the insertion point', (tester) async {
+    final repo = _OptionsRepo(messages: const []);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.enterText(find.byType(TextField), 'Hello');
+    await tester.pump();
+    composer(tester).selection = const TextSelection.collapsed(offset: 2);
+
+    await tester.showKeyboard(find.byType(TextField));
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'HeXllo',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    await tester.pump();
+
+    expect(composer(tester).text, 'HeXllo');
+    expect(
+        composer(tester).selection, const TextSelection.collapsed(offset: 3));
+  });
+
+  testWidgets('leaving the tab restores this base draft', (tester) async {
+    final repo = _OptionsRepo(messages: [otherText()]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.longPress(find.text('theirs'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(MessageActionsSheet.replyKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'keep me');
+    await tester.pump();
+
+    _setChatVisible(tester, false);
+    await tester.pump();
+    _setChatVisible(tester, true);
+    await tester.pump();
+    await tester.pump();
+
+    expect(composer(tester).text, 'keep me');
+    expect(find.textContaining('Replying to'), findsOneWidget);
+  });
+
+  testWidgets('each base keeps its own draft', (tester) async {
+    final repo = _OptionsRepo(messages: const []);
+    final other = Base(
+      id: const BaseId('b2'),
+      name: 'Base 2',
+      ownerUserId: const UserId('me'),
+      createdAt: DateTime(2026),
+    );
+    final selected = StateProvider<Base>((ref) => baseOwnedByMe);
+    await _pumpChat(
+      tester,
+      repo: repo,
+      me: me,
+      base: baseOwnedByMe,
+      selectedBase: selected,
+    );
+
+    await tester.enterText(find.byType(TextField), 'for family');
+    await tester.pump();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChatScreen)),
+    );
+    container.read(selected.notifier).state = other;
+    await tester.pump();
+    await tester.pump();
+    expect(composer(tester).text, isEmpty);
+
+    await tester.enterText(find.byType(TextField), 'for other');
+    await tester.pump();
+
+    container.read(selected.notifier).state = baseOwnedByMe;
+    await tester.pump();
+    await tester.pump();
+    expect(composer(tester).text, 'for family');
+
+    container.read(selected.notifier).state = other;
+    await tester.pump();
+    await tester.pump();
+    expect(composer(tester).text, 'for other');
+  });
+
+  testWidgets('send clears the draft', (tester) async {
+    final repo = _OptionsRepo(messages: const []);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.enterText(find.byType(TextField), 'bye');
+    await tester.pump();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+
+    _setChatVisible(tester, false);
+    await tester.pump();
+    _setChatVisible(tester, true);
+    await tester.pump();
+    await tester.pump();
+    expect(composer(tester).text, isEmpty);
+  });
+
+  testWidgets('leaving during an edit keeps the previous draft',
+      (tester) async {
+    final repo = _OptionsRepo(messages: [ownText()]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.enterText(find.byType(TextField), 'draft text');
+    await tester.pump();
+    await tester.longPress(find.text('mine'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(MessageActionsSheet.editKey));
+    await tester.pumpAndSettle();
+    expect(composer(tester).text, 'mine');
+
+    _setChatVisible(tester, false);
+    await tester.pump();
+    _setChatVisible(tester, true);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Editing message'), findsNothing);
+    expect(composer(tester).text, 'draft text');
   });
 }

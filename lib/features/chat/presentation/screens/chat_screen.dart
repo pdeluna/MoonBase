@@ -18,6 +18,7 @@ import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/delete_message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/edit_message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/message_mutation_copy.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_draft.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_screen_vm_provider.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/viewmodels/chat_screen_vm.dart';
@@ -57,6 +58,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   String? _loadedBaseId;
 
+  /// Base whose draft is currently in [_messageController]. Null until the
+  /// first open (or the frame a base switch applies the next draft).
+  String? _draftBaseId;
+
+  /// Uids recorded for the open draft. Written with the text; mentions fill
+  /// this when the composer inserts one.
+  final List<String> _mentionUids = <String>[];
+
+  /// True while a programmatic controller edit must not overwrite the draft.
+  bool _suppressDraftWrite = false;
+
   /// Parent-owned list of staged attachments; the dumb composer renders it
   /// and emits stage / unstage intents we route through here. Handed to the
   /// pending message on send (the outbox entry owns the staged keys from
@@ -73,19 +85,138 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   static const offlineMutationCopy =
       "You're offline. Try again when you're connected.";
 
-  void _clearComposerContext({bool clearText = false}) {
-    setState(() {
-      _replyTo = null;
-      _editing = null;
-      if (clearText) _messageController.clear();
+  @override
+  void initState() {
+    super.initState();
+    _messageController.addListener(_onComposerChanged);
+  }
+
+  void _onComposerChanged() {
+    final baseId = _draftBaseId;
+    if (baseId == null) return;
+    _writeDraft(baseId);
+  }
+
+  void _writeDraft(String baseId) {
+    if (_suppressDraftWrite || _editing != null) return;
+    ref.read(chatDraftsProvider.notifier).write(
+          baseId,
+          ChatDraft(
+            text: _messageController.text,
+            mentionUids: List<String>.unmodifiable(_mentionUids),
+            replyToId: _replyTo?.id.value,
+          ),
+        );
+  }
+
+  void _clearDraft(String baseId) {
+    ref.read(chatDraftsProvider.notifier).clear(baseId);
+  }
+
+  /// Copies [baseId]'s draft into the composer. Does not watch the store.
+  void _loadDraft(String baseId) {
+    if (!mounted || _editing != null) return;
+    final draft = ref.read(chatDraftsProvider.notifier).read(baseId);
+    _suppressDraftWrite = true;
+    if (_messageController.text != draft.text) {
+      _messageController.value = TextEditingValue(
+        text: draft.text,
+        selection: TextSelection.collapsed(offset: draft.text.length),
+      );
+    }
+    _mentionUids
+      ..clear()
+      ..addAll(draft.mentionUids);
+    _suppressDraftWrite = false;
+
+    Message? reply;
+    if (draft.replyToId != null) {
+      final messages = ref.read(chatScreenVmProvider).messages;
+      for (final message in messages) {
+        if (message.id.value == draft.replyToId) {
+          reply = message;
+          break;
+        }
+      }
+    }
+    if (_replyTo?.id.value != reply?.id.value) {
+      setState(() => _replyTo = reply);
+    }
+  }
+
+  /// Attaches a restored reply once the feed contains it. Read, not watched.
+  void _resolveDraftReply(List<Message> messages) {
+    if (_editing != null) return;
+    final baseId = _draftBaseId;
+    if (baseId == null) return;
+    final id = ref.read(chatDraftsProvider.notifier).read(baseId).replyToId;
+    if (_replyTo?.id.value == id) return;
+    Message? reply;
+    if (id != null) {
+      for (final message in messages) {
+        if (message.id.value == id) {
+          reply = message;
+          break;
+        }
+      }
+      if (reply == null) return;
+    }
+    final resolved = reply;
+    scheduleMicrotask(() {
+      if (!mounted || _editing != null) return;
+      if (_replyTo?.id.value == resolved?.id.value) return;
+      setState(() => _replyTo = resolved);
     });
   }
 
+  void _scheduleDraftLoad(String baseId) {
+    if (_draftBaseId == baseId) return;
+    _draftBaseId = baseId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _draftBaseId != baseId || _editing != null) return;
+      _loadDraft(baseId);
+    });
+  }
+
+  void _clearComposerContext({bool clearText = false}) {
+    final wasEditing = _editing != null;
+    final baseId = _draftBaseId;
+    setState(() {
+      _replyTo = null;
+      _editing = null;
+    });
+    if (wasEditing && baseId != null) {
+      _loadDraft(baseId);
+      return;
+    }
+    if (clearText) {
+      _suppressDraftWrite = true;
+      _messageController.clear();
+      _suppressDraftWrite = false;
+    }
+    if (baseId != null) _writeDraft(baseId);
+  }
+
   void _beginReply(Message message) {
+    final wasEditing = _editing != null;
+    final baseId = _draftBaseId;
     setState(() {
       _editing = null;
       _replyTo = message;
     });
+    if (wasEditing && baseId != null) {
+      final draft = ref.read(chatDraftsProvider.notifier).read(baseId);
+      _suppressDraftWrite = true;
+      _messageController.value = TextEditingValue(
+        text: draft.text,
+        selection: TextSelection.collapsed(offset: draft.text.length),
+      );
+      _mentionUids
+        ..clear()
+        ..addAll(draft.mentionUids);
+      _suppressDraftWrite = false;
+    }
+    if (baseId != null) _writeDraft(baseId);
   }
 
   void _beginEdit(Message message) {
@@ -101,17 +232,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _replyTo = null;
       _editing = message;
       _stagedMedia = const <MediaRef>[];
-      _messageController.text = message.content;
-      _messageController.selection = TextSelection.collapsed(
-        offset: _messageController.text.length,
-      );
     });
+    // Edit text must not land in the draft. The listener sees [_editing].
+    _messageController.text = message.content;
+    _messageController.selection = TextSelection.collapsed(
+      offset: _messageController.text.length,
+    );
   }
 
   bool _isOffline(ChatScreenVM vm) => vm.freshness == ChatFreshness.cached;
 
   @override
   void dispose() {
+    _messageController.removeListener(_onComposerChanged);
     _messageController.dispose();
     super.dispose();
   }
@@ -196,11 +329,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     final mediaToSend = _stagedMedia;
     final replyToId = _replyTo?.id;
+    final baseId = _draftBaseId;
+    _suppressDraftWrite = true;
     _messageController.clear();
+    _mentionUids.clear();
+    _suppressDraftWrite = false;
     setState(() {
       _stagedMedia = const <MediaRef>[];
       _replyTo = null;
     });
+    if (baseId != null) _clearDraft(baseId);
 
     unawaited(
       ref.read(chatControllerProvider.notifier).send(
@@ -432,12 +570,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     // ref.listen must be called from build; handles base changes
     ref.listen<Base?>(effectiveSelectedBaseProvider, (previous, next) {
+      if (previous != null &&
+          _editing == null &&
+          _draftBaseId == previous.id.value) {
+        _writeDraft(previous.id.value);
+      }
+      if (_editing != null) {
+        _editing = null;
+        _replyTo = null;
+      }
       if (next == null) {
         _loadedBaseId = null;
+        _draftBaseId = null;
         ref.read(chatControllerProvider.notifier).stop();
         ref.read(reactionControllerProvider.notifier).stop();
         return;
       }
+      if (previous?.id != next.id) _draftBaseId = null;
       _loadedBaseId = next.id.value;
       loadBase(next.id.value);
     });
@@ -466,13 +615,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // _syncStage defers via scheduleMicrotask so this is safe during build.
     ref.listen<List<Message>>(
       chatScreenVmProvider.select((vm) => vm.messages),
-      (previous, next) => _syncStage(next),
+      (previous, next) {
+        _syncStage(next);
+        _resolveDraftReply(next);
+      },
     );
     _syncStage(vm.messages);
+    _resolveDraftReply(vm.messages);
 
     // Initial load when opening chat with a base already selected (only once per base)
     if (vm.hasSelectedBase) {
       final baseId = vm.selectedBase!.id.value;
+      _scheduleDraftLoad(baseId);
       if (_loadedBaseId != baseId) {
         _loadedBaseId = baseId;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -481,6 +635,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
     } else {
       _loadedBaseId = null;
+      _draftBaseId = null;
     }
 
     // One-shot on screen entry only — do NOT invalidate every rebuild
