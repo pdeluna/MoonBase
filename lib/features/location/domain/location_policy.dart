@@ -43,6 +43,10 @@ const Duration kLiveShareDebugCap = Duration(minutes: 10);
 /// accuracy jitter stays inside it.
 const double kLiveMovementM = 250;
 
+/// A live fix rougher than this is a cell-tower guess. It is not movement
+/// and it does not replace the pin.
+const double kLiveCoarseFixM = 500;
+
 /// iOS distance filter. Android live fixes use a time interval instead.
 const int kLiveDistanceFilterM = 100;
 

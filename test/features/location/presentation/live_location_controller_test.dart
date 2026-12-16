@@ -328,6 +328,63 @@ void main() {
     expect(repo.shares.last, deadline);
   });
 
+  test('a 1 km-accuracy fix 1 km away does not extend Live', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+    final until = controller.state.liveUntil!;
+
+    now = now.add(const Duration(minutes: 5));
+    device.points.add(
+      DeviceFix(
+        lat: fix.lat + 0.009,
+        lng: fix.lng,
+        accuracyM: 1000,
+        capturedAt: now,
+      ),
+    );
+    await settle();
+
+    expect(controller.state.liveUntil, until);
+    expect(repo.shares, [until]);
+    expect(repo.fixes.last.lat, fix.lat);
+
+    now = now.add(kLiveShareWriteGap);
+    device.points.add(
+      DeviceFix(
+        lat: fix.lat + 0.009,
+        lng: fix.lng,
+        accuracyM: 1000,
+        capturedAt: now,
+      ),
+    );
+    await settle();
+
+    expect(controller.state.liveUntil, until);
+    expect(repo.shares.last, until);
+    expect(repo.fixes.last.lat, fix.lat);
+    expect(repo.fixes.last.lng, fix.lng);
+    expect(repo.fixes.last.accuracyM, fix.accuracyM);
+    expect(repo.fixes.last.capturedAt, now);
+  });
+
+  test('a 50 m-accuracy fix 300 m away extends Live', () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+
+    now = now.add(const Duration(minutes: 5));
+    device.points.add(
+      DeviceFix(
+        lat: fix.lat + 0.0027,
+        lng: fix.lng,
+        accuracyM: 50,
+        capturedAt: now,
+      ),
+    );
+    await settle();
+
+    expect(controller.state.liveUntil, now.add(kLiveShareMax));
+  });
+
   test('jitter inside 250 m does not extend liveUntil', () async {
     await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
     await settle();
