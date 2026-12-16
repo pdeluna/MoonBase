@@ -163,9 +163,12 @@ void main() {
     await tester.pump();
   }
 
-  bool switchValue(WidgetTester tester) => tester
-      .widget<SwitchListTile>(find.byKey(const Key('location-sharing-switch')))
-      .value;
+  LocationShareMode selectedMode(WidgetTester tester) => tester
+      .widget<SegmentedButton<LocationShareMode>>(
+        find.byKey(const Key('location-share-mode')),
+      )
+      .selected
+      .single;
 
   testWidgets('with no base selected, asks the user to pick one',
       (tester) async {
@@ -177,21 +180,23 @@ void main() {
   testWidgets('the switch reads the feed: off without my doc', (tester) async {
     await pumpTab(tester, locations: [at('mom')]);
 
-    expect(switchValue(tester), isFalse);
-    expect(find.text(LocationTab.shareSubtitle), findsOneWidget);
+    expect(selectedMode(tester), LocationShareMode.off);
+    expect(find.text(LocationTab.offHelper('Family')), findsOneWidget);
+    expect(find.text(LocationTab.liveSubtitle), findsNothing);
   });
 
   testWidgets('the switch reads the feed: on with my doc', (tester) async {
     await pumpTab(tester, locations: [at('me')]);
 
-    expect(switchValue(tester), isTrue);
+    expect(selectedMode(tester), LocationShareMode.sharing);
+    expect(find.text(LocationTab.sharingHelper), findsOneWidget);
   });
 
   testWidgets('turning on asks first, and Cancel shares nothing',
       (tester) async {
     await pumpTab(tester);
 
-    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.tap(find.byKey(const Key('location-mode-sharing')));
     await tester.pumpAndSettle();
     expect(find.text(ShareLocationDialog.title), findsOneWidget);
     expect(find.text(ShareLocationDialog.whoCopy('Family')), findsOneWidget);
@@ -206,7 +211,7 @@ void main() {
       (tester) async {
     await pumpTab(tester);
 
-    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.tap(find.byKey(const Key('location-mode-sharing')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(ShareLocationDialog.shareLabel));
     await tester.pumpAndSettle();
@@ -221,7 +226,7 @@ void main() {
   testWidgets('turning off stops sharing with no dialog', (tester) async {
     await pumpTab(tester, locations: [at('me')]);
 
-    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.tap(find.byKey(const Key('location-mode-off')));
     await tester.pumpAndSettle();
 
     expect(find.text(ShareLocationDialog.title), findsNothing);
@@ -343,7 +348,7 @@ void main() {
   Future<void> shareFailingWith(WidgetTester tester, Failure failure) async {
     when(() => share(any())).thenAnswer((_) async => Left(failure));
     await pumpTab(tester);
-    await tester.tap(find.byKey(const Key('location-sharing-switch')));
+    await tester.tap(find.byKey(const Key('location-mode-sharing')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(ShareLocationDialog.shareLabel));
     await tester.pumpAndSettle();
@@ -381,14 +386,113 @@ void main() {
     expect(find.text(LocationTab.queuedCopy), findsOneWidget);
   });
 
-  testWidgets('live location is disabled until sharing is on', (tester) async {
+  testWidgets('Off to Live asks, then starts live', (tester) async {
     await pumpTab(tester);
 
-    final tile = tester.widget<SwitchListTile>(
-      find.byKey(const Key('live-location-switch')),
+    await tester.tap(find.byKey(const Key('location-mode-live')));
+    await tester.pumpAndSettle();
+    expect(find.text(ShareLocationDialog.title), findsOneWidget);
+
+    await tester.tap(find.text(ShareLocationDialog.cancelLabel));
+    await tester.pumpAndSettle();
+    verifyNever(() => share(any()));
+
+    await tester.tap(find.byKey(const Key('location-mode-live')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ShareLocationDialog.shareLabel));
+    await tester.pumpAndSettle();
+
+    final captured = verify(() => share(captureAny())).captured;
+    expect(captured, hasLength(2));
+    expect((captured[0] as ShareMyLocationParams).liveUntil, isNull);
+    expect((captured[1] as ShareMyLocationParams).liveUntil, isNotNull);
+  });
+
+  testWidgets('Sharing to Live turns live on with no dialog', (tester) async {
+    await pumpTab(tester, locations: [at('me')]);
+
+    await tester.tap(find.byKey(const Key('location-mode-live')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(ShareLocationDialog.title), findsNothing);
+    final params = verify(() => share(captureAny())).captured.single
+        as ShareMyLocationParams;
+    expect(params.liveUntil, isNotNull);
+    verifyNever(() => stop(any()));
+  });
+
+  testWidgets('Live to Sharing turns live off and keeps the share',
+      (tester) async {
+    await pumpTab(
+      tester,
+      locations: [
+        MemberLocation(
+          uid: 'me'.uid,
+          lat: 35.6595,
+          lng: 139.7005,
+          accuracyM: 10,
+          capturedAt: now,
+          liveUntil: now.add(const Duration(hours: 1)),
+        ),
+      ],
     );
-    expect(tile.value, isFalse);
-    expect(tile.onChanged, isNull);
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(LocationTab)));
+    await container.read(liveLocationControllerProvider.notifier).turnOn(
+          baseId: base.id,
+          uid: 'me'.uid,
+          baseName: 'Family',
+        );
+    await tester.pumpAndSettle();
+    clearInteractions(share);
+
+    await tester.tap(find.byKey(const Key('location-mode-sharing')));
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(liveLocationControllerProvider).isOnFor(base.id),
+      isFalse,
+    );
+    verifyNever(() => share(any()));
+    verifyNever(() => stop(any()));
+    expect(find.text(ShareLocationDialog.title), findsNothing);
+  });
+
+  testWidgets('the control shows a spinner and ignores taps while busy',
+      (tester) async {
+    final pending = Completer<Either<Failure, DeviceFix>>();
+    when(() => share(any())).thenAnswer((_) => pending.future);
+    await pumpTab(tester);
+
+    await tester.tap(find.byKey(const Key('location-mode-sharing')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ShareLocationDialog.shareLabel));
+    await tester.pump();
+
+    expect(find.byKey(const Key('location-share-busy')), findsOneWidget);
+    expect(
+      tester
+          .widget<SegmentedButton<LocationShareMode>>(
+            find.byKey(const Key('location-share-mode')),
+          )
+          .onSelectionChanged,
+      isNull,
+    );
+
+    pending.complete(Right(_sharedFix));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the info button shows the long explanation', (tester) async {
+    await pumpTab(tester);
+
+    expect(find.text(LocationTab.liveSubtitle), findsNothing);
+    await tester.tap(find.byKey(const Key('location-share-info')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(LocationTab.sheetTitle), findsOneWidget);
+    expect(find.text(LocationTab.shareSubtitle), findsOneWidget);
+    expect(find.text(LocationTab.liveSubtitle), findsOneWidget);
   });
 
   testWidgets('a future liveUntil turns the switch on and labels the row',
@@ -407,14 +511,25 @@ void main() {
       ],
     );
 
-    final tile = tester.widget<SwitchListTile>(
-      find.byKey(const Key('live-location-switch')),
+    expect(selectedMode(tester), LocationShareMode.live);
+    expect(find.text(LocationTab.liveHelper), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('location-row-me')),
+        matching: find.text(LocationRowTile.liveLabel),
+      ),
+      findsOneWidget,
     );
-    expect(tile.value, isTrue);
-    expect(tile.onChanged, isNotNull);
-    expect(find.text(LocationRowTile.liveLabel), findsOneWidget);
     expect(find.text('updated just now'), findsOneWidget);
-    expect(find.text(LocationTab.liveSubtitle), findsOneWidget);
+  });
+
+  testWidgets('the share control is one row and one line', (tester) async {
+    await pumpTab(tester);
+
+    expect(
+      tester.getSize(find.byKey(const Key('location-share-card'))).height,
+      lessThan(80),
+    );
   });
 
   testWidgets('pull to refresh while live keeps liveUntil', (tester) async {

@@ -28,6 +28,9 @@ import 'package:moonbase_skeleton/features/location/presentation/widgets/cached_
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/share_location_dialog.dart';
 
+/// Off, sharing on open, or live. The Location tab's one control.
+enum LocationShareMode { off, sharing, live }
+
 /// The Location tab on the home screen, for the selected base.
 class LocationTab extends ConsumerWidget {
   const LocationTab({super.key});
@@ -39,6 +42,15 @@ class LocationTab extends ConsumerWidget {
   static const liveSubtitle =
       'Updates every 10 minutes, even with the screen off. '
       'Turns off after 2 hours without moving.';
+  static const offLabel = 'Off';
+  static const sharingLabel = 'Sharing';
+  static const liveLabel = 'Live';
+  static const sharingHelper = 'Updates when you open MoonBase';
+  static const liveHelper = 'Every 10 min · turns off after 2 h still';
+  static const infoLabel = 'About location sharing';
+  static const sheetTitle = 'Location sharing';
+
+  static String offHelper(String baseName) => 'Not sharing in $baseName';
   static const nobodyCopy = 'Nobody in this base is sharing their location.';
   static const feedErrorCopy = "Couldn't load locations.";
   static const namesErrorCopy = "Couldn't load names.";
@@ -113,6 +125,9 @@ class _LocationBody extends ConsumerWidget {
     final actions = ref.watch(locationActionsProvider(_key));
     final controller = ref.read(locationActionsProvider(_key).notifier);
 
+    final liveSession = ref.watch(liveLocationControllerProvider);
+    final busy = actions.busy || liveSession.busy;
+
     final feed = feedAsync.valueOrNull;
     if (feed == null) {
       if (feedAsync.hasError) {
@@ -176,64 +191,29 @@ class _LocationBody extends ConsumerWidget {
                       freshness: feed.freshness,
                       hasRows: rows.isNotEmpty,
                     ),
-                    Card(
-                      margin: EdgeInsets.zero,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SwitchListTile(
-                            key: const Key('location-sharing-switch'),
-                            dense: true,
-                            title: const Text(LocationTab.toggleTitle),
-                            subtitle: const Text(LocationTab.shareSubtitle),
-                            value: sharing,
-                            onChanged: actions.busy
-                                ? null
-                                : (on) {
-                                    if (on) {
-                                      unawaited(
-                                        _confirmAndTurnOn(context, controller),
-                                      );
-                                    } else {
-                                      unawaited(
-                                        _turnSharingOff(
-                                          ref,
-                                          controller,
-                                          baseId: baseId,
-                                          key: _key,
-                                          mounted: () => context.mounted,
-                                        ),
-                                      );
-                                    }
-                                  },
-                          ),
-                          SwitchListTile(
-                            key: const Key('live-location-switch'),
-                            dense: true,
-                            title: const Text(LocationTab.liveTitle),
-                            subtitle: const Text(LocationTab.liveSubtitle),
-                            value: live,
-                            onChanged: !sharing || actions.busy
-                                ? null
-                                : (on) {
-                                    final session = ref.read(
-                                      liveLocationControllerProvider.notifier,
-                                    );
-                                    if (on) {
-                                      unawaited(
-                                        session.turnOn(
-                                          baseId: baseId,
-                                          uid: me,
-                                          baseName: baseName,
-                                        ),
-                                      );
-                                    } else {
-                                      unawaited(session.turnOff());
-                                    }
-                                  },
-                          ),
-                        ],
+                    _ShareControl(
+                      mode: live
+                          ? LocationShareMode.live
+                          : sharing
+                              ? LocationShareMode.sharing
+                              : LocationShareMode.off,
+                      helper: live
+                          ? LocationTab.liveHelper
+                          : sharing
+                              ? LocationTab.sharingHelper
+                              : LocationTab.offHelper(baseName),
+                      busy: busy,
+                      onSelected: (next) => unawaited(
+                        _select(
+                          context,
+                          ref,
+                          controller,
+                          next,
+                          sharing: sharing,
+                          live: live,
+                        ),
                       ),
+                      onInfo: () => _showShareInfo(context),
                     ),
                   ],
                 ),
@@ -257,13 +237,6 @@ class _LocationBody extends ConsumerWidget {
                           : LocationTab.streetLabel,
                     ),
                   ),
-                ),
-              if (actions.busy)
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  child: LinearProgressIndicator(),
                 ),
             ],
           ),
@@ -320,15 +293,72 @@ class _LocationBody extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirmAndTurnOn(
+  Future<void> _select(
     BuildContext context,
+    WidgetRef ref,
+    LocationActionsController controller,
+    LocationShareMode next, {
+    required bool sharing,
+    required bool live,
+  }) async {
+    final session = ref.read(liveLocationControllerProvider.notifier);
+    if (next == LocationShareMode.off) {
+      await _turnSharingOff(
+        ref,
+        controller,
+        baseId: baseId,
+        key: _key,
+        mounted: () => context.mounted,
+      );
+      return;
+    }
+    if (next == LocationShareMode.sharing) {
+      if (live) {
+        await session.turnOff();
+        return;
+      }
+      await _confirmAndTurnOn(context, ref, controller);
+      return;
+    }
+    if (!sharing) {
+      final started = await _confirmAndTurnOn(context, ref, controller);
+      if (!started || !context.mounted) return;
+    }
+    await session.turnOn(
+      baseId: baseId,
+      uid: me,
+      baseName: baseName,
+    );
+  }
+
+  /// True when sharing is on, or the write was saved on this phone.
+  /// A failed share does not start Live.
+  Future<bool> _confirmAndTurnOn(
+    BuildContext context,
+    WidgetRef ref,
     LocationActionsController controller,
   ) async {
     final share = await showDialog<bool>(
       context: context,
       builder: (context) => ShareLocationDialog(baseName: baseName),
     );
-    if (share == true) await controller.turnOn();
+    if (share != true || !context.mounted) return false;
+    final before = ref.read(locationActionsProvider(_key)).notice?.seq;
+    await controller.turnOn();
+    if (!context.mounted) return false;
+    final notice = ref.read(locationActionsProvider(_key)).notice;
+    final failed = notice != null &&
+        notice.seq != before &&
+        notice.kind == LocationNoticeKind.failed;
+    return !failed;
+  }
+
+  void _showShareInfo(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => const _ShareInfoSheet(),
+    );
   }
 
   Future<void> _openMaps(
@@ -432,6 +462,144 @@ class _FeedError extends StatelessWidget {
               onPressed: onRetry,
               child: const Text(LocationTab.retryLabel),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShareControl extends StatelessWidget {
+  const _ShareControl({
+    required this.mode,
+    required this.helper,
+    required this.busy,
+    required this.onSelected,
+    required this.onInfo,
+  });
+
+  final LocationShareMode mode;
+  final String helper;
+  final bool busy;
+  final ValueChanged<LocationShareMode> onSelected;
+  final VoidCallback onInfo;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        );
+    return Card(
+      key: const Key('location-share-card'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: SegmentedButton<LocationShareMode>(
+                    key: const Key('location-share-mode'),
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: WidgetStatePropertyAll(Size(0, 32)),
+                    ),
+                    segments: const [
+                      ButtonSegment(
+                        value: LocationShareMode.off,
+                        label: Text(
+                          LocationTab.offLabel,
+                          key: Key('location-mode-off'),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: LocationShareMode.sharing,
+                        label: Text(
+                          LocationTab.sharingLabel,
+                          key: Key('location-mode-sharing'),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: LocationShareMode.live,
+                        label: Text(
+                          LocationTab.liveLabel,
+                          key: Key('location-mode-live'),
+                        ),
+                      ),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged:
+                        busy ? null : (next) => onSelected(next.first),
+                  ),
+                ),
+                if (busy)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 8),
+                    child: SizedBox(
+                      key: Key('location-share-busy'),
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                IconButton(
+                  key: const Key('location-share-info'),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 32,
+                    height: 32,
+                  ),
+                  tooltip: LocationTab.infoLabel,
+                  onPressed: onInfo,
+                  icon: const Icon(Icons.info_outline, size: 18),
+                ),
+              ],
+            ),
+            Text(
+              helper,
+              key: const Key('location-share-helper'),
+              style: label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShareInfoSheet extends StatelessWidget {
+  const _ShareInfoSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme.bodyMedium;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              LocationTab.sheetTitle,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            Text(LocationTab.toggleTitle, style: text),
+            const SizedBox(height: 4),
+            Text(LocationTab.shareSubtitle, style: text),
+            const SizedBox(height: 12),
+            Text(LocationTab.liveTitle, style: text),
+            const SizedBox(height: 4),
+            Text(LocationTab.liveSubtitle, style: text),
           ],
         ),
       ),
