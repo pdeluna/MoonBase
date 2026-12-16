@@ -5,6 +5,7 @@ import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/features/chat/data/models/game_codec.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/mentions.dart';
 import 'package:moonbase_skeleton/features/media/data/firebase_storage_path.dart';
 import 'package:moonbase_skeleton/features/media/data/models/media_ref_codec.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
@@ -48,6 +49,7 @@ class MessageModel {
     this.replyToId,
     this.editedAt,
     this.location,
+    this.mentionUids = const [],
   });
 
   factory MessageModel.fromMap(Map<String, dynamic> map) => MessageModel(
@@ -62,6 +64,7 @@ class MessageModel {
         replyToId: map['replyToId'] as String?,
         editedAt: _parseIsoDate(map['editedAt']),
         location: _locationFrom(map['location']),
+        mentionUids: _mentionUidsFrom(map['mentionUids']),
       );
 
   /// Firestore `bases/{baseId}/messages/{id}` → model.
@@ -110,6 +113,7 @@ class MessageModel {
       replyToId: rawReply is String && rawReply.isNotEmpty ? rawReply : null,
       editedAt: editedAt,
       location: _locationFrom(data['location']),
+      mentionUids: _mentionUidsFrom(data['mentionUids']),
     );
   }
 
@@ -135,6 +139,9 @@ class MessageModel {
   /// Shared point. Null when this message is not a location share.
   final ChatLocation? location;
 
+  /// Mentioned member uids. Empty when the field was absent or unreadable.
+  final List<String> mentionUids;
+
   Message toEntity() => Message(
         id: id.mid,
         baseId: baseId.bid,
@@ -147,6 +154,7 @@ class MessageModel {
         replyToId: replyToId?.mid,
         editedAt: editedAt,
         location: location,
+        mentionUids: mentionUids,
       );
 
   Map<String, dynamic> toMap() => <String, dynamic>{
@@ -161,6 +169,7 @@ class MessageModel {
         if (replyToId != null) 'replyToId': replyToId,
         if (editedAt != null) 'editedAt': editedAt!.toIso8601String(),
         if (location != null) 'location': _locationToMap(location!),
+        if (mentionUids.isNotEmpty) 'mentionUids': mentionUids,
       };
 
   /// Write payload for `bases/{baseId}/messages/{id}`.
@@ -187,6 +196,7 @@ class MessageModel {
             'accuracyM': location!.accuracyM,
             'capturedAt': Timestamp.fromDate(location!.capturedAt.toUtc()),
           },
+        if (mentionUids.isNotEmpty) 'mentionUids': mentionUids,
       };
 
   /// Payload for an author edit: only `text` + server `editedAt`.
@@ -270,6 +280,17 @@ ChatLocation? _locationFrom(Object? raw) {
     accuracyM: accuracy.toDouble(),
     capturedAt: captured,
   );
+}
+
+List<String> _mentionUidsFrom(Object? raw) {
+  if (raw is! List) return const [];
+  final ids = <String>[];
+  for (final item in raw) {
+    if (item is! String || item.isEmpty || ids.contains(item)) continue;
+    ids.add(item);
+    if (ids.length == kMaxMentionUids) break;
+  }
+  return ids;
 }
 
 DateTime? _parseIsoDate(Object? raw) {

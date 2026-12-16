@@ -53,6 +53,7 @@ class _EmptyChatRepo implements ChatRepository {
     ChatGame? game,
     MessageId? replyToId,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) async {
     return const Left(NetworkFailure());
   }
@@ -103,7 +104,6 @@ class _UnusedMediaStorage implements MediaStorage {
 
   @override
   Future<String> resolveUri(String key) => throw StateError('unused');
-
 
   @override
   String? posterKeyFor(String videoKey) => null;

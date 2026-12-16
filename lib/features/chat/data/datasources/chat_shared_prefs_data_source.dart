@@ -78,6 +78,7 @@ class ChatSharedPrefsDataSource implements ChatLocalDataSource {
     ChatGame? game,
     String? replyToId,
     ChatLocation? location,
+    List<String> mentionUids = const [],
   }) async {
     messageId ??= 'm_${DateTime.now().microsecondsSinceEpoch}';
     final now = DateTime.now();
@@ -92,6 +93,7 @@ class ChatSharedPrefsDataSource implements ChatLocalDataSource {
       game: game,
       replyToId: game == null ? replyToId : null,
       location: location,
+      mentionUids: mentionUids,
     );
 
     // Save message

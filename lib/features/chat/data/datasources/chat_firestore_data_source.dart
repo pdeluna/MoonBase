@@ -13,7 +13,7 @@ import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart'
 ///
 /// Writes exactly `authorUid`, `text`, `createdAt` (serverTimestamp),
 /// `schemaVersion: 1`, optional `mediaPaths` / `game` / `replyToId` /
-/// `location`. Message
+/// `location` / `mentionUids`. Message
 /// ids are client-generated ([Uuid]) so a later optimistic-send pass can
 /// dedup without changing the write path.
 ///
@@ -47,6 +47,7 @@ class ChatFirestoreDataSource implements ChatLocalDataSource {
     ChatGame? game,
     String? replyToId,
     ChatLocation? location,
+    List<String> mentionUids = const [],
   }) async {
     final authUid = _auth.currentUser?.uid;
     if (authUid == null || authUid != userId) {
@@ -67,6 +68,7 @@ class ChatFirestoreDataSource implements ChatLocalDataSource {
       game: game,
       replyToId: game == null ? replyToId : null,
       location: location,
+      mentionUids: mentionUids,
     );
 
     await _messagesCol(baseId).doc(messageId).set(model.toFirestore());

@@ -215,6 +215,7 @@ class _FakeChat implements ChatRepository {
     ChatGame? game,
     MessageId? replyToId,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) {
     throw UnimplementedError();
   }

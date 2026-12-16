@@ -61,6 +61,7 @@ void main() {
       registerFallbackValue(const UserId('_'));
       registerFallbackValue(const MessageId('_'));
       registerFallbackValue(<int>[]);
+      registerFallbackValue(<String>[]);
       registerFallbackValue(
         const CoinFlipGame(source: GameSource.local, face: CoinFace.heads),
       );
@@ -110,6 +111,7 @@ void main() {
             game: any(named: 'game'),
             replyToId: any(named: 'replyToId'),
             location: any(named: 'location'),
+            mentionUids: any(named: 'mentionUids'),
           )).thenAnswer((_) async => Right(_stubMessage(content, media)));
     }
 

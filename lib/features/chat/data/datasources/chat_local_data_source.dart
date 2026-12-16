@@ -19,6 +19,7 @@ abstract class ChatLocalDataSource {
     ChatGame? game,
     String? replyToId,
     ChatLocation? location,
+    List<String> mentionUids = const [],
   });
 
   /// Author edit: updates `text` and sets `editedAt` to a server timestamp.

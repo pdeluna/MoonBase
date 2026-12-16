@@ -54,6 +54,7 @@ class InMemoryChatLocalDataSource implements ChatLocalDataSource {
     ChatGame? game,
     String? replyToId,
     ChatLocation? location,
+    List<String> mentionUids = const [],
   }) async {
     final msg = MessageModel(
       id: messageId ?? _genId(),
@@ -65,6 +66,7 @@ class InMemoryChatLocalDataSource implements ChatLocalDataSource {
       game: game,
       replyToId: game == null ? replyToId : null,
       location: location,
+      mentionUids: mentionUids,
     );
     final list = _byBase.putIfAbsent(baseId, () => <MessageModel>[]);
     list.add(msg);

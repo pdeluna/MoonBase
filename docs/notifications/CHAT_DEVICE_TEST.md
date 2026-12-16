@@ -100,6 +100,11 @@ Option A (system-drawn FCM) rows 1–12 passed on Android, Dec 6, 2026.
     - Result:
     - Notes:
 
+19. **Mentions.** Type `@`. You are not in the list. Pick someone, including a person who has chat muted: their push says "<you> mentioned you:" and arrives. A muted person who was not mentioned gets nothing. Delete the `@Name` before sending: they are not mentioned. The name is highlighted; yours is stronger.
+    - Phone and version:
+    - Result:
+    - Notes:
+
 ## iOS (after the ungate)
 
 Rows 1, 2, 5 (thread grouping), 7, 9, 10, plus: tapping a chat notification still opens the base.

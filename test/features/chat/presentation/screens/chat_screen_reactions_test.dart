@@ -57,6 +57,7 @@ class _FixedFeedRepo implements ChatRepository {
     ChatGame? game,
     MessageId? replyToId,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) =>
       throw UnimplementedError();
 
@@ -142,7 +143,6 @@ class _UnusedMediaStorage implements MediaStorage {
 
   @override
   Future<String> resolveUri(String key) => throw StateError('unused');
-
 
   @override
   String? posterKeyFor(String videoKey) => null;

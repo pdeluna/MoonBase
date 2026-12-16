@@ -15,6 +15,7 @@ import 'package:moonbase_skeleton/features/chat/domain/entities/chat_feed.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_freshness.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/mentions.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/delete_message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/edit_message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/message_mutation_copy.dart';
@@ -29,7 +30,10 @@ import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/toybox_sheet.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_composer.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
+import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_view_providers.dart';
+import 'package:moonbase_skeleton/features/profile/presentation/providers/profile_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/place_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
@@ -92,6 +96,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void initState() {
     super.initState();
     _messageController.addListener(_onComposerChanged);
+  }
+
+  void _recordMention(String uid) {
+    if (_editing != null || _mentionUids.contains(uid)) return;
+    _mentionUids.add(uid);
+  }
+
+  List<MentionCandidate> _mentionCandidates(BaseId baseId, String? me) {
+    final members = ref.watch(locationMembersProvider(baseId)).valueOrNull;
+    if (members == null) return const [];
+    return [
+      for (final member in members)
+        if (member.userId.value != me)
+          MentionCandidate(
+            uid: member.userId.value,
+            nickname: _nicknameFor(member),
+          ),
+    ];
+  }
+
+  String _nicknameFor(BaseMember member) {
+    final profile = ref.watch(profileProvider(member.userId)).asData?.value;
+    return mentionDisplayName(
+      profileNickname: profile?.nickname,
+      memberNickname: member.nickname,
+    );
+  }
+
+  List<MentionCandidate> _pickedCandidates(BaseId baseId) {
+    final members =
+        ref.read(locationMembersProvider(baseId)).valueOrNull ?? const [];
+    final picked = <MentionCandidate>[];
+    for (final uid in _mentionUids) {
+      BaseMember? member;
+      for (final candidate in members) {
+        if (candidate.userId.value == uid) {
+          member = candidate;
+          break;
+        }
+      }
+      if (member == null) continue;
+      final profile = ref.read(profileProvider(member.userId)).asData?.value;
+      picked.add(
+        MentionCandidate(
+          uid: uid,
+          nickname: mentionDisplayName(
+            profileNickname: profile?.nickname,
+            memberNickname: member.nickname,
+          ),
+        ),
+      );
+    }
+    return picked;
   }
 
   void _onComposerChanged() {
@@ -333,6 +390,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final mediaToSend = _stagedMedia;
     final replyToId = _replyTo?.id;
     final baseId = _draftBaseId;
+    final mentionUids = mentionUidsInText(
+      text: text,
+      picked: _pickedCandidates(vm.selectedBase!.id),
+    );
     _suppressDraftWrite = true;
     _messageController.clear();
     _mentionUids.clear();
@@ -350,6 +411,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             text,
             media: mediaToSend,
             replyToId: replyToId,
+            mentionUids: mentionUids,
           ),
     );
   }
@@ -751,6 +813,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onClearContext: (_editing != null || _replyTo != null)
                 ? () => _clearComposerContext(clearText: _editing != null)
                 : null,
+            mentionCandidates: _editing == null
+                ? _mentionCandidates(
+                    vm.selectedBase!.id,
+                    vm.currentUser?.id.value,
+                  )
+                : const [],
+            onMentionInserted: _recordMention,
             isSending: chatState.pending.any(
               (p) =>
                   p.message.baseId == vm.selectedBase!.id &&
@@ -949,6 +1018,21 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
   List<Message>? _messagesForIndex;
   Map<MessageId, Message>? _messagesById;
 
+  MentionCandidate? _memberNamed(List<BaseMember> members, String uid) {
+    for (final member in members) {
+      if (member.userId.value != uid) continue;
+      final profile = ref.watch(profileProvider(member.userId)).asData?.value;
+      return MentionCandidate(
+        uid: uid,
+        nickname: mentionDisplayName(
+          profileNickname: profile?.nickname,
+          memberNickname: member.nickname,
+        ),
+      );
+    }
+    return null;
+  }
+
   Map<MessageId, Message> get _byId {
     if (!identical(_messagesForIndex, widget.messages) ||
         _messagesById == null) {
@@ -983,6 +1067,10 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
     final byId = _byId;
     final gallery = chatGallery(widget.messages);
     final hasLocation = widget.messages.any((m) => m.location != null);
+    final hasMentions = widget.messages.any((m) => m.mentionUids.isNotEmpty);
+    final members = hasMentions
+        ? ref.watch(locationMembersProvider(widget.baseId.bid)).valueOrNull
+        : null;
     final places =
         hasLocation ? ref.watch(placeIndexProvider).valueOrNull : null;
 
@@ -1037,6 +1125,12 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
             onDelete: canDelete ? () => widget.onDelete(message) : null,
             gallery: gallery,
             locationPlace: place,
+            mentions: members == null
+                ? const []
+                : [
+                    for (final uid in message.mentionUids)
+                      if (_memberNamed(members, uid) case final named?) named,
+                  ],
             onOpenLocation: loc == null
                 ? null
                 : () {

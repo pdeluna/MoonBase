@@ -194,6 +194,7 @@ Doc id is the same 6-char **code** as `bases/{baseId}/invites/{code}`.
 | `schemaVersion` | number | `1` |
 | `mediaPaths` | string[] | Always present (use `[]` for text-only). Paths only — never download URLs. Either **1–4** `.jpg` paths or **exactly one** `.mp4` path for **this** base: `bases/{baseId}/media/{uuid}.jpg` \| `.mp4`. No mixing; no poster. |
 | `location` | map, optional | A shared point: `lat` −90..90, `lng` −180..180, `accuracyM` ≥ 0, `capturedAt` timestamp. Omitted on ordinary messages. Never changes on edit. `text` is the fallback (`📍 Near <place>` or `📍 Shared a location`). |
+| `mentionUids` | string[], optional | Up to 20 member uids whose `@Nickname` was still in `text` at send, in pick order. Omitted when empty. Never changes on edit. A mention is delivered even when that member has chat muted. |
 
 Doc id is **client-generated** (UUID). Stream: `orderBy('createdAt')` + post-map re-sort so pending nulls do not leap from oldest→newest.
 At least one of trimmed `text` or `mediaPaths` must be non-empty.

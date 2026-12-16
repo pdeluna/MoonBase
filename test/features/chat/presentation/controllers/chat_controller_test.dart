@@ -49,7 +49,6 @@ class _UnusedMediaStorage implements MediaStorage {
   Future<String> resolveUri(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
 
-
   @override
   String? posterKeyFor(String videoKey) => null;
   @override
@@ -81,6 +80,7 @@ class _SilentStreamRepo implements ChatRepository {
     ChatGame? game,
     MessageId? replyToId,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) =>
       throw UnimplementedError();
 

@@ -53,6 +53,7 @@ class _FailThenSucceedRepo implements ChatRepository {
     ChatGame? game,
     MessageId? replyToId,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) async {
     sentIds.add(messageId);
     if (sentIds.length == 1) {
@@ -121,7 +122,6 @@ class _UnusedMediaStorage implements MediaStorage {
   @override
   Future<String> resolveUri(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
-
 
   @override
   String? posterKeyFor(String videoKey) => null;
@@ -331,6 +331,7 @@ class _CachedHistoryThenFailRepo implements ChatRepository {
     ChatGame? game,
     MessageId? replyToId,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) async {
     sentIds.add(messageId);
     await gate.future;

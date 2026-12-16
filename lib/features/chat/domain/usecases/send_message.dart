@@ -11,6 +11,7 @@ import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/chat/domain/chat_media_policy.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/mentions.dart';
 import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_repository.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
@@ -39,6 +40,7 @@ class SendMessageParams {
     this.game,
     this.replyToId,
     this.location,
+    this.mentionUids = const [],
   });
 
   final BaseId baseId;
@@ -65,6 +67,10 @@ class SendMessageParams {
 
   /// Point to store on the message. Null for an ordinary send.
   final ChatLocation? location;
+
+  /// Mentioned member uids, already filtered to tokens still in the text.
+  /// Empty omits the field.
+  final List<String> mentionUids;
 }
 
 /// Validates a chat-message payload then forwards to the repository.
@@ -158,6 +164,11 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       ));
     }
 
+    if (p.mentionUids.length > kMaxMentionUids ||
+        p.mentionUids.any((uid) => uid.isEmpty)) {
+      return const Left(ValidationFailure('Those mentions are not valid.'));
+    }
+
     final location = p.location;
     if (location != null &&
         (location.lat < -90 ||
@@ -204,6 +215,7 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       game: p.game,
       replyToId: p.replyToId,
       location: p.location,
+      mentionUids: p.mentionUids.isEmpty ? null : p.mentionUids,
     );
   }
 

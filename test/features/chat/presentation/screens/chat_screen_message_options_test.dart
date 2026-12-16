@@ -13,6 +13,10 @@ import 'package:moonbase_skeleton/features/auth/domain/entities/user.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_providers.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/member_presentation_provider.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
+import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+import 'package:moonbase_skeleton/features/profile/domain/entities/profile.dart';
+import 'package:moonbase_skeleton/features/profile/presentation/providers/profile_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/chat/data/datasources/chat_outbox_local_data_source_impl.dart';
 import 'package:moonbase_skeleton/features/chat/data/repositories/chat_outbox_repository_impl.dart';
@@ -48,6 +52,7 @@ class _OptionsRepo implements ChatRepository {
   final List<String> editCalls = <String>[];
   final List<String> deleteCalls = <String>[];
   final List<MessageId?> sendReplyIds = <MessageId?>[];
+  final List<List<String>> sentMentions = <List<String>>[];
 
   final _feed = StreamController<ChatFeed>.broadcast();
 
@@ -71,8 +76,10 @@ class _OptionsRepo implements ChatRepository {
     ChatGame? game,
     MessageId? replyToId,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) async {
     sendReplyIds.add(replyToId);
+    sentMentions.add(mentionUids ?? const []);
     final m = Message(
       id: messageId ?? MessageId('sent-${sendReplyIds.length}'),
       baseId: baseId,
@@ -81,6 +88,7 @@ class _OptionsRepo implements ChatRepository {
       createdAt: DateTime.utc(2026, 9, 28),
       media: media,
       replyToId: replyToId,
+      mentionUids: mentionUids ?? const [],
     );
     messages = [...messages, m];
     emit();
@@ -180,6 +188,7 @@ Future<void> _pumpChat(
   required User me,
   required Base base,
   StateProvider<Base>? selectedBase,
+  List<BaseMember> members = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -199,6 +208,19 @@ Future<void> _pumpChat(
         reactionRepositoryProvider.overrideWithValue(
           ReactionRepositoryImpl(source: InMemoryReactionDataSource()),
         ),
+        locationMembersProvider.overrideWith((ref, id) async => members),
+        profileProvider.overrideWith((ref, id) async {
+          for (final member in members) {
+            if (member.userId == id && member.nickname.isNotEmpty) {
+              return Profile(
+                userId: id,
+                nickname: member.nickname,
+                updatedAt: DateTime.utc(2026, 12, 20),
+              );
+            }
+          }
+          return null;
+        }),
         chatRepositoryProvider.overrideWithValue(repo),
         mediaStorageProvider.overrideWithValue(_UnusedMediaStorage()),
         cloudMediaStorageProvider.overrideWithValue(_UnusedMediaStorage()),
@@ -610,4 +632,96 @@ void main() {
     expect(find.byKey(MessageActionsSheet.replyKey), findsOneWidget);
     expect(find.byKey(MessageActionsSheet.deleteKey), findsOneWidget);
   });
+
+  testWidgets('at suggests members, not you, and drops a deleted token',
+      (tester) async {
+    final repo = _OptionsRepo(messages: const []);
+    await _pumpChat(
+      tester,
+      repo: repo,
+      me: me,
+      base: baseOwnedByMe,
+      members: _roster,
+    );
+
+    await tester.enterText(find.byType(TextField), '@');
+    await tester.pump();
+    expect(find.byKey(const Key('mention-suggestion-bob')), findsOneWidget);
+    expect(find.byKey(const Key('mention-suggestion-cara')), findsOneWidget);
+    expect(find.byKey(const Key('mention-suggestion-me')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('mention-suggestion-bob')));
+    await tester.pump();
+    expect(composer(tester).text, '@Bob ');
+
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.pump();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pump();
+    expect(repo.sentMentions, [isEmpty]);
+  });
+
+  testWidgets('a mention is highlighted, and yours is stronger',
+      (tester) async {
+    final repo = _OptionsRepo(messages: [
+      Message(
+        id: const MessageId('m-mention'),
+        baseId: const BaseId('b1'),
+        userId: const UserId('bob'),
+        content: '@Bob @kiddo hey',
+        createdAt: DateTime.utc(2026, 12, 20),
+        mentionUids: const ['bob', 'me'],
+      ),
+    ]);
+    await _pumpChat(
+      tester,
+      repo: repo,
+      me: me,
+      base: baseOwnedByMe,
+      members: _roster,
+    );
+
+    final weights = <String, FontWeight?>{};
+    final rich = tester.widget<RichText>(
+      find.byWidgetPredicate((widget) {
+        if (widget is! RichText) return false;
+        return widget.text.toPlainText().contains('@kiddo');
+      }),
+    );
+    void visit(InlineSpan span) {
+      if (span is! TextSpan) return;
+      final text = span.text;
+      if (text == '@Bob' || text == '@kiddo') {
+        weights[text!] = span.style?.fontWeight;
+      }
+      span.children?.forEach(visit);
+    }
+
+    visit(rich.text);
+    expect(weights['@Bob'], FontWeight.w600);
+    expect(weights['@kiddo'], FontWeight.w800);
+  });
 }
+
+final _roster = <BaseMember>[
+  BaseMember(
+    userId: const UserId('me'),
+    role: 'member',
+    nickname: 'kiddo',
+    joinedAt: _joined,
+  ),
+  BaseMember(
+    userId: const UserId('bob'),
+    role: 'member',
+    nickname: 'Bob',
+    joinedAt: _joined,
+  ),
+  BaseMember(
+    userId: const UserId('cara'),
+    role: 'member',
+    nickname: 'Cara Jones',
+    joinedAt: _joined,
+  ),
+];
+
+final DateTime _joined = DateTime.utc(2026, 1, 1);

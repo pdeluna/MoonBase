@@ -590,6 +590,16 @@ service cloud.firestore {
           && loc.capturedAt is timestamp;
       }
 
+      // Optional. Every uid must already be a member of this base (the author
+      // included). Edits cannot change the list: the update rule allows only
+      // text and editedAt.
+      function isValidMentionUids() {
+        let ids = request.resource.data.mentionUids;
+        return ids is list
+          && ids.size() <= 20
+          && ids.hasOnly(baseData(baseId).memberUids);
+      }
+
       // -----------------------------------------------------------------------
       // bases/{baseId}/messages/{messageId}
       // -----------------------------------------------------------------------
@@ -600,7 +610,7 @@ service cloud.firestore {
           && hasSchemaV1()
           && request.resource.data.keys().hasOnly([
             'authorUid', 'text', 'createdAt', 'schemaVersion', 'mediaPaths',
-            'game', 'replyToId', 'location'
+            'game', 'replyToId', 'location', 'mentionUids'
           ])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.text is string
@@ -613,6 +623,7 @@ service cloud.firestore {
           )
           && (!('game' in request.resource.data) || isValidLocalGame())
           && (!('location' in request.resource.data) || isValidChatLocation())
+          && (!('mentionUids' in request.resource.data) || isValidMentionUids())
           && (
             !('replyToId' in request.resource.data)
             || (

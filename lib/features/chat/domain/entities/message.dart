@@ -60,6 +60,7 @@ class Message {
     this.replyToId,
     this.editedAt,
     this.location,
+    this.mentionUids = const [],
   });
 
   final MessageId id;
@@ -87,6 +88,10 @@ class Message {
   /// is the fallback older clients show.
   final ChatLocation? location;
 
+  /// Members @-mentioned in [content], in the order they were picked. Empty
+  /// when nobody was mentioned. A later rename does not update this list.
+  final List<String> mentionUids;
+
   /// True while this message exists only on this device (outbox entry that
   /// has not been acknowledged by the backend): `localOnly`, `uploading`,
   /// or `failed`.
@@ -104,6 +109,7 @@ class Message {
     MessageId? replyToId,
     DateTime? editedAt,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) {
     return Message(
       id: id ?? this.id,
@@ -117,6 +123,7 @@ class Message {
       replyToId: replyToId ?? this.replyToId,
       editedAt: editedAt ?? this.editedAt,
       location: location ?? this.location,
+      mentionUids: mentionUids ?? this.mentionUids,
     );
   }
 
@@ -134,7 +141,8 @@ class Message {
         other.game == game &&
         other.replyToId == replyToId &&
         other.editedAt == editedAt &&
-        other.location == location;
+        other.location == location &&
+        _listEquals(other.mentionUids, mentionUids);
   }
 
   @override
@@ -151,6 +159,7 @@ class Message {
       replyToId,
       editedAt,
       location,
+      Object.hashAll(mentionUids),
     );
   }
 

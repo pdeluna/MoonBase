@@ -1316,6 +1316,71 @@ describe('messages location', () => {
   });
 });
 
+describe('messages mentionUids', () => {
+  beforeEach(async () => {
+    await seedOwnerBaseWithMemberRow();
+    await seedBobAsMember();
+  });
+
+  test('create without mentionUids is still allowed', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-none'), messageDoc(BOB, 'hi')),
+    );
+  });
+
+  test('create mentioning members, including yourself, is allowed', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-ok'), {
+        ...messageDoc(BOB, '@alice @bob'),
+        mentionUids: [ALICE, BOB],
+      }),
+    );
+  });
+
+  test('create mentioning a non-member is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-out'), {
+        ...messageDoc(BOB, '@carol'),
+        mentionUids: [CAROL],
+      }),
+    );
+  });
+
+  test('create with 21 mention uids is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-21'), {
+        ...messageDoc(BOB, 'hi'),
+        mentionUids: Array.from({ length: 21 }, () => BOB),
+      }),
+    );
+  });
+
+  test('create with a non-string mention uid is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-type'), {
+        ...messageDoc(BOB, 'hi'),
+        mentionUids: [1],
+      }),
+    );
+  });
+
+  test('an edit cannot change mentionUids', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-edit'), {
+        ...messageDoc(BOB, '@alice'),
+        mentionUids: [ALICE],
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-edit'), {
+        text: '@alice',
+        editedAt: serverTimestamp(),
+        mentionUids: [BOB],
+      }),
+    );
+  });
+});
+
 describe('messages replyToId / edit', () => {
   beforeEach(async () => {
     await seedOwnerBaseWithMemberRow();

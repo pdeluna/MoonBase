@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/mentions.dart';
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/reply_preview.dart';
@@ -57,6 +58,7 @@ class MessageBubble extends StatelessWidget {
     this.openLink,
     this.locationPlace,
     this.onOpenLocation,
+    this.mentions = const [],
   });
 
   final Message message;
@@ -99,6 +101,10 @@ class MessageBubble extends StatelessWidget {
 
   /// Opens the Location tab on this message's point.
   final VoidCallback? onOpenLocation;
+
+  /// Current nicknames for [Message.mentionUids]. A uid missing here stays
+  /// plain text.
+  final List<MentionCandidate> mentions;
 
   /// Original message for the reply quote (null → deleted fallback).
   final Message? replyTo;
@@ -237,6 +243,8 @@ class MessageBubble extends StatelessWidget {
                         )
                       : _MessageText(
                           text: message.content,
+                          mentions: mentions,
+                          currentUserId: currentUserId,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: isMine
                                 ? scheme.onPrimaryContainer
@@ -615,11 +623,15 @@ class _MessageText extends StatefulWidget {
     required this.text,
     required this.style,
     required this.openLink,
+    this.mentions = const [],
+    this.currentUserId,
   });
 
   final String text;
   final TextStyle? style;
   final Future<bool> Function(Uri uri) openLink;
+  final List<MentionCandidate> mentions;
+  final String? currentUserId;
 
   @override
   State<_MessageText> createState() => _MessageTextState();
@@ -644,8 +656,12 @@ class _MessageTextState extends State<_MessageText> {
   @override
   Widget build(BuildContext context) {
     _dropRecognizers();
+    final mentionHits = mentionSpans(
+      text: widget.text,
+      mentions: widget.mentions,
+    );
     final pieces = _linkPieces(widget.text);
-    if (!pieces.any((piece) => piece.uri != null)) {
+    if (mentionHits.isEmpty && !pieces.any((piece) => piece.uri != null)) {
       return Text(
         widget.text,
         style: widget.style,
@@ -656,22 +672,52 @@ class _MessageTextState extends State<_MessageText> {
     return Text.rich(
       TextSpan(
         style: widget.style,
-        children: [
-          for (final piece in pieces)
-            piece.uri == null
-                ? TextSpan(text: piece.text)
-                : TextSpan(
-                    text: piece.text,
-                    style: const TextStyle(
-                      decoration: TextDecoration.underline,
-                    ),
-                    recognizer: _recognizer(piece.uri!),
-                  ),
-        ],
+        children: mentionHits.isEmpty
+            ? _spansFor(widget.text)
+            : _spansWithMentions(mentionHits),
       ),
       softWrap: true,
       overflow: TextOverflow.visible,
     );
+  }
+
+  List<InlineSpan> _spansWithMentions(List<MentionSpan> hits) {
+    final theme = Theme.of(context);
+    final children = <InlineSpan>[];
+    var cursor = 0;
+    for (final hit in hits) {
+      if (hit.start > cursor) {
+        children.addAll(_spansFor(widget.text.substring(cursor, hit.start)));
+      }
+      final mine = hit.uid == widget.currentUserId;
+      children.add(
+        TextSpan(
+          text: widget.text.substring(hit.start, hit.end),
+          style: TextStyle(
+            fontWeight: mine ? FontWeight.w800 : FontWeight.w600,
+            color: mine ? theme.colorScheme.primary : null,
+          ),
+        ),
+      );
+      cursor = hit.end;
+    }
+    if (cursor < widget.text.length) {
+      children.addAll(_spansFor(widget.text.substring(cursor)));
+    }
+    return children;
+  }
+
+  List<InlineSpan> _spansFor(String text) {
+    return [
+      for (final piece in _linkPieces(text))
+        piece.uri == null
+            ? TextSpan(text: piece.text)
+            : TextSpan(
+                text: piece.text,
+                style: const TextStyle(decoration: TextDecoration.underline),
+                recognizer: _recognizer(piece.uri!),
+              ),
+    ];
   }
 
   TapGestureRecognizer _recognizer(Uri uri) {

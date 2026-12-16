@@ -42,6 +42,7 @@ class ChatRepositoryImpl implements ChatRepository {
     ChatGame? game,
     MessageId? replyToId,
     ChatLocation? location,
+    List<String>? mentionUids,
   }) =>
       guard(() async {
         final m = await local
@@ -54,6 +55,7 @@ class ChatRepositoryImpl implements ChatRepository {
               game: game,
               replyToId: replyToId?.value,
               location: location,
+              mentionUids: mentionUids ?? const [],
             )
             .timeout(
               kChatSendAckTimeout,
