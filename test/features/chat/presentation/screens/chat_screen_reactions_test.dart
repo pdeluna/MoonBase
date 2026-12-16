@@ -56,6 +56,7 @@ class _FixedFeedRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) =>
       throw UnimplementedError();
 

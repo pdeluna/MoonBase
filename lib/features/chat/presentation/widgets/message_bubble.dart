@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/reply_preview.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_card.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
@@ -53,6 +55,8 @@ class MessageBubble extends StatelessWidget {
     this.replyToAuthorName,
     this.gallery = const [],
     this.openLink,
+    this.locationPlace,
+    this.onOpenLocation,
   });
 
   final Message message;
@@ -90,6 +94,12 @@ class MessageBubble extends StatelessWidget {
   /// Opens an http or https URL. Defaults to the external browser.
   final Future<bool> Function(Uri uri)? openLink;
 
+  /// Nearest place for [Message.location]. Null when the index has none.
+  final String? locationPlace;
+
+  /// Opens the Location tab on this message's point.
+  final VoidCallback? onOpenLocation;
+
   /// Original message for the reply quote (null → deleted fallback).
   final Message? replyTo;
   final String? replyToAuthorName;
@@ -100,6 +110,9 @@ class MessageBubble extends StatelessWidget {
   static Key discardKey(String id) => ValueKey('discard-$id');
   static Key editedKey(String id) => ValueKey('edited-$id');
   static Key replyQuoteKey(String id) => ValueKey('reply-quote-$id');
+
+  /// Card title when the offline place index has no name for the point.
+  static const locationFallbackTitle = 'Shared location';
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +205,17 @@ class MessageBubble extends StatelessWidget {
                 ),
                 if (hasText) const SizedBox(height: 6),
               ],
-              if (hasText)
+              if (message.location != null)
+                _LocationCard(
+                  location: message.location!,
+                  place: locationPlace,
+                  onOpen: onOpenLocation,
+                  color: isMine ? scheme.onPrimaryContainer : scheme.onSurface,
+                  background: isMine
+                      ? scheme.primaryContainer.withValues(alpha: 0.6)
+                      : scheme.surfaceContainerLow,
+                )
+              else if (hasText)
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -656,5 +679,58 @@ class _MessageTextState extends State<_MessageText> {
       ..onTap = () => unawaited(widget.openLink(uri));
     _recognizers.add(recognizer);
     return recognizer;
+  }
+}
+
+class _LocationCard extends StatelessWidget {
+  const _LocationCard({
+    required this.location,
+    required this.place,
+    required this.onOpen,
+    required this.color,
+    required this.background,
+  });
+
+  static const Key cardKey = Key('location-message-card');
+  static const Key openKey = Key('location-open-shared-map');
+  static const openLabel = 'Show on map';
+
+  final ChatLocation location;
+  final String? place;
+  final VoidCallback? onOpen;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    final local = location.capturedAt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final title = place ?? MessageBubble.locationFallbackTitle;
+    return Container(
+      key: cardKey,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: TextStyle(color: color)),
+          if (location.accuracyM > kApproxAccuracyM)
+            Text(
+              LocationRowTile.approxLabel,
+              style: TextStyle(color: color),
+            ),
+          Text('Shared at $hh:$mm', style: TextStyle(color: color)),
+          TextButton(
+            key: openKey,
+            onPressed: onOpen,
+            child: const Text(openLabel),
+          ),
+        ],
+      ),
+    );
   }
 }

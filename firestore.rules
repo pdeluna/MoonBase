@@ -574,6 +574,22 @@ service cloud.firestore {
         allow delete: if isOwner(baseId);
       }
 
+      // A point shared in chat. Optional. Edits cannot change it: the update
+      // rule allows only text and editedAt.
+      function isValidChatLocation() {
+        let loc = request.resource.data.location;
+        return loc.keys().hasOnly(['lat', 'lng', 'accuracyM', 'capturedAt'])
+          && loc.lat is number
+          && loc.lat >= -90
+          && loc.lat <= 90
+          && loc.lng is number
+          && loc.lng >= -180
+          && loc.lng <= 180
+          && loc.accuracyM is number
+          && loc.accuracyM >= 0
+          && loc.capturedAt is timestamp;
+      }
+
       // -----------------------------------------------------------------------
       // bases/{baseId}/messages/{messageId}
       // -----------------------------------------------------------------------
@@ -584,7 +600,7 @@ service cloud.firestore {
           && hasSchemaV1()
           && request.resource.data.keys().hasOnly([
             'authorUid', 'text', 'createdAt', 'schemaVersion', 'mediaPaths',
-            'game', 'replyToId'
+            'game', 'replyToId', 'location'
           ])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.text is string
@@ -596,6 +612,7 @@ service cloud.firestore {
             || request.resource.data.mediaPaths.size() > 0
           )
           && (!('game' in request.resource.data) || isValidLocalGame())
+          && (!('location' in request.resource.data) || isValidChatLocation())
           && (
             !('replyToId' in request.resource.data)
             || (

@@ -1,6 +1,7 @@
 import 'package:moonbase_skeleton/features/chat/data/models/chat_message_batch.dart';
 import 'package:moonbase_skeleton/features/chat/data/models/message_model.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 
 abstract class ChatLocalDataSource {
@@ -17,6 +18,7 @@ abstract class ChatLocalDataSource {
     String? messageId,
     ChatGame? game,
     String? replyToId,
+    ChatLocation? location,
   });
 
   /// Author edit: updates `text` and sets `editedAt` to a server timestamp.

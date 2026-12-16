@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/platform_settings.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
@@ -9,6 +10,9 @@ import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
     as bases;
+import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
@@ -20,6 +24,7 @@ import 'package:moonbase_skeleton/features/location/presentation/globe/location_
 import 'package:moonbase_skeleton/features/location/presentation/location_launch.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_rows.dart';
 import 'package:moonbase_skeleton/features/location/presentation/maps_uri.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_view_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/place_providers.dart';
@@ -62,6 +67,14 @@ class LocationTab extends ConsumerWidget {
   static const tryAgainLabel = 'Try again';
   static const streetLabel = 'Street';
   static const globeLabel = 'Globe';
+  static const sendToChatLabel = 'Send my location to chat';
+  static const sendToChatButton = 'Send';
+  static const sharedLocationText = '📍 Shared a location';
+
+  static String nearPlace(String place) => '📍 Near $place';
+
+  static String sendToChatPrompt(String baseName) =>
+      'Send your location to $baseName?';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,11 +88,13 @@ class LocationTab extends ConsumerWidget {
         ),
       );
     }
-    return _LocationBody(
-      key: ValueKey(base.id.value),
-      baseId: base.id,
-      baseName: base.name,
-      me: UserId(uid),
+    return _ClearSharedPoint(
+      child: _LocationBody(
+        key: ValueKey(base.id.value),
+        baseId: base.id,
+        baseName: base.name,
+        me: UserId(uid),
+      ),
     );
   }
 }
@@ -127,6 +142,7 @@ class _LocationBody extends ConsumerWidget {
 
     final liveSession = ref.watch(liveLocationControllerProvider);
     final busy = actions.busy || liveSession.busy;
+    final pingBusy = ref.watch(locationPingBusyProvider);
 
     final feed = feedAsync.valueOrNull;
     if (feed == null) {
@@ -158,7 +174,16 @@ class _LocationBody extends ConsumerWidget {
     final globeOn = ref.watch(locationGlobeEnabledProvider);
     final view = ref.watch(locationViewProvider);
     final streetOn = ref.watch(locationStreetMapEnabledProvider);
-    final showStreet = view == LocationView.street && rows.isNotEmpty;
+    final shared = ref.watch(sharedMapPointProvider);
+    if (shared != null && view != LocationView.street) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        if (ref.read(sharedMapPointProvider) == null) return;
+        ref.read(locationViewProvider.notifier).state = LocationView.street;
+      });
+    }
+    final showStreet =
+        view == LocationView.street && (rows.isNotEmpty || shared != null);
 
     // The globe is the main view (top three quarters). The list of sharers
     // takes the bottom quarter and scrolls; the switch floats on the globe.
@@ -171,7 +196,7 @@ class _LocationBody extends ConsumerWidget {
             children: [
               if (showStreet)
                 streetOn
-                    ? LocationStreetMap(rows: rows)
+                    ? LocationStreetMap(rows: rows, shared: shared)
                     : const ColoredBox(
                         key: Key('location-street-placeholder'),
                         color: Colors.grey,
@@ -215,10 +240,32 @@ class _LocationBody extends ConsumerWidget {
                       ),
                       onInfo: () => _showShareInfo(context),
                     ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('location-send-to-chat'),
+                        onPressed: pingBusy
+                            ? null
+                            : () => unawaited(
+                                  _sendToChat(context, ref),
+                                ),
+                        icon: pingBusy
+                            ? const SizedBox(
+                                key: Key('location-send-to-chat-busy'),
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.chat_bubble_outline, size: 18),
+                        label: const Text(LocationTab.sendToChatLabel),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              if (rows.isNotEmpty)
+              if (rows.isNotEmpty || shared != null)
                 Positioned(
                   right: 12,
                   bottom: 12,
@@ -359,6 +406,51 @@ class _LocationBody extends ConsumerWidget {
       showDragHandle: true,
       builder: (context) => const _ShareInfoSheet(),
     );
+  }
+
+  /// One fix, then a chat message. Sharing can be off. Cancel asks for nothing.
+  Future<void> _sendToChat(BuildContext context, WidgetRef ref) async {
+    final send = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => _SendToChatSheet(baseName: baseName),
+    );
+    if (send != true || !context.mounted) return;
+    ref.read(locationPingBusyProvider.notifier).state = true;
+    final fix = await ref
+        .read(deviceLocationProvider)
+        .currentFix(mayAskPermission: true);
+    if (!context.mounted) {
+      ref.read(locationPingBusyProvider.notifier).state = false;
+      return;
+    }
+    switch (fix) {
+      case Left(:final value):
+        ref.read(locationPingBusyProvider.notifier).state = false;
+        showFailureSnackBar(context, value);
+      case Right(:final value):
+        final places = ref.read(placeIndexProvider).valueOrNull;
+        final place = places?.nearest(value.lat, value.lng);
+        final text = place == null
+            ? LocationTab.sharedLocationText
+            : LocationTab.nearPlace(place);
+        final sent = await ref.read(sendMessageUseCaseProvider)(
+          SendMessageParams(
+            baseId: baseId,
+            userId: me,
+            content: text,
+            location: ChatLocation(
+              lat: value.lat,
+              lng: value.lng,
+              accuracyM: value.accuracyM,
+              capturedAt: value.capturedAt,
+            ),
+          ),
+        );
+        ref.read(locationPingBusyProvider.notifier).state = false;
+        if (!context.mounted) return;
+        sent.match((failure) => showFailureSnackBar(context, failure), (_) {});
+    }
   }
 
   Future<void> _openMaps(
@@ -605,4 +697,69 @@ class _ShareInfoSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SendToChatSheet extends StatelessWidget {
+  const _SendToChatSheet({required this.baseName});
+
+  final String baseName;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              LocationTab.sendToChatPrompt(baseName),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text(LocationTab.sendToChatButton),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text(ShareLocationDialog.cancelLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Drops a chat pin when the Location tab closes, so the next open starts
+/// on the globe.
+class _ClearSharedPoint extends ConsumerStatefulWidget {
+  const _ClearSharedPoint({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_ClearSharedPoint> createState() => _ClearSharedPointState();
+}
+
+class _ClearSharedPointState extends ConsumerState<_ClearSharedPoint> {
+  StateController<SharedMapPoint?>? _point;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Captured here: ref is unusable once dispose runs.
+    _point ??= ref.read(sharedMapPointProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    _point?.state = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

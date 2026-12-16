@@ -29,6 +29,9 @@ import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/toybox_sheet.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_composer.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_view_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/place_providers.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/auth/domain/entities/user.dart';
 import 'package:moonbase_skeleton/features/calls/domain/entities/call_scope.dart';
@@ -979,6 +982,9 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
 
     final byId = _byId;
     final gallery = chatGallery(widget.messages);
+    final hasLocation = widget.messages.any((m) => m.location != null);
+    final places =
+        hasLocation ? ref.watch(placeIndexProvider).valueOrNull : null;
 
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -994,9 +1000,16 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
           final isFailed = message.syncStatus == SyncStatus.failed;
           final me = widget.currentUserId;
           final isMine = me != null && me == message.userId.value;
-          final canEdit = isMine && message.game == null && !message.isPending;
+          final canEdit = isMine &&
+              message.game == null &&
+              message.location == null &&
+              !message.isPending;
           final canDelete = !message.isPending &&
               ((isMine && message.game == null) || widget.isOwner);
+          final loc = message.location;
+          final place = loc == null || places == null
+              ? null
+              : places.nearest(loc.lat, loc.lng);
           final replyId = message.replyToId;
           final repliedTo = replyId == null ? null : byId[replyId];
           final repliedToAuthor = repliedTo == null
@@ -1023,6 +1036,19 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
             onEdit: canEdit ? () => widget.onEdit(message) : null,
             onDelete: canDelete ? () => widget.onDelete(message) : null,
             gallery: gallery,
+            locationPlace: place,
+            onOpenLocation: loc == null
+                ? null
+                : () {
+                    ref.read(sharedMapPointProvider.notifier).state =
+                        SharedMapPoint(
+                      lat: loc.lat,
+                      lng: loc.lng,
+                      label: place ?? MessageBubble.locationFallbackTitle,
+                    );
+                    ref.read(pendingHomeTabProvider.notifier).state =
+                        locationHomeTab;
+                  },
             onReact: me == null || message.isPending
                 ? null
                 : (kind) =>

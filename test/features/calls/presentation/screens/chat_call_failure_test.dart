@@ -52,6 +52,7 @@ class _EmptyChatRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) async {
     return const Left(NetworkFailure());
   }

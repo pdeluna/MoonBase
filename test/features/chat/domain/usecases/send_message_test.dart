@@ -64,6 +64,14 @@ void main() {
       registerFallbackValue(
         const CoinFlipGame(source: GameSource.local, face: CoinFace.heads),
       );
+      registerFallbackValue(
+        ChatLocation(
+          lat: 0,
+          lng: 0,
+          accuracyM: 0,
+          capturedAt: DateTime.utc(2026),
+        ),
+      );
     });
 
     setUp(() {
@@ -101,6 +109,7 @@ void main() {
             media: any(named: 'media'),
             game: any(named: 'game'),
             replyToId: any(named: 'replyToId'),
+            location: any(named: 'location'),
           )).thenAnswer((_) async => Right(_stubMessage(content, media)));
     }
 
@@ -109,6 +118,7 @@ void main() {
       List<MediaRef> media = const [],
       ChatGame? game,
       MessageId? replyToId,
+      ChatLocation? location,
     }) =>
         SendMessageParams(
           baseId: const BaseId('b1'),
@@ -117,7 +127,44 @@ void main() {
           media: media,
           game: game,
           replyToId: replyToId,
+          location: location,
         );
+
+    test('forwards a shared location and rejects one outside the range',
+        () async {
+      final location = ChatLocation(
+        lat: 35.6,
+        lng: 139.7,
+        accuracyM: 12,
+        capturedAt: DateTime.utc(2026, 12, 20, 12),
+      );
+      stubRepoSuccess('📍 Near Shibuya', const []);
+
+      final sent = await useCase(params(
+        content: '📍 Near Shibuya',
+        location: location,
+      ));
+      expect(sent, isA<Right<Failure, Message>>());
+      verify(() => repo.sendMessage(
+            baseId: const BaseId('b1'),
+            userId: const UserId('u1'),
+            content: '📍 Near Shibuya',
+            media: const [],
+            game: any(named: 'game'),
+            location: location,
+          )).called(1);
+
+      final rejected = await useCase(params(
+        content: '📍',
+        location: ChatLocation(
+          lat: 91,
+          lng: 0,
+          accuracyM: 1,
+          capturedAt: DateTime.utc(2026, 12, 20, 12),
+        ),
+      ));
+      expect(rejected, isA<Left<Failure, Message>>());
+    });
 
     test('forwards trimmed text-only payload to the repo and returns Right',
         () async {

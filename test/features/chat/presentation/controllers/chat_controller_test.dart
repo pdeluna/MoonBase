@@ -80,6 +80,7 @@ class _SilentStreamRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) =>
       throw UnimplementedError();
 

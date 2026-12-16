@@ -27,6 +27,7 @@ import 'package:moonbase_skeleton/features/chat/presentation/controllers/chat_co
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/screens/chat_screen.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_composer.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
@@ -69,6 +70,7 @@ class _OptionsRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) async {
     sendReplyIds.add(replyToId);
     final m = Message(
@@ -572,5 +574,40 @@ void main() {
 
     expect(find.text('Editing message'), findsNothing);
     expect(composer(tester).text, 'draft text');
+  });
+
+  testWidgets('a location message has no Edit and shows approx',
+      (tester) async {
+    final captured = DateTime.utc(2026, 12, 20, 15);
+    final repo = _OptionsRepo(messages: [
+      Message(
+        id: const MessageId('own-loc'),
+        baseId: const BaseId('b1'),
+        userId: const UserId('me'),
+        content: '📍 Near Shibuya',
+        createdAt: captured,
+        location: ChatLocation(
+          lat: 35.6,
+          lng: 139.7,
+          accuracyM: 150,
+          capturedAt: captured,
+        ),
+      ),
+    ]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    expect(find.text('📍 Near Shibuya'), findsNothing);
+    expect(find.text(MessageBubble.locationFallbackTitle), findsOneWidget);
+    expect(find.text('approx.'), findsOneWidget);
+    final local = captured.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    expect(find.text('Shared at $hh:$mm'), findsOneWidget);
+
+    await tester.longPress(find.byKey(const Key('location-message-card')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(MessageActionsSheet.editKey), findsNothing);
+    expect(find.byKey(MessageActionsSheet.replyKey), findsOneWidget);
+    expect(find.byKey(MessageActionsSheet.deleteKey), findsOneWidget);
   });
 }

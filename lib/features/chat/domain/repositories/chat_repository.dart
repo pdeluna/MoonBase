@@ -33,6 +33,9 @@ abstract class ChatRepository {
     /// messages. Validation lives in `SendMessage`.
     ChatGame? game,
     MessageId? replyToId,
+
+    /// Point shared with this message. Null for an ordinary message.
+    ChatLocation? location,
   });
 
   /// Updates [text] and sets `editedAt` to a server timestamp. Online only

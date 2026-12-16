@@ -1,7 +1,39 @@
+import 'package:flutter/foundation.dart';
+
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+
+/// A point shared in chat. [capturedAt] is when the phone took the fix, in UTC.
+@immutable
+class ChatLocation {
+  const ChatLocation({
+    required this.lat,
+    required this.lng,
+    required this.accuracyM,
+    required this.capturedAt,
+  });
+
+  final double lat;
+  final double lng;
+
+  /// Radius of uncertainty in metres.
+  final double accuracyM;
+
+  final DateTime capturedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatLocation &&
+      other.lat == lat &&
+      other.lng == lng &&
+      other.accuracyM == accuracyM &&
+      other.capturedAt == capturedAt;
+
+  @override
+  int get hashCode => Object.hash(lat, lng, accuracyM, capturedAt);
+}
 
 /// A single chat message belonging to a base.
 ///
@@ -27,6 +59,7 @@ class Message {
     this.game,
     this.replyToId,
     this.editedAt,
+    this.location,
   });
 
   final MessageId id;
@@ -50,6 +83,10 @@ class Message {
   /// only when this is non-null.
   final DateTime? editedAt;
 
+  /// Point shared with this message. Null for an ordinary message. The text
+  /// is the fallback older clients show.
+  final ChatLocation? location;
+
   /// True while this message exists only on this device (outbox entry that
   /// has not been acknowledged by the backend): `localOnly`, `uploading`,
   /// or `failed`.
@@ -66,6 +103,7 @@ class Message {
     ChatGame? game,
     MessageId? replyToId,
     DateTime? editedAt,
+    ChatLocation? location,
   }) {
     return Message(
       id: id ?? this.id,
@@ -78,6 +116,7 @@ class Message {
       game: game ?? this.game,
       replyToId: replyToId ?? this.replyToId,
       editedAt: editedAt ?? this.editedAt,
+      location: location ?? this.location,
     );
   }
 
@@ -94,7 +133,8 @@ class Message {
         other.syncStatus == syncStatus &&
         other.game == game &&
         other.replyToId == replyToId &&
-        other.editedAt == editedAt;
+        other.editedAt == editedAt &&
+        other.location == location;
   }
 
   @override
@@ -110,6 +150,7 @@ class Message {
       game,
       replyToId,
       editedAt,
+      location,
     );
   }
 
@@ -117,7 +158,8 @@ class Message {
   String toString() {
     return 'Message(id: $id, baseId: $baseId, userId: $userId, content: $content, '
         'createdAt: $createdAt, media: ${media.length} item(s), syncStatus: $syncStatus, '
-        'game: $game, replyToId: $replyToId, editedAt: $editedAt)';
+        'game: $game, replyToId: $replyToId, editedAt: $editedAt, '
+        'location: $location)';
   }
 }
 

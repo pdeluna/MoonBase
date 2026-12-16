@@ -79,6 +79,7 @@ Debug installs (`flutter run`, or a debug APK) use the **release timings** unles
 - [ ] **S4.** **Globe** returns to the globe, which flies to the person last picked.
 - [ ] **S5.** If the map is grey with only the Google logo, the key or its restrictions are wrong: logcat shows "Authorization failure" with the package and SHA-1 the SDK sent.
 - [ ] **S6.** (Mac day) The street map renders on the iPhone; markers and the Globe button work.
+- [ ] **S7.** Sharing off. **Send my location to chat** asks "Send your location to \<base>?" Cancel does nothing. Send posts a card. The other phone's push body is the pin text. **Show on map** opens the street map on that point, not on someone's current pin. A rough fix says "approx." The card has no Edit.
 
 ## Not covered here
 

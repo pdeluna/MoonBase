@@ -38,6 +38,7 @@ class SendMessageParams {
     this.messageId,
     this.game,
     this.replyToId,
+    this.location,
   });
 
   final BaseId baseId;
@@ -61,6 +62,9 @@ class SendMessageParams {
   /// Optional id of the message being replied to. Must not be set together
   /// with [game]. Persisted through the outbox via `Message.replyToId`.
   final MessageId? replyToId;
+
+  /// Point to store on the message. Null for an ordinary send.
+  final ChatLocation? location;
 }
 
 /// Validates a chat-message payload then forwards to the repository.
@@ -154,6 +158,16 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       ));
     }
 
+    final location = p.location;
+    if (location != null &&
+        (location.lat < -90 ||
+            location.lat > 90 ||
+            location.lng < -180 ||
+            location.lng > 180 ||
+            location.accuracyM < 0)) {
+      return const Left(ValidationFailure('That location is not valid.'));
+    }
+
     final game = p.game;
     if (game != null) {
       if (game.source != GameSource.local) {
@@ -189,6 +203,7 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       messageId: p.messageId,
       game: p.game,
       replyToId: p.replyToId,
+      location: p.location,
     );
   }
 

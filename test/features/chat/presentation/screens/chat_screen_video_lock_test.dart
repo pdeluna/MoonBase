@@ -42,6 +42,7 @@ class _IdleRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) async =>
       throw StateError('send not used');
 

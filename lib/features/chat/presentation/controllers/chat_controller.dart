@@ -259,6 +259,7 @@ class ChatController extends StateNotifier<ChatState> {
     String content, {
     List<MediaRef> media = const [],
     MessageId? replyToId,
+    ChatLocation? location,
   }) async {
     final message = Message(
       id: MessageId(_uuid.v4()),
@@ -269,6 +270,7 @@ class ChatController extends StateNotifier<ChatState> {
       media: List<MediaRef>.unmodifiable(media),
       syncStatus: SyncStatus.uploading,
       replyToId: replyToId,
+      location: location,
     );
     developer.log(
       'ChatController: Queueing message ${message.id.value} to base $baseId '
@@ -408,6 +410,7 @@ class ChatController extends StateNotifier<ChatState> {
         messageId: m.id,
         game: m.game,
         replyToId: m.replyToId,
+        location: m.location,
       ));
       if (!mounted) return;
       await res.match(

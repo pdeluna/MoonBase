@@ -33,6 +33,8 @@ import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart
 /// `game`. Outbox rows persist it via [toMap]/[fromMap].
 /// `editedAt` (optional): last edit server time. Pending edits read as null
 /// until the server timestamp resolves; UI shows "edited" only when non-null.
+/// `location` (optional): a shared point. Absent on ordinary messages; a map
+/// that cannot be read decodes as null and the text stands in.
 class MessageModel {
   const MessageModel({
     required this.id,
@@ -45,6 +47,7 @@ class MessageModel {
     this.game,
     this.replyToId,
     this.editedAt,
+    this.location,
   });
 
   factory MessageModel.fromMap(Map<String, dynamic> map) => MessageModel(
@@ -58,6 +61,7 @@ class MessageModel {
         game: GameCodec.fromMap(map['game']),
         replyToId: map['replyToId'] as String?,
         editedAt: _parseIsoDate(map['editedAt']),
+        location: _locationFrom(map['location']),
       );
 
   /// Firestore `bases/{baseId}/messages/{id}` → model.
@@ -105,6 +109,7 @@ class MessageModel {
       game: GameCodec.fromFirestore(data['game']),
       replyToId: rawReply is String && rawReply.isNotEmpty ? rawReply : null,
       editedAt: editedAt,
+      location: _locationFrom(data['location']),
     );
   }
 
@@ -127,6 +132,9 @@ class MessageModel {
   /// Last edit time; null when never edited or edit still pending ack.
   final DateTime? editedAt;
 
+  /// Shared point. Null when this message is not a location share.
+  final ChatLocation? location;
+
   Message toEntity() => Message(
         id: id.mid,
         baseId: baseId.bid,
@@ -138,6 +146,7 @@ class MessageModel {
         game: game,
         replyToId: replyToId?.mid,
         editedAt: editedAt,
+        location: location,
       );
 
   Map<String, dynamic> toMap() => <String, dynamic>{
@@ -151,6 +160,7 @@ class MessageModel {
         if (game != null) 'game': GameCodec.toMap(game!),
         if (replyToId != null) 'replyToId': replyToId,
         if (editedAt != null) 'editedAt': editedAt!.toIso8601String(),
+        if (location != null) 'location': _locationToMap(location!),
       };
 
   /// Write payload for `bases/{baseId}/messages/{id}`.
@@ -170,6 +180,13 @@ class MessageModel {
         'mediaPaths': _cloudMediaPathsForWrite(),
         if (game != null) 'game': GameCodec.toFirestore(game!),
         if (game == null && replyToId != null) 'replyToId': replyToId,
+        if (location != null)
+          'location': <String, dynamic>{
+            'lat': location!.lat,
+            'lng': location!.lng,
+            'accuracyM': location!.accuracyM,
+            'capturedAt': Timestamp.fromDate(location!.capturedAt.toUtc()),
+          },
       };
 
   /// Payload for an author edit: only `text` + server `editedAt`.
@@ -225,6 +242,34 @@ SyncStatus _syncStatusOr(Object? raw, SyncStatus fallback) {
     if (v.name == raw) return v;
   }
   return fallback;
+}
+
+Map<String, Object> _locationToMap(ChatLocation location) => <String, Object>{
+      'lat': location.lat,
+      'lng': location.lng,
+      'accuracyM': location.accuracyM,
+      'capturedAt': location.capturedAt.toUtc().toIso8601String(),
+    };
+
+ChatLocation? _locationFrom(Object? raw) {
+  if (raw is! Map) return null;
+  final lat = raw['lat'];
+  final lng = raw['lng'];
+  final accuracy = raw['accuracyM'];
+  if (lat is! num || lng is! num || accuracy is! num) return null;
+  final captured = switch (raw['capturedAt']) {
+    Timestamp ts => ts.toDate().toUtc(),
+    DateTime dt => dt.toUtc(),
+    String s => DateTime.tryParse(s)?.toUtc(),
+    _ => null,
+  };
+  if (captured == null) return null;
+  return ChatLocation(
+    lat: lat.toDouble(),
+    lng: lng.toDouble(),
+    accuracyM: accuracy.toDouble(),
+    capturedAt: captured,
+  );
 }
 
 DateTime? _parseIsoDate(Object? raw) {

@@ -43,6 +43,7 @@ class _ScriptedRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) async {
     calls.add(SendCall(messageId, content, media, game));
     if (gate != null) await gate!.future;

@@ -12,6 +12,9 @@ import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
     as bases;
+import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
@@ -106,6 +109,8 @@ void main() {
     List<MemberLocation> locations = const [],
     Base? selected,
     bool noBase = false,
+    DeviceLocation? device,
+    SendMessage? sendChat,
   }) async {
     tester.view.physicalSize = const Size(1080, 2700);
     tester.view.devicePixelRatio = 3;
@@ -155,6 +160,9 @@ void main() {
               const [Place(35.6640, 139.6982, 'Shibuya')],
             ),
           ),
+          if (device != null) deviceLocationProvider.overrideWithValue(device),
+          if (sendChat != null)
+            sendMessageUseCaseProvider.overrideWithValue(sendChat),
         ],
         child: const MaterialApp(home: Scaffold(body: LocationTab())),
       ),
@@ -560,6 +568,91 @@ void main() {
         as ShareMyLocationParams;
     expect(params.liveUntil, until);
   });
+
+  testWidgets('cancel does not ask for a fix or post a message',
+      (tester) async {
+    final device = _RecordingDevice();
+    final sendChat = _MockSend();
+    registerFallbackValue(
+      SendMessageParams(
+        baseId: base.id,
+        userId: 'me'.uid,
+        content: 'x',
+      ),
+    );
+    when(() => sendChat(any())).thenAnswer(
+      (_) async => Right(
+        Message(
+          id: 'm1'.mid,
+          baseId: base.id,
+          userId: 'me'.uid,
+          content: 'x',
+          createdAt: now,
+        ),
+      ),
+    );
+    await pumpTab(tester, device: device, sendChat: sendChat);
+
+    await tester.tap(find.byKey(const Key('location-send-to-chat')));
+    await tester.pumpAndSettle();
+    expect(find.text(LocationTab.sendToChatPrompt('Family')), findsOneWidget);
+    await tester.tap(find.text(ShareLocationDialog.cancelLabel));
+    await tester.pumpAndSettle();
+
+    expect(device.calls, 0);
+    verifyNever(() => sendChat(any()));
+    verifyNever(() => share(any()));
+  });
+
+  testWidgets('send posts one fix without turning sharing on', (tester) async {
+    final device = _RecordingDevice();
+    final sendChat = _MockSend();
+    registerFallbackValue(
+      SendMessageParams(
+        baseId: base.id,
+        userId: 'me'.uid,
+        content: 'x',
+      ),
+    );
+    when(() => sendChat(any())).thenAnswer(
+      (_) async => Right(
+        Message(
+          id: 'm1'.mid,
+          baseId: base.id,
+          userId: 'me'.uid,
+          content: 'x',
+          createdAt: now,
+        ),
+      ),
+    );
+    await pumpTab(tester, device: device, sendChat: sendChat);
+
+    await tester.tap(find.byKey(const Key('location-send-to-chat')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(LocationTab.sendToChatButton));
+    await tester.pumpAndSettle();
+
+    expect(device.calls, 1);
+    expect(device.asked, isTrue);
+    final params = verify(() => sendChat(captureAny())).captured.single
+        as SendMessageParams;
+    expect(params.content, '📍 Near Shibuya');
+    expect(params.location!.lat, 35.6595);
+    expect(params.location!.accuracyM, 8);
+    verifyNever(() => share(any()));
+  });
+
+  testWidgets('a shared point opens the street view', (tester) async {
+    await pumpTab(tester);
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(LocationTab)));
+    container.read(sharedMapPointProvider.notifier).state =
+        const SharedMapPoint(lat: 1, lng: 2, label: 'Shared location');
+    await tester.pump();
+    await tester.pump();
+    expect(
+        find.byKey(const Key('location-street-placeholder')), findsOneWidget);
+  });
 }
 
 class _QuietLocationRepository implements LocationRepository {
@@ -589,6 +682,32 @@ class _QuietLocationRepository implements LocationRepository {
     required UserId uid,
   }) async =>
       const Right(null);
+}
+
+class _MockSend extends Mock implements SendMessage {}
+
+class _RecordingDevice implements DeviceLocation {
+  int calls = 0;
+  bool? asked;
+
+  @override
+  Future<Either<Failure, DeviceFix>> currentFix({
+    required bool mayAskPermission,
+  }) async {
+    calls++;
+    asked = mayAskPermission;
+    return Right(
+      DeviceFix(
+        lat: 35.6595,
+        lng: 139.7005,
+        accuracyM: 8,
+        capturedAt: DateTime.utc(2026, 12, 20, 12),
+      ),
+    );
+  }
+
+  @override
+  Stream<DeviceFix> watchFixes({Duration? interval}) => const Stream.empty();
 }
 
 class _QuietDeviceLocation implements DeviceLocation {

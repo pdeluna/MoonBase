@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/data/models/message_model.dart';
 import 'package:moonbase_skeleton/features/media/data/firebase_storage_path.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
@@ -325,7 +326,8 @@ void main() {
       expect(model.toFirestore().containsKey('game'), isFalse);
     });
 
-    test('toMap/fromMap keeps replyToId; toFirestore emits it without game', () {
+    test('toMap/fromMap keeps replyToId; toFirestore emits it without game',
+        () {
       final model = MessageModel(
         id: 'm-r',
         baseId: 'b1',
@@ -406,6 +408,53 @@ void main() {
         'mediaPaths': <String>[],
       });
       expect(restored.replyToId, 'orig');
+    });
+
+    test('location round-trips through the outbox map and Firestore', () {
+      final captured = DateTime.utc(2026, 12, 20, 12);
+      final model = MessageModel(
+        id: 'm-loc',
+        baseId: 'b1',
+        userId: 'u1',
+        content: '📍 Near Shibuya',
+        createdAt: captured,
+        location: ChatLocation(
+          lat: 35.6,
+          lng: 139.7,
+          accuracyM: 12,
+          capturedAt: captured,
+        ),
+      );
+
+      final fromMap = MessageModel.fromMap(model.toMap());
+      expect(fromMap.location, model.location);
+
+      final fromDoc = MessageModel.fromFirestore('m-loc', 'b1', {
+        'authorUid': 'u1',
+        'text': '📍 Near Shibuya',
+        'createdAt': Timestamp.fromDate(captured),
+        'schemaVersion': 1,
+        'mediaPaths': <String>[],
+        'location': <String, Object>{
+          'lat': 35.6,
+          'lng': 139.7,
+          'accuracyM': 12,
+          'capturedAt': Timestamp.fromDate(captured),
+        },
+      });
+      expect(fromDoc.location, model.location);
+      expect(fromDoc.toEntity().location, model.location);
+
+      final broken = MessageModel.fromFirestore('m-bad', 'b1', {
+        'authorUid': 'u1',
+        'text': '📍 Shared a location',
+        'createdAt': Timestamp.fromDate(captured),
+        'schemaVersion': 1,
+        'mediaPaths': <String>[],
+        'location': 'nope',
+      });
+      expect(broken.location, isNull);
+      expect(broken.content, '📍 Shared a location');
     });
 
     test('isPendingCreateEcho is true only for pending null createdAt', () {

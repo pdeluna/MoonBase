@@ -48,6 +48,7 @@ class _SlowCountingChatRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) async {
     sendCalls++;
     await gate.future;

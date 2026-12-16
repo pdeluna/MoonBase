@@ -52,6 +52,7 @@ class _FailThenSucceedRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) async {
     sentIds.add(messageId);
     if (sentIds.length == 1) {
@@ -329,6 +330,7 @@ class _CachedHistoryThenFailRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
   }) async {
     sentIds.add(messageId);
     await gate.future;
