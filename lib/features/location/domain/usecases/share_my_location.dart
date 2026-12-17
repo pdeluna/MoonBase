@@ -10,10 +10,14 @@ class ShareMyLocationParams {
     required this.baseId,
     required this.uid,
     required this.mayAskPermission,
+    this.liveUntil,
   });
 
   final BaseId baseId;
   final UserId uid;
+
+  /// Kept on the doc while this share is live. A null omits the field.
+  final DateTime? liveUntil;
 
   /// True when the user acted (turned sharing on, pulled to refresh).
   /// False for automatic refreshes, which must never show the OS prompt.
@@ -34,7 +38,19 @@ class ShareMyLocation implements UseCase<void, ShareMyLocationParams> {
       case Left(:final value):
         return Left(value);
       case Right(:final value):
-        return repo.shareLocation(baseId: p.baseId, uid: p.uid, fix: value);
+        if (p.liveUntil == null) {
+          return repo.shareLocation(
+            baseId: p.baseId,
+            uid: p.uid,
+            fix: value,
+          );
+        }
+        return repo.shareLocation(
+          baseId: p.baseId,
+          uid: p.uid,
+          fix: value,
+          liveUntil: p.liveUntil,
+        );
     }
   }
 }

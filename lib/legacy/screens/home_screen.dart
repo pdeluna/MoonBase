@@ -13,6 +13,7 @@ import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calenda
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_notification_permission_prompt.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/live_location_host.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_auto_refresh_host.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
 
@@ -151,6 +152,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: LocationAutoRefreshHost(
                 locationTabVisible: tab == locationHomeTab,
               ),
+            ),
+            const Positioned(
+              left: 0,
+              top: 0,
+              width: 0,
+              height: 0,
+              child: LiveLocationHost(),
             ),
           ],
         ),

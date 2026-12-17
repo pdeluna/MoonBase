@@ -105,4 +105,70 @@ void main() {
       expect(a, isNot(cached));
     });
   });
+
+  group('live sharing clock', () {
+    test('the first write is due and the next waits five minutes', () {
+      expect(liveWriteDue(now: now, lastWriteAt: null), isTrue);
+      expect(
+        liveWriteDue(
+          now: now,
+          lastWriteAt: now.subtract(const Duration(minutes: 5)),
+        ),
+        isTrue,
+      );
+      expect(
+        liveWriteDue(
+          now: now,
+          lastWriteAt: now.subtract(const Duration(minutes: 5, seconds: -1)),
+        ),
+        isFalse,
+      );
+    });
+
+    test('expiry is the liveUntil instant', () {
+      expect(liveShareExpired(now: now, liveUntil: now), isTrue);
+      expect(
+        liveShareExpired(
+          now: now,
+          liveUntil: now.add(const Duration(seconds: 1)),
+        ),
+        isFalse,
+      );
+    });
+
+    test('a normal deadline is two hours and a debug one is one minute', () {
+      expect(
+        liveUntilFor(now, debugShort: false),
+        now.add(const Duration(hours: 2)),
+      );
+      expect(
+        liveUntilFor(now, debugShort: true),
+        now.add(const Duration(minutes: 1)),
+      );
+    });
+
+    test('a member is not live once liveUntil is reached', () {
+      final ahead = at('a');
+      final live = MemberLocation(
+        uid: ahead.uid,
+        lat: ahead.lat,
+        lng: ahead.lng,
+        accuracyM: ahead.accuracyM,
+        capturedAt: ahead.capturedAt,
+        liveUntil: now.add(const Duration(minutes: 1)),
+      );
+      final ended = MemberLocation(
+        uid: ahead.uid,
+        lat: ahead.lat,
+        lng: ahead.lng,
+        accuracyM: ahead.accuracyM,
+        capturedAt: ahead.capturedAt,
+        liveUntil: now,
+      );
+
+      expect(isLiveShare(at('a'), now: now), isFalse);
+      expect(isLiveShare(live, now: now), isTrue);
+      expect(isLiveShare(ended, now: now), isFalse);
+    });
+  });
 }

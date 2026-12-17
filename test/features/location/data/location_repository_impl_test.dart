@@ -17,6 +17,8 @@ import 'package:moonbase_skeleton/features/location/domain/entities/member_locat
 class _FakeLocationDataSource implements LocationDataSource {
   final controller = StreamController<LocationBatch>();
   final written = <String, DeviceFix>{};
+  final liveUntil = <String, DateTime?>{};
+  final cleared = <String>[];
   final deleted = <String>[];
   String? watchedBaseId;
 
@@ -34,9 +36,19 @@ class _FakeLocationDataSource implements LocationDataSource {
     required String baseId,
     required String uid,
     required DeviceFix fix,
+    DateTime? liveUntil,
   }) {
     if (hangWrites) return Completer<void>().future;
-    written['$baseId/$uid'] = fix;
+    final key = '$baseId/$uid';
+    written[key] = fix;
+    this.liveUntil[key] = liveUntil;
+    return Future<void>.value();
+  }
+
+  @override
+  Future<void> clearLiveUntil({required String baseId, required String uid}) {
+    if (hangWrites) return Completer<void>().future;
+    cleared.add('$baseId/$uid');
     return Future<void>.value();
   }
 
@@ -138,6 +150,28 @@ void main() {
 
       expect(result.isRight, isTrue);
       expect(source.written, {'base1/bob': fix});
+    });
+
+    test('shareLocation stores liveUntil when the share is live', () async {
+      final until = DateTime.utc(2026, 12, 20, 11);
+
+      final result = await repo.shareLocation(
+        baseId: baseId,
+        uid: uid,
+        fix: fix,
+        liveUntil: until,
+      );
+
+      expect(result.isRight, isTrue);
+      expect(source.liveUntil['base1/bob'], until);
+    });
+
+    test('clearLiveUntil removes the deadline and keeps the doc', () async {
+      final result = await repo.clearLiveUntil(baseId: baseId, uid: uid);
+
+      expect(result.isRight, isTrue);
+      expect(source.cleared, ['base1/bob']);
+      expect(source.deleted, isEmpty);
     });
 
     test('stopSharing deletes the doc', () async {

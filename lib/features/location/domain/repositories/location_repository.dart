@@ -12,10 +12,20 @@ abstract class LocationRepository {
   /// Writes [fix] as [uid]'s location in [baseId]; creating the doc turns
   /// sharing on. Bounded (A3): a [NetworkTimeoutFailure] means the write is
   /// queued on this phone and will sync, not that it was lost.
+  /// [liveUntil] is set only while this share is live. Omitting it leaves
+  /// the field off the doc, which ends live sharing on a full replace.
   Future<Either<Failure, void>> shareLocation({
     required BaseId baseId,
     required UserId uid,
     required DeviceFix fix,
+    DateTime? liveUntil,
+  });
+
+  /// Removes `liveUntil` from [uid]'s doc. Sharing stays on. Bounded and
+  /// queued the same way as [shareLocation].
+  Future<Either<Failure, void>> clearLiveUntil({
+    required BaseId baseId,
+    required UserId uid,
   });
 
   /// Deletes [uid]'s doc in [baseId], which turns sharing off. Bounded and

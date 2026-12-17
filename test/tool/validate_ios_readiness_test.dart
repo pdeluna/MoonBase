@@ -199,20 +199,18 @@ void main() {
 
     expect(
       validator.errors,
-      contains(contains('location sharing is foreground only')),
+      contains(contains('live location stays while-in-use')),
     );
   });
 
-  test('a location background mode fails', () {
-    fixture.writeInfoPlist(
-      backgroundModes: const <String>['audio', 'location'],
-    );
+  test('a missing location background mode fails', () {
+    fixture.writeInfoPlist(backgroundModes: const <String>['audio']);
 
     final validator = validate();
 
     expect(
       validator.errors,
-      contains(contains('location sharing is foreground only')),
+      contains(contains('UIBackgroundModes must include location')),
     );
   });
 
@@ -262,10 +260,10 @@ class _IosReadinessFixture {
     String microphone =
         'MoonBase uses the microphone during calls you join and when you record a video to share.',
     bool includeMicrophone = true,
-    List<String> backgroundModes = const <String>['audio'],
+    List<String> backgroundModes = const <String>['audio', 'location'],
     bool includeBackgroundModes = true,
     String location =
-        'MoonBase shares your location with one base only when you turn it on, and only while the app is open.',
+        'MoonBase shares your location with your base when you turn it on, including live updates in the background until you stop them.',
     bool includeLocation = true,
     bool includeAlwaysLocation = false,
   }) {

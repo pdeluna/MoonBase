@@ -1,8 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
+import 'package:moonbase_skeleton/features/location/data/platform/method_channel_live_location_service.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/clear_live_location.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/publish_location.dart';
+import 'package:moonbase_skeleton/features/location/presentation/controllers/live_location_controller.dart';
 import 'package:moonbase_skeleton/features/location/presentation/controllers/location_actions_controller.dart';
 import 'package:moonbase_skeleton/features/location/presentation/location_auto_refresher.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
@@ -58,3 +63,31 @@ final locationAutoRefresherProvider = Provider<LocationAutoRefresher>(
     clock: ref.read(locationClockProvider),
   ),
 );
+
+/// One live share for the signed-in phone. Debug builds use the one-minute
+/// deadline so auto-off can be watched; release builds use two hours.
+final liveLocationControllerProvider =
+    StateNotifierProvider<LiveLocationController, LiveLocationState>(
+  (ref) => LiveLocationController(
+    share: ref.read(shareMyLocationUseCaseProvider),
+    publish: PublishLocation(ref.read(locationRepositoryProvider)),
+    clear: ClearLiveLocation(ref.read(locationRepositoryProvider)),
+    device: ref.read(deviceLocationProvider),
+    service: MethodChannelLiveLocationService(),
+    now: ref.read(locationClockProvider),
+    debugShort: kDebugMode,
+  ),
+);
+
+/// Stops this phone's live share without a write. Leave and turning sharing
+/// off delete the doc, which removes `liveUntil`.
+final haltLiveLocationProvider = Provider<void Function(BaseId)>((ref) {
+  return (baseId) =>
+      ref.read(liveLocationControllerProvider.notifier).halt(baseId);
+});
+
+/// Clears that hold after a failed leave or share-off, so live can resume.
+final releaseLiveLocationProvider = Provider<void Function(BaseId)>((ref) {
+  return (baseId) =>
+      ref.read(liveLocationControllerProvider.notifier).release(baseId);
+});

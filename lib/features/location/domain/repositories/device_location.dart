@@ -15,4 +15,8 @@ abstract class DeviceLocation {
   Future<Either<Failure, DeviceFix>> currentFix({
     required bool mayAskPermission,
   });
+
+  /// Fixes while live sharing is on. About 100 m, and only after the device
+  /// has moved [kLiveDistanceFilterM]. The caller throttles writes.
+  Stream<DeviceFix> watchFixes();
 }

@@ -73,7 +73,19 @@ class LocationActionsController extends StateNotifier<LocationActionsState> {
       );
 
   /// Pull-to-refresh. The user acted, so it may ask for permission too.
-  Future<void> refresh() => turnOn();
+  ///
+  /// [liveUntil] is written back when this phone is live, so the refresh
+  /// cannot remove the deadline.
+  Future<void> refresh({DateTime? liveUntil}) => _run(
+        () => _share(
+          ShareMyLocationParams(
+            baseId: _baseId,
+            uid: _uid,
+            mayAskPermission: true,
+            liveUntil: liveUntil,
+          ),
+        ),
+      );
 
   /// No confirmation, no device call.
   Future<void> turnOff() => _run(

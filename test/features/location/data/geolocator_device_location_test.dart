@@ -207,4 +207,48 @@ void main() {
 
     expect(leftOf(result), isA<LocationServicesOffFailure>());
   });
+
+  test('iOS live fixes stay while-in-use and keep updating in the background',
+      () {
+    final ios = GeolocatorDeviceLocation(platform: platform, ios: true);
+    LocationSettings? settings;
+    when(
+      () => platform.getPositionStream(
+        locationSettings: any(named: 'locationSettings'),
+      ),
+    ).thenAnswer((invocation) {
+      settings =
+          invocation.namedArguments[#locationSettings] as LocationSettings?;
+      return const Stream<Position>.empty();
+    });
+
+    ios.watchFixes();
+
+    final apple = settings! as AppleSettings;
+    expect(apple.accuracy, LocationAccuracy.medium);
+    expect(apple.distanceFilter, kLiveDistanceFilterM);
+    expect(apple.allowBackgroundLocationUpdates, isTrue);
+    expect(apple.showBackgroundLocationIndicator, isTrue);
+    expect(apple.pauseLocationUpdatesAutomatically, isFalse);
+  });
+
+  test('Android live fixes do not start geolocator\'s foreground service', () {
+    LocationSettings? settings;
+    when(
+      () => platform.getPositionStream(
+        locationSettings: any(named: 'locationSettings'),
+      ),
+    ).thenAnswer((invocation) {
+      settings =
+          invocation.namedArguments[#locationSettings] as LocationSettings?;
+      return const Stream<Position>.empty();
+    });
+
+    location.watchFixes();
+
+    final android = settings! as AndroidSettings;
+    expect(android.accuracy, LocationAccuracy.medium);
+    expect(android.distanceFilter, kLiveDistanceFilterM);
+    expect(android.foregroundNotificationConfig, isNull);
+  });
 }

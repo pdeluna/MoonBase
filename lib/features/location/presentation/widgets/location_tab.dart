@@ -9,7 +9,10 @@ import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
     as bases;
+import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
+import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
+import 'package:moonbase_skeleton/features/location/presentation/controllers/live_location_controller.dart';
 import 'package:moonbase_skeleton/features/location/presentation/controllers/location_actions_controller.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/globe_pins.dart';
 import 'package:moonbase_skeleton/features/location/presentation/globe/globe_providers.dart';
@@ -31,6 +34,7 @@ class LocationTab extends ConsumerWidget {
 
   static const noBaseCopy = 'Pick a base to see who is sharing their location.';
   static const toggleTitle = 'Share my location with this base';
+  static const liveTitle = 'Live location';
   static const nobodyCopy = 'Nobody in this base is sharing their location.';
   static const feedErrorCopy = "Couldn't load locations.";
   static const namesErrorCopy = "Couldn't load names.";
@@ -89,6 +93,15 @@ class _LocationBody extends ConsumerWidget {
       _showNotice(context, ref, notice);
     });
 
+    ref.listen<LiveLocationState>(liveLocationControllerProvider, (
+      previous,
+      next,
+    ) {
+      final notice = next.notice;
+      if (notice == null || notice.seq == previous?.notice?.seq) return;
+      _showNotice(context, ref, notice);
+    });
+
     final feedAsync = ref.watch(baseLocationFeedProvider(baseId));
     final membersAsync = ref.watch(locationMembersProvider(baseId));
     final now = ref.watch(locationNowProvider).valueOrNull ??
@@ -109,6 +122,11 @@ class _LocationBody extends ConsumerWidget {
 
     // A5: the toggle reads the unfiltered feed.
     final sharing = feed.isSharing(me);
+    MemberLocation? mine;
+    for (final location in feed.locations) {
+      if (location.uid == me) mine = location;
+    }
+    final live = mine != null && isLiveShare(mine, now: now);
     final places = ref.watch(placeIndexProvider).valueOrNull;
     final rows = buildLocationRows(
       feed: feed,
@@ -156,22 +174,59 @@ class _LocationBody extends ConsumerWidget {
                     ),
                     Card(
                       margin: EdgeInsets.zero,
-                      child: SwitchListTile(
-                        key: const Key('location-sharing-switch'),
-                        dense: true,
-                        title: const Text(LocationTab.toggleTitle),
-                        value: sharing,
-                        onChanged: actions.busy
-                            ? null
-                            : (on) {
-                                if (on) {
-                                  unawaited(
-                                    _confirmAndTurnOn(context, controller),
-                                  );
-                                } else {
-                                  unawaited(controller.turnOff());
-                                }
-                              },
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SwitchListTile(
+                            key: const Key('location-sharing-switch'),
+                            dense: true,
+                            title: const Text(LocationTab.toggleTitle),
+                            value: sharing,
+                            onChanged: actions.busy
+                                ? null
+                                : (on) {
+                                    if (on) {
+                                      unawaited(
+                                        _confirmAndTurnOn(context, controller),
+                                      );
+                                    } else {
+                                      unawaited(
+                                        _turnSharingOff(
+                                          ref,
+                                          controller,
+                                          baseId: baseId,
+                                          key: _key,
+                                          mounted: () => context.mounted,
+                                        ),
+                                      );
+                                    }
+                                  },
+                          ),
+                          SwitchListTile(
+                            key: const Key('live-location-switch'),
+                            dense: true,
+                            title: const Text(LocationTab.liveTitle),
+                            value: live,
+                            onChanged: !sharing || actions.busy
+                                ? null
+                                : (on) {
+                                    final session = ref.read(
+                                      liveLocationControllerProvider.notifier,
+                                    );
+                                    if (on) {
+                                      unawaited(
+                                        session.turnOn(
+                                          baseId: baseId,
+                                          uid: me,
+                                          baseName: baseName,
+                                        ),
+                                      );
+                                    } else {
+                                      unawaited(session.turnOff());
+                                    }
+                                  },
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -183,14 +238,17 @@ class _LocationBody extends ConsumerWidget {
                   bottom: 12,
                   child: FilledButton.tonalIcon(
                     key: const Key('location-view-toggle'),
-                    onPressed: () =>
-                        ref.read(locationViewProvider.notifier).state =
-                            showStreet ? LocationView.globe : LocationView.street,
+                    onPressed: () => ref
+                            .read(locationViewProvider.notifier)
+                            .state =
+                        showStreet ? LocationView.globe : LocationView.street,
                     icon: Icon(
                       showStreet ? Icons.public : Icons.location_city,
                     ),
                     label: Text(
-                      showStreet ? LocationTab.globeLabel : LocationTab.streetLabel,
+                      showStreet
+                          ? LocationTab.globeLabel
+                          : LocationTab.streetLabel,
                     ),
                   ),
                 ),
@@ -207,11 +265,15 @@ class _LocationBody extends ConsumerWidget {
         Expanded(
           child: RefreshIndicator(
             onRefresh: () async {
-              if (sharing) {
-                await controller.refresh();
-              } else {
+              if (!sharing) {
                 ref.invalidate(locationMembersProvider(baseId));
+                return;
               }
+              final sessionUntil =
+                  ref.read(liveLocationControllerProvider).deadlineFor(baseId);
+              await controller.refresh(
+                liveUntil: sessionUntil ?? (live ? mine?.liveUntil : null),
+              );
             },
             child: ListView(
               key: const Key('location-list'),
@@ -320,6 +382,25 @@ class _LocationBody extends ConsumerWidget {
       default:
         showFailureSnackBar(context, failure);
     }
+  }
+}
+
+Future<void> _turnSharingOff(
+  WidgetRef ref,
+  LocationActionsController controller, {
+  required BaseId baseId,
+  required ({BaseId baseId, UserId uid}) key,
+  required bool Function() mounted,
+}) async {
+  final before = ref.read(locationActionsProvider(key)).notice?.seq;
+  ref.read(haltLiveLocationProvider)(baseId);
+  await controller.turnOff();
+  if (!mounted()) return;
+  final notice = ref.read(locationActionsProvider(key)).notice;
+  if (notice != null &&
+      notice.seq != before &&
+      notice.kind == LocationNoticeKind.failed) {
+    ref.read(releaseLiveLocationProvider)(baseId);
   }
 }
 

@@ -17,6 +17,41 @@ const Duration kFixTimeLimit = Duration(seconds: 10);
 /// The oldest last-known fix the data layer may fall back to.
 const Duration kLastKnownMaxAge = Duration(minutes: 2);
 
+/// Longest live-sharing window. Rules allow 5 extra minutes of clock skew.
+const Duration kLiveShareMax = Duration(hours: 2);
+
+/// Least time between live-location writes after the first one.
+const Duration kLiveShareWriteGap = Duration(minutes: 5);
+
+/// Debug builds only. Short enough to watch auto-off on a device.
+const Duration kLiveShareDebugDuration = Duration(minutes: 1);
+
+/// Background fixes: about 100 m, and a new point only after moving this far.
+const int kLiveDistanceFilterM = 100;
+
+/// True while [location.liveUntil] is still ahead of [now].
+bool isLiveShare(MemberLocation location, {required DateTime now}) {
+  final until = location.liveUntil;
+  if (until == null) return false;
+  return !liveShareExpired(now: now, liveUntil: until);
+}
+
+/// Deadline stored as `liveUntil`. [debugShort] is for a debug build.
+DateTime liveUntilFor(DateTime now, {required bool debugShort}) =>
+    now.toUtc().add(debugShort ? kLiveShareDebugDuration : kLiveShareMax);
+
+/// The first write is always due. Later writes wait [kLiveShareWriteGap].
+bool liveWriteDue({required DateTime now, DateTime? lastWriteAt}) {
+  if (lastWriteAt == null) return true;
+  return !now
+      .toUtc()
+      .isBefore(lastWriteAt.toUtc().add(kLiveShareWriteGap));
+}
+
+/// True once [now] has reached [liveUntil]. That instant is already expired.
+bool liveShareExpired({required DateTime now, required DateTime liveUntil}) =>
+    !now.toUtc().isBefore(liveUntil.toUtc());
+
 bool isApproximate(MemberLocation location) =>
     location.accuracyM > kApproxAccuracyM;
 

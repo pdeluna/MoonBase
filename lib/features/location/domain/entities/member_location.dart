@@ -11,6 +11,7 @@ class MemberLocation {
     required this.lng,
     required this.accuracyM,
     required this.capturedAt,
+    this.liveUntil,
   });
 
   final UserId uid;
@@ -21,6 +22,9 @@ class MemberLocation {
   /// When the sharer's phone took the reading, in UTC.
   final DateTime capturedAt;
 
+  /// When live sharing ends, in UTC. Absent when this share is not live.
+  final DateTime? liveUntil;
+
   @override
   bool operator ==(Object other) =>
       other is MemberLocation &&
@@ -28,8 +32,10 @@ class MemberLocation {
       other.lat == lat &&
       other.lng == lng &&
       other.accuracyM == accuracyM &&
-      other.capturedAt == capturedAt;
+      other.capturedAt == capturedAt &&
+      other.liveUntil == liveUntil;
 
   @override
-  int get hashCode => Object.hash(uid, lat, lng, accuracyM, capturedAt);
+  int get hashCode =>
+      Object.hash(uid, lat, lng, accuracyM, capturedAt, liveUntil);
 }

@@ -24,6 +24,7 @@ void main() {
           home: Center(
             child: GlobeMarker(
               label: 'Mom',
+              statusLabel: 'last updated 4 min ago',
               isMe: false,
               isStale: isStale,
               showLabel: showLabel,

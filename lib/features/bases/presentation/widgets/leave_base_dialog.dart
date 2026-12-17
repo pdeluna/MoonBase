@@ -8,6 +8,7 @@ import 'package:moonbase_skeleton/features/bases/domain/usecases/leave_base.dart
 import 'package:moonbase_skeleton/features/bases/presentation/move_off_base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 
 /// Confirms leaving a base the user doesn't own, then leaves it.
 ///
@@ -65,10 +66,14 @@ class _LeaveBaseDialogState extends ConsumerState<LeaveBaseDialog> {
       return;
     }
 
+    ref.read(haltLiveLocationProvider)(widget.baseId.bid);
     final result = await ref.read(leaveBaseUseCaseProvider)(
       LeaveBaseParams(baseId: widget.baseId.bid, userId: uid.uid),
     );
     if (!mounted) return;
+    if (result.isLeft) {
+      ref.read(releaseLiveLocationProvider)(widget.baseId.bid);
+    }
 
     await result.fold(
       (failure) async {

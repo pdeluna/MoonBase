@@ -40,8 +40,21 @@ class LocationFirestoreDataSource implements LocationDataSource {
     required String baseId,
     required String uid,
     required DeviceFix fix,
+    DateTime? liveUntil,
   }) =>
-      _col(baseId).doc(uid).set(MemberLocationModel.toFirestore(fix));
+      _col(baseId).doc(uid).set(
+            MemberLocationModel.toFirestore(fix, liveUntil: liveUntil),
+          );
+
+  @override
+  Future<void> clearLiveUntil({
+    required String baseId,
+    required String uid,
+  }) =>
+      _col(baseId).doc(uid).update(<String, dynamic>{
+        'liveUntil': FieldValue.delete(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
   @override
   Future<void> deleteLocation({required String baseId, required String uid}) =>
