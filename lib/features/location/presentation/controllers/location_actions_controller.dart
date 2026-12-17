@@ -112,19 +112,39 @@ class LocationActionsController extends StateNotifier<LocationActionsState> {
   }
 }
 
+/// What the Location tab should do after a ping.
+enum LocationAskResult {
+  /// Another ping is already in flight. The tab does not snackbar.
+  busy,
+
+  /// The request doc was written.
+  sent,
+
+  /// Rules denied it and a recent request of mine already exists.
+  /// The tab shows the cooldown, not a permission error.
+  deniedRecent,
+
+  /// Any other failure. The tab shows a plain retry snackbar.
+  failed,
+}
+
 @immutable
 class LocationAskState {
-  const LocationAskState({this.busy = false, this.askedAt, this.notice});
+  const LocationAskState({this.busy = false, this.askedAt, this.holdUntil});
 
   final bool busy;
 
   /// Clock time of the last ask this phone sent. The request doc's server
   /// time replaces it once that write lands.
   final DateTime? askedAt;
-  final LocationNotice? notice;
+
+  /// Keeps the button disabled after a denied ask whose request doc is
+  /// already past the padded window on this clock. Null once that minute
+  /// passes or a later ask succeeds.
+  final DateTime? holdUntil;
 }
 
-/// The "Ask everyone to update" button. Sharing state stays on the feed.
+/// The "Ping members" button. Sharing state stays on the feed.
 class LocationAskController extends StateNotifier<LocationAskState> {
   LocationAskController({
     required BaseId baseId,
@@ -141,33 +161,38 @@ class LocationAskController extends StateNotifier<LocationAskState> {
   final UserId _uid;
   final AskLocationUpdate _ask;
   final DateTime Function() _now;
-  var _seq = 0;
 
-  Future<void> ask() async {
-    if (state.busy) return;
+  /// [recentRequest] is true when this member's request doc is still
+  /// recent. A permission denial then holds the cooldown instead of
+  /// surfacing the rules error.
+  Future<LocationAskResult> ask({required bool recentRequest}) async {
+    if (state.busy) return LocationAskResult.busy;
     state = LocationAskState(
       busy: true,
       askedAt: state.askedAt,
-      notice: state.notice,
+      holdUntil: state.holdUntil,
     );
     final result = await _ask(
       AskLocationUpdateParams(baseId: _baseId, uid: _uid),
     );
-    if (!mounted) return;
+    if (!mounted) return LocationAskResult.busy;
     switch (result) {
-      case Left(:final value):
+      case Left(:final value)
+          when value is PermissionDeniedFailure && recentRequest:
         state = LocationAskState(
           askedAt: state.askedAt,
-          notice: LocationNotice(
-            seq: ++_seq,
-            kind: value is NetworkTimeoutFailure
-                ? LocationNoticeKind.queued
-                : LocationNoticeKind.failed,
-            failure: value,
-          ),
+          holdUntil: _now().add(const Duration(minutes: 1)),
         );
+        return LocationAskResult.deniedRecent;
+      case Left():
+        state = LocationAskState(
+          askedAt: state.askedAt,
+          holdUntil: state.holdUntil,
+        );
+        return LocationAskResult.failed;
       case Right():
-        state = LocationAskState(askedAt: _now(), notice: state.notice);
+        state = LocationAskState(askedAt: _now());
+        return LocationAskResult.sent;
     }
   }
 }

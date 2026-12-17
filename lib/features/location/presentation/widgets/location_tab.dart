@@ -68,24 +68,38 @@ class LocationTab extends ConsumerWidget {
   static const streetLabel = 'Street';
   static const globeLabel = 'Globe';
   static const sendToChatLabel = 'Send my location to chat';
-  static const askEveryoneLabel = 'Ask everyone to update';
+  static const sendButtonLabel = '📍';
+  static const pingMembersLabel = '📣 Ping members';
+  static const pingTooltip = 'Ask sharing members to update their location';
+  static const pingFailedCopy =
+      "Couldn't ping right now. Try again in a minute.";
 
-  /// "Asked 3 members".
-  static String askedCountLabel(int count) => 'Asked $count members';
+  /// "Pinged 3 members".
+  static String pingedLabel(int count) => 'Pinged $count members';
 
-  /// "Asked HH:MM — try again in N min". [askedAt] is shown in local time.
-  static String askCooldownLabel({
+  /// "📣 N min" until [askedAt] plus the server cooldown and the clock pad.
+  /// At least one minute.
+  static String pingCooldownLabel({
     required DateTime askedAt,
     required DateTime now,
   }) {
-    final remaining = kLocationRequestCooldown - now.difference(askedAt);
+    final until = askedAt.add(kLocationRequestCooldown + kLocationAskClockPad);
+    return _minutesLabel(until.difference(now));
+  }
+
+  /// "📣 N min" until [until]. At least one minute.
+  static String pingHoldLabel({
+    required DateTime until,
+    required DateTime now,
+  }) =>
+      _minutesLabel(until.difference(now));
+
+  static String _minutesLabel(Duration remaining) {
+    if (remaining.isNegative) remaining = Duration.zero;
     var mins = remaining.inMinutes;
     if (remaining.inSeconds.remainder(60) != 0) mins += 1;
     if (mins < 1) mins = 1;
-    final local = askedAt.toLocal();
-    final hh = local.hour.toString().padLeft(2, '0');
-    final mm = local.minute.toString().padLeft(2, '0');
-    return 'Asked $hh:$mm — try again in $mins min';
+    return '📣 $mins min';
   }
 
   static const sendToChatButton = 'Send';
@@ -152,11 +166,6 @@ class _LocationBody extends ConsumerWidget {
       if (notice == null || notice.seq == previous?.notice?.seq) return;
       _showNotice(context, ref, notice);
     });
-    ref.listen<LocationAskState>(locationAskProvider(_key), (previous, next) {
-      final notice = next.notice;
-      if (notice == null || notice.seq == previous?.notice?.seq) return;
-      _showNotice(context, ref, notice);
-    });
 
     final feedAsync = ref.watch(baseLocationFeedProvider(baseId));
     final membersAsync = ref.watch(locationMembersProvider(baseId));
@@ -192,14 +201,30 @@ class _LocationBody extends ConsumerWidget {
       if (location.uid != me) others++;
     }
     final ask = ref.watch(locationAskProvider(_key));
-    DateTime? askedAt = ask.askedAt;
+    DateTime? serverAskedAt;
     final requests = ref.watch(locationRequestsProvider(baseId)).valueOrNull;
     if (requests != null) {
       for (final request in requests) {
-        if (request.requesterUid == me) askedAt = request.requestedAt;
+        if (request.requesterUid == me) serverAskedAt = request.requestedAt;
       }
     }
-    final DateTime? pendingAsk = askedAt;
+    final DateTime? pendingAsk = serverAskedAt ?? ask.askedAt;
+    final unlock = kLocationRequestCooldown + kLocationAskClockPad;
+    final serverCooling =
+        pendingAsk != null && now.difference(pendingAsk) < unlock;
+    final holdUntil = ask.holdUntil;
+    final held = holdUntil != null && now.isBefore(holdUntil);
+    final cooling = serverCooling || held;
+    final recentRequest = serverAskedAt != null &&
+        now.difference(serverAskedAt) < kLocationAskRecent;
+    final String pingText;
+    if (!cooling) {
+      pingText = LocationTab.pingMembersLabel;
+    } else if (serverCooling) {
+      pingText = LocationTab.pingCooldownLabel(askedAt: pendingAsk, now: now);
+    } else {
+      pingText = LocationTab.pingHoldLabel(until: holdUntil ?? now, now: now);
+    }
     final places = ref.watch(placeIndexProvider).valueOrNull;
     final rows = buildLocationRows(
       feed: feed,
@@ -278,100 +303,108 @@ class _LocationBody extends ConsumerWidget {
                       ),
                       onInfo: () => _showShareInfo(context),
                     ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        key: const Key('location-send-to-chat'),
-                        onPressed: pingBusy
-                            ? null
-                            : () => unawaited(
-                                  _sendToChat(context, ref),
-                                ),
-                        icon: pingBusy
-                            ? const SizedBox(
-                                key: Key('location-send-to-chat-busy'),
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.chat_bubble_outline, size: 18),
-                        label: const Text(LocationTab.sendToChatLabel),
-                      ),
-                    ),
-                    if (pendingAsk != null &&
-                        now.difference(pendingAsk) < kLocationRequestCooldown)
-                      Align(
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Align(
                         alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                LocationTab.askedCountLabel(others),
-                                key: const Key('location-asked-count'),
-                              ),
-                              Text(
-                                LocationTab.askCooldownLabel(
-                                  askedAt: pendingAsk,
-                                  now: now,
+                              Tooltip(
+                                message: LocationTab.sendToChatLabel,
+                                child: FilledButton.tonal(
+                                  key: const Key('location-send-to-chat'),
+                                  onPressed: pingBusy
+                                      ? null
+                                      : () => unawaited(
+                                            _sendToChat(context, ref),
+                                          ),
+                                  child: pingBusy
+                                      ? const SizedBox(
+                                          key: Key(
+                                            'location-send-to-chat-busy',
+                                          ),
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Text(
+                                          LocationTab.sendButtonLabel,
+                                        ),
                                 ),
-                                key: const Key('location-ask-cooldown'),
+                              ),
+                              const SizedBox(width: 8),
+                              Tooltip(
+                                message: LocationTab.pingTooltip,
+                                child: FilledButton.tonal(
+                                  key: const Key('location-ask-everyone'),
+                                  onPressed: ask.busy || cooling
+                                      ? null
+                                      : () => unawaited(
+                                            _pingMembers(
+                                              context,
+                                              ref,
+                                              others: others,
+                                              recentRequest: recentRequest,
+                                            ),
+                                          ),
+                                  child: ask.busy
+                                      ? const SizedBox(
+                                          key: Key('location-ask-busy'),
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Text(
+                                          pingText,
+                                          key: cooling
+                                              ? const Key(
+                                                  'location-ask-cooldown',
+                                                )
+                                              : null,
+                                        ),
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      )
-                    else
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          key: const Key('location-ask-everyone'),
-                          onPressed: ask.busy
-                              ? null
-                              : () => unawaited(
-                                    ref
-                                        .read(
-                                            locationAskProvider(_key).notifier)
-                                        .ask(),
-                                  ),
-                          child: ask.busy
-                              ? const SizedBox(
-                                  key: Key('location-ask-busy'),
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text(LocationTab.askEveryoneLabel),
+                      ),
+                    ),
+                    if (rows.isNotEmpty || shared != null)
+                      FilledButton.tonalIcon(
+                        key: const Key('location-view-toggle'),
+                        onPressed: () =>
+                            ref.read(locationViewProvider.notifier).state =
+                                showStreet
+                                    ? LocationView.globe
+                                    : LocationView.street,
+                        icon: Icon(
+                          showStreet ? Icons.public : Icons.location_city,
+                        ),
+                        label: Text(
+                          showStreet
+                              ? LocationTab.globeLabel
+                              : LocationTab.streetLabel,
                         ),
                       ),
                   ],
                 ),
               ),
-              if (rows.isNotEmpty || shared != null)
-                Positioned(
-                  right: 12,
-                  bottom: 12,
-                  child: FilledButton.tonalIcon(
-                    key: const Key('location-view-toggle'),
-                    onPressed: () => ref
-                            .read(locationViewProvider.notifier)
-                            .state =
-                        showStreet ? LocationView.globe : LocationView.street,
-                    icon: Icon(
-                      showStreet ? Icons.public : Icons.location_city,
-                    ),
-                    label: Text(
-                      showStreet
-                          ? LocationTab.globeLabel
-                          : LocationTab.streetLabel,
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
@@ -493,6 +526,38 @@ class _LocationBody extends ConsumerWidget {
       showDragHandle: true,
       builder: (context) => const _ShareInfoSheet(),
     );
+  }
+
+  /// Writes a location request. Success says how many other sharers were
+  /// pinged. A rules denial while my own request is still recent shows the
+  /// cooldown instead of a permission error.
+  Future<void> _pingMembers(
+    BuildContext context,
+    WidgetRef ref, {
+    required int others,
+    required bool recentRequest,
+  }) async {
+    final result = await ref
+        .read(locationAskProvider(_key).notifier)
+        .ask(recentRequest: recentRequest);
+    if (!context.mounted) return;
+    switch (result) {
+      case LocationAskResult.sent:
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(LocationTab.pingedLabel(others))),
+          );
+      case LocationAskResult.deniedRecent:
+      case LocationAskResult.busy:
+        break;
+      case LocationAskResult.failed:
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text(LocationTab.pingFailedCopy)),
+          );
+    }
   }
 
   /// One fix, then a chat message. Sharing can be off. Cancel asks for nothing.

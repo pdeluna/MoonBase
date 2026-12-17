@@ -116,6 +116,7 @@ void main() {
     SendMessage? sendChat,
     List<LocationRequest> requests = const [],
     AskLocationUpdate? askUpdate,
+    bool street = false,
   }) async {
     tester.view.physicalSize = const Size(1080, 2700);
     tester.view.devicePixelRatio = 3;
@@ -151,6 +152,8 @@ void main() {
           locationRequestsProvider.overrideWith(
             (ref, baseId) => Stream.value(requests),
           ),
+          if (street)
+            locationViewProvider.overrideWith((ref) => LocationView.street),
           liveLocationControllerProvider.overrideWith(
             (ref) => LiveLocationController(
               share: share,
@@ -665,7 +668,7 @@ void main() {
         find.byKey(const Key('location-street-placeholder')), findsOneWidget);
   });
 
-  testWidgets('ask shows how many were asked, then the cooldown',
+  testWidgets('ask shows how many were pinged, then the cooldown',
       (tester) async {
     final asking = _CountingAsk();
     await pumpTab(
@@ -673,21 +676,27 @@ void main() {
       locations: [at('me'), at('mom'), at('dad')],
       askUpdate: asking,
     );
-    expect(find.text(LocationTab.askEveryoneLabel), findsOneWidget);
+    expect(find.text(LocationTab.pingMembersLabel), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('location-ask-everyone')));
     await tester.pump();
+    await tester.pump();
 
     expect(asking.calls, 1);
-    expect(find.text('Asked 2 members'), findsOneWidget);
+    expect(find.text(LocationTab.pingedLabel(2)), findsOneWidget);
     expect(
-      find.text(LocationTab.askCooldownLabel(askedAt: now, now: now)),
+      find.text(LocationTab.pingCooldownLabel(askedAt: now, now: now)),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('location-ask-everyone')), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('location-ask-everyone')))
+          .onPressed,
+      isNull,
+    );
   });
 
-  testWidgets('a recent ask shows the cooldown and no button', (tester) async {
+  testWidgets('a recent ask shows the cooldown on the button', (tester) async {
     final askedAt = now.subtract(const Duration(minutes: 2));
     await pumpTab(
       tester,
@@ -695,15 +704,77 @@ void main() {
         LocationRequest(requesterUid: 'me'.uid, requestedAt: askedAt),
       ],
     );
-    expect(find.byKey(const Key('location-ask-everyone')), findsNothing);
     expect(
-      find.text(LocationTab.askCooldownLabel(askedAt: askedAt, now: now)),
+      find.text(LocationTab.pingCooldownLabel(askedAt: askedAt, now: now)),
       findsOneWidget,
     );
     expect(
-      now.difference(askedAt) < kLocationRequestCooldown,
+      tester
+          .widget<FilledButton>(find.byKey(const Key('location-ask-everyone')))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      now.difference(askedAt) < kLocationRequestCooldown + kLocationAskClockPad,
       isTrue,
     );
+  });
+
+  testWidgets('a denied ask while my request is recent shows the cooldown',
+      (tester) async {
+    final askedAt = now.subtract(const Duration(minutes: 5, seconds: 40));
+    await pumpTab(
+      tester,
+      requests: [
+        LocationRequest(requesterUid: 'me'.uid, requestedAt: askedAt),
+      ],
+      askUpdate: _FailingAsk(const Left(PermissionDeniedFailure())),
+    );
+    expect(find.text(LocationTab.pingMembersLabel), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('location-ask-everyone')));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text("You don't have permission to do that."), findsNothing);
+    expect(find.text(LocationTab.pingFailedCopy), findsNothing);
+    expect(find.text('📣 1 min'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('location-ask-everyone')))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('a denied ask with no recent request says to try again',
+      (tester) async {
+    await pumpTab(
+      tester,
+      askUpdate: _FailingAsk(const Left(PermissionDeniedFailure())),
+    );
+
+    await tester.tap(find.byKey(const Key('location-ask-everyone')));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text("You don't have permission to do that."), findsNothing);
+    expect(find.text(LocationTab.pingFailedCopy), findsOneWidget);
+    expect(find.text(LocationTab.pingMembersLabel), findsOneWidget);
+  });
+
+  testWidgets('map actions fit a 360 dp street view', (tester) async {
+    await pumpTab(
+      tester,
+      locations: [at('me')],
+      street: true,
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+        find.byKey(const Key('location-street-placeholder')), findsOneWidget);
+    expect(find.text(LocationTab.globeLabel), findsOneWidget);
+    expect(find.text(LocationTab.sendButtonLabel), findsOneWidget);
+    expect(find.text(LocationTab.pingMembersLabel), findsOneWidget);
   });
 }
 
@@ -758,6 +829,16 @@ class _CountingAsk extends AskLocationUpdate {
     calls++;
     return const Right(null);
   }
+}
+
+class _FailingAsk extends AskLocationUpdate {
+  _FailingAsk(this.result) : super(_QuietLocationRepository());
+
+  final Either<Failure, void> result;
+
+  @override
+  Future<Either<Failure, void>> call(AskLocationUpdateParams params) async =>
+      result;
 }
 
 class _MockSend extends Mock implements SendMessage {}

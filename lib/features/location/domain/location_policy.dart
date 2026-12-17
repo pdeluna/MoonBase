@@ -18,6 +18,15 @@ const Duration kAutoRefreshThrottle = Duration(minutes: 10);
 /// of one base. The rules enforce the same window.
 const Duration kLocationRequestCooldown = Duration(minutes: 5);
 
+/// Extra wait on the phone past [kLocationRequestCooldown]. A clock a
+/// little ahead of the server then does not ask again while the rule
+/// would still deny the write.
+const Duration kLocationAskClockPad = Duration(seconds: 30);
+
+/// A permission-denied ask still shows the cooldown when my request doc
+/// is newer than this. Older than this, the denial is a plain failure.
+const Duration kLocationAskRecent = Duration(minutes: 6);
+
 /// How long to wait for a fresh fix before falling back (data layer).
 const Duration kFixTimeLimit = Duration(seconds: 10);
 
