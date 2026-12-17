@@ -15,7 +15,8 @@ export function storagePrefixForDeletedBase(baseId: string): string {
 }
 
 // Leftovers the client delete does not remove: descendants of the base
-// (messages, locations, member settings, reactions, calls, locks), invite
+// (messages, locations, location requests, member settings, reactions,
+// calls, locks), invite
 // codes that still point at it, and Storage under that base. Safe to run
 // again after a partial run.
 export async function cleanupDeletedBaseData(args: {

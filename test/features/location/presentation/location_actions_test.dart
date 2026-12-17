@@ -203,6 +203,22 @@ void main() {
       verify(() => share(any())).called(3);
     });
 
+    test('a tapped ask refreshes once inside the throttle', () async {
+      expect(await refresh(), isTrue);
+      now = now.add(const Duration(minutes: 1));
+      expect(
+        await refresher.maybeRefresh(
+          baseId: baseId,
+          uid: uid,
+          isSharing: true,
+          locationTabVisible: true,
+          ignoreThrottle: true,
+        ),
+        isTrue,
+      );
+      verify(() => share(any())).called(2);
+    });
+
     test('a failed attempt still counts toward the throttle', () async {
       when(() => share(any()))
           .thenAnswer((_) async => const Left(LocationPermissionFailure()));

@@ -36,12 +36,14 @@ class LocationAutoRefresher {
   /// the attempt still refreshes, but it leaves the one prompt unused.
   /// [isLive] skips the refresh: a live share writes on its own clock, and
   /// this refresh would replace the doc without `liveUntil`.
+  /// [ignoreThrottle] is the one refresh from tapping an ask notification.
   Future<bool> maybeRefresh({
     required BaseId baseId,
     required UserId uid,
     required bool isSharing,
     required bool locationTabVisible,
     bool isLive = false,
+    bool ignoreThrottle = false,
   }) async {
     if (!isSharing || isLive || _inFlight) return false;
     final now = _clock();
@@ -49,7 +51,7 @@ class LocationAutoRefresher {
     final throttled =
         last != null && now.difference(last) < kAutoRefreshThrottle;
     final ask = locationTabVisible && _mayAskPermission;
-    if (throttled && !ask) return false;
+    if (throttled && !ask && !ignoreThrottle) return false;
     _lastAttempt[baseId] = now;
     _inFlight = true;
     if (ask) _mayAskPermission = false;

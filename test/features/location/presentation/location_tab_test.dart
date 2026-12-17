@@ -17,12 +17,15 @@ import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dar
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_request.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/domain/repositories/device_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/repositories/live_location_foreground_service.dart';
 import 'package:moonbase_skeleton/features/location/domain/repositories/location_repository.dart';
+import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/ask_location_update.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/clear_live_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/publish_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
@@ -111,6 +114,8 @@ void main() {
     bool noBase = false,
     DeviceLocation? device,
     SendMessage? sendChat,
+    List<LocationRequest> requests = const [],
+    AskLocationUpdate? askUpdate,
   }) async {
     tester.view.physicalSize = const Size(1080, 2700);
     tester.view.devicePixelRatio = 3;
@@ -140,6 +145,12 @@ void main() {
           locationClockProvider.overrideWithValue(() => now),
           shareMyLocationUseCaseProvider.overrideWithValue(share),
           stopSharingLocationUseCaseProvider.overrideWithValue(stop),
+          askLocationUpdateUseCaseProvider.overrideWithValue(
+            askUpdate ?? AskLocationUpdate(_QuietLocationRepository()),
+          ),
+          locationRequestsProvider.overrideWith(
+            (ref, baseId) => Stream.value(requests),
+          ),
           liveLocationControllerProvider.overrideWith(
             (ref) => LiveLocationController(
               share: share,
@@ -653,6 +664,47 @@ void main() {
     expect(
         find.byKey(const Key('location-street-placeholder')), findsOneWidget);
   });
+
+  testWidgets('ask shows how many were asked, then the cooldown',
+      (tester) async {
+    final asking = _CountingAsk();
+    await pumpTab(
+      tester,
+      locations: [at('me'), at('mom'), at('dad')],
+      askUpdate: asking,
+    );
+    expect(find.text(LocationTab.askEveryoneLabel), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('location-ask-everyone')));
+    await tester.pump();
+
+    expect(asking.calls, 1);
+    expect(find.text('Asked 2 members'), findsOneWidget);
+    expect(
+      find.text(LocationTab.askCooldownLabel(askedAt: now, now: now)),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('location-ask-everyone')), findsNothing);
+  });
+
+  testWidgets('a recent ask shows the cooldown and no button', (tester) async {
+    final askedAt = now.subtract(const Duration(minutes: 2));
+    await pumpTab(
+      tester,
+      requests: [
+        LocationRequest(requesterUid: 'me'.uid, requestedAt: askedAt),
+      ],
+    );
+    expect(find.byKey(const Key('location-ask-everyone')), findsNothing);
+    expect(
+      find.text(LocationTab.askCooldownLabel(askedAt: askedAt, now: now)),
+      findsOneWidget,
+    );
+    expect(
+      now.difference(askedAt) < kLocationRequestCooldown,
+      isTrue,
+    );
+  });
 }
 
 class _QuietLocationRepository implements LocationRepository {
@@ -682,6 +734,30 @@ class _QuietLocationRepository implements LocationRepository {
     required UserId uid,
   }) async =>
       const Right(null);
+
+  @override
+  Future<Either<Failure, void>> askForUpdate({
+    required BaseId baseId,
+    required UserId uid,
+  }) async =>
+      const Right(null);
+
+  @override
+  Stream<List<LocationRequest>> watchLocationRequests(
+          {required BaseId baseId}) =>
+      const Stream.empty();
+}
+
+class _CountingAsk extends AskLocationUpdate {
+  _CountingAsk() : super(_QuietLocationRepository());
+
+  var calls = 0;
+
+  @override
+  Future<Either<Failure, void>> call(AskLocationUpdateParams params) async {
+    calls++;
+    return const Right(null);
+  }
 }
 
 class _MockSend extends Mock implements SendMessage {}

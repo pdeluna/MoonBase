@@ -8,6 +8,7 @@ import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_
     as bases;
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
+import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 
 /// Zero-size, in `HomeScreen`'s `Stack` (like
@@ -86,6 +87,35 @@ class _LocationAutoRefreshHostState
     );
   }
 
+  /// One refresh from tapping an ask notification, past the throttle.
+  /// A live session writes through its own controller so `liveUntil` stays.
+  Future<void> _forcedRefresh(String baseId) async {
+    if (!mounted) return;
+    final pending = ref.read(pendingLocationRefreshProvider);
+    final base = ref.read(bases.effectiveSelectedBaseProvider);
+    final uid = ref.read(currentUserIdProvider);
+    if (pending == null || base == null || uid == null || uid.isEmpty) return;
+    if (base.id.value != pending || pending != baseId) return;
+    ref.read(pendingLocationRefreshProvider.notifier).state = null;
+    final me = UserId(uid);
+    final feed = ref.read(baseLocationFeedProvider(base.id)).valueOrNull;
+    final mine = feed?.locations.where((location) => location.uid == me);
+    final live = mine != null &&
+        mine.isNotEmpty &&
+        isLiveShare(mine.first, now: ref.read(locationClockProvider)());
+    if (live) {
+      await ref.read(liveLocationControllerProvider.notifier).refreshNow();
+      return;
+    }
+    await ref.read(locationAutoRefresherProvider).maybeRefresh(
+          baseId: base.id,
+          uid: me,
+          isSharing: feed?.isSharing(me) ?? false,
+          locationTabVisible: true,
+          ignoreThrottle: true,
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     final base = ref.watch(bases.effectiveSelectedBaseProvider);
@@ -103,6 +133,16 @@ class _LocationAutoRefreshHostState
         }
       },
     );
+    ref.listen<String?>(pendingLocationRefreshProvider, (previous, next) {
+      if (next != null) unawaited(_forcedRefresh(next));
+    });
+    final pending = ref.watch(pendingLocationRefreshProvider);
+    if (pending != null && pending == base.id.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_forcedRefresh(pending));
+      });
+    }
     return const SizedBox.shrink();
   }
 }

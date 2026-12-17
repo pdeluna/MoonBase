@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ensureCallActivityChannel(this)
         ensureChatMessagesChannel(this)
+        ensureLocationRequestsChannel(this)
         super.onCreate(savedInstanceState)
         deliverOpenLocation(intent)
     }

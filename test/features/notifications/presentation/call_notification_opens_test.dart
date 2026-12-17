@@ -16,6 +16,13 @@ import 'package:moonbase_skeleton/features/notifications/presentation/providers/
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/device_registration_providers.dart';
 import 'package:moonbase_skeleton/router.dart';
 
+const OpenedPushMessage _familyAsk = OpenedPushMessage(
+  data: <String, String>{
+    'type': 'location_request',
+    'baseId': 'base-family',
+  },
+);
+
 const OpenedPushMessage _familyCall = OpenedPushMessage(
   data: <String, String>{
     'type': 'call_started',
@@ -33,7 +40,7 @@ void main() {
       final List<String> opened = <String>[];
       final CallNotificationOpens opens = CallNotificationOpens(
         messages: messages,
-        onOpened: opened.add,
+        onOpened: (OpenedNotification open) => opened.add(open.baseId),
       );
       final StreamSubscription<OpenedPushMessage> subscription = opens.listen();
       addTearDown(subscription.cancel);
@@ -62,7 +69,7 @@ void main() {
       final List<String> opened = <String>[];
       final CallNotificationOpens opens = CallNotificationOpens(
         messages: messages,
-        onOpened: opened.add,
+        onOpened: (OpenedNotification open) => opened.add(open.baseId),
       );
       final StreamSubscription<OpenedPushMessage> subscription = opens.listen();
       addTearDown(subscription.cancel);
@@ -87,6 +94,43 @@ void main() {
       );
       await pumpEventQueue();
       expect(opened, isEmpty);
+    });
+
+    test('a location request is a location open', () async {
+      final _FakeOpens messages = _FakeOpens(
+        initial: Future<OpenedPushMessage?>.value(
+          const OpenedPushMessage(
+            data: <String, String>{
+              'type': 'location_request',
+              'baseId': 'base-family',
+            },
+          ),
+        ),
+      );
+      final List<OpenedNotification> opened = <OpenedNotification>[];
+      final CallNotificationOpens opens = CallNotificationOpens(
+        messages: messages,
+        onOpened: opened.add,
+      );
+      final StreamSubscription<OpenedPushMessage> subscription = opens.listen();
+      addTearDown(subscription.cancel);
+      addTearDown(messages.close);
+
+      await opens.deliverInitial();
+      expect(opened, hasLength(1));
+      expect(opened.single.baseId, 'base-family');
+      expect(opened.single.location, isTrue);
+      expect(
+        notificationBaseId(
+          const OpenedPushMessage(
+            data: <String, String>{
+              'type': 'location_request',
+              'baseId': 'base-family',
+            },
+          ),
+        ),
+        'base-family',
+      );
     });
   });
 
@@ -233,6 +277,25 @@ void main() {
       expect(harness.router.state.uri.path, '/home');
     });
 
+    testWidgets('a location request opens Location and asks for one refresh',
+        (WidgetTester tester) async {
+      final _Harness harness = await _Harness.pump(
+        tester,
+        initial: Future<OpenedPushMessage?>.value(_familyAsk),
+        user: const AsyncData<UserId?>(UserId('bob')),
+        bases: <Base>[_family],
+      );
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(harness.container.read(selectedBaseProvider), _family);
+      expect(harness.container.read(pendingHomeTabProvider), locationHomeTab);
+      expect(harness.container.read(pendingLocationRefreshProvider),
+          'base-family');
+      expect(harness.container.read(pendingNotificationBaseIdProvider), isNull);
+      expect(harness.router.state.uri.path, '/home');
+    });
+
     testWidgets('waits for the base list before selecting',
         (WidgetTester tester) async {
       final Completer<List<Base>> bases = Completer<List<Base>>();
@@ -245,7 +308,8 @@ void main() {
       await tester.pump();
 
       expect(harness.container.read(selectedBaseProvider), isNull);
-      expect(harness.container.read(pendingNotificationBaseIdProvider), 'base-family');
+      expect(harness.container.read(pendingNotificationBaseIdProvider),
+          'base-family');
       expect(harness.router.state.uri.path, '/splash');
 
       bases.complete(<Base>[_family]);
@@ -270,7 +334,8 @@ void main() {
 
       expect(signedOut.container.read(selectedBaseProvider), isNull);
       expect(signedOut.container.read(pendingHomeTabProvider), isNull);
-      expect(signedOut.container.read(pendingNotificationBaseIdProvider), isNull);
+      expect(
+          signedOut.container.read(pendingNotificationBaseIdProvider), isNull);
       expect(signedOut.router.state.uri.path, '/splash');
     });
 

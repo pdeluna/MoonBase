@@ -428,13 +428,11 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 
 ---
 
-## 32 — No "ask for location"
+## 32 — Ask for location, tap to answer
 
-**Parked as:** a member's location only updates when they open MoonBase.
+**Resolved for the tap path:** "Ask everyone to update" writes `locationRequests/{uid}` and pushes everyone who is sharing, including a Live phone. Tapping opens Location and refreshes once. A running Live session also writes one fix. No background permission.
 
-**Trigger:** the family wants a fresh location from someone who hasn't opened the app.
-
-**Change:** a push through the Phase B path ("Mom asked where you are") that opens the app. The answer stays a foreground share, so no background permission is needed.
+**Still parked:** tap-free answers. Android (Phase B) un-parks before or with the first Play release, opt-in only. iOS (Phase C) un-parks when Apple grants `com.apple.developer.location.push`. Both are in [`location/LOCATION_DECISIONS.md`](location/LOCATION_DECISIONS.md). Do not build either until its trigger.
 
 ---
 

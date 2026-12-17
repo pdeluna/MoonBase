@@ -1,4 +1,5 @@
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_request.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 
 /// One snapshot of a base's location docs, already decoded.
@@ -29,4 +30,13 @@ abstract class LocationDataSource {
   Future<void> clearLiveUntil({required String baseId, required String uid});
 
   Future<void> deleteLocation({required String baseId, required String uid});
+
+  /// Completes when the server acknowledges the ask. The repository bounds
+  /// the wait.
+  Future<void> setLocationRequest({
+    required String baseId,
+    required String uid,
+  });
+
+  Stream<List<LocationRequest>> watchLocationRequests({required String baseId});
 }

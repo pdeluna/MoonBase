@@ -24,6 +24,8 @@ import {
 } from "./notifications/dedupeDeviceToken";
 import { notifyCallStarted as sendCallStartedNotifications } from "./notifications/notifyCallStarted";
 import { notifyChatMessage as sendChatMessageNotifications } from "./notifications/notifyChatMessage";
+import { notifyLocationRequest as sendLocationRequestNotifications } from "./notifications/notifyLocationRequest";
+import { AdminLocationRequestSender } from "./notifications/locationRequestSender";
 import {
   ChatMuteError,
   setChatMute as performSetChatMute,
@@ -231,6 +233,28 @@ export const cleanupDeletedBase = onDocumentDeleted(
       bucket: getStorage().bucket(),
       baseId: event.params.baseId,
     });
+  },
+);
+
+// Private (default auth). Create and the cooldown update both fan out.
+// A rewrite of the same requestedAt does not.
+export const notifyLocationRequest = onDocumentWritten(
+  {
+    document: "bases/{baseId}/locationRequests/{uid}",
+    region,
+  },
+  async (event) => {
+    const change = event.data;
+    if (!change) return;
+    const { baseId, uid } = event.params;
+    await sendLocationRequestNotifications(
+      getFirestore(),
+      new AdminLocationRequestSender(getMessaging()),
+      baseId,
+      uid,
+      change.before.exists ? change.before.get("requestedAt") : undefined,
+      change.after.exists ? change.after.get("requestedAt") : undefined,
+    );
   },
 );
 

@@ -65,7 +65,7 @@ void _applyPendingNotificationOpen(Ref ref) {
     case NotificationOpenWait():
       return;
     case NotificationOpenIgnore():
-      ref.read(pendingNotificationBaseIdProvider.notifier).state = null;
+      _clearPendingNotification(ref);
     case NotificationOpenSelect(:final baseId, :final goHome):
       Base? match;
       for (final Base base in bases) {
@@ -75,16 +75,26 @@ void _applyPendingNotificationOpen(Ref ref) {
         }
       }
       if (match == null) {
-        ref.read(pendingNotificationBaseIdProvider.notifier).state = null;
+        _clearPendingNotification(ref);
         return;
       }
+      final bool location = ref.read(pendingNotificationOpensLocationProvider);
       ref.read(selectedBaseProvider.notifier).state = match;
-      ref.read(pendingHomeTabProvider.notifier).state = chatsHomeTab;
+      ref.read(pendingHomeTabProvider.notifier).state =
+          location ? locationHomeTab : chatsHomeTab;
+      if (location) {
+        ref.read(pendingLocationRefreshProvider.notifier).state = baseId;
+      }
       if (goHome) {
         ref.read(routerProvider).go('/home');
       }
-      ref.read(pendingNotificationBaseIdProvider.notifier).state = null;
+      _clearPendingNotification(ref);
   }
+}
+
+void _clearPendingNotification(Ref ref) {
+  ref.read(pendingNotificationOpensLocationProvider.notifier).state = false;
+  ref.read(pendingNotificationBaseIdProvider.notifier).state = null;
 }
 
 /// Accept recorded by the ring plugin, held until sign-in and the base list settle.
@@ -143,6 +153,7 @@ Future<void> _pullRingLaunches(Ref ref) async {
     }
     final String trimmed = baseId?.trim() ?? '';
     if (trimmed.isNotEmpty) {
+      ref.read(pendingNotificationOpensLocationProvider.notifier).state = false;
       ref.read(pendingNotificationBaseIdProvider.notifier).state = trimmed;
     }
   } catch (error, stackTrace) {

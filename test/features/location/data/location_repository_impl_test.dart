@@ -11,6 +11,7 @@ import 'package:moonbase_skeleton/features/location/data/datasources/location_da
 import 'package:moonbase_skeleton/features/location/data/repositories/location_repository_impl.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_request.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 
@@ -58,6 +59,24 @@ class _FakeLocationDataSource implements LocationDataSource {
     deleted.add('$baseId/$uid');
     return Future<void>.value();
   }
+
+  final asks = <String>[];
+  final requests = StreamController<List<LocationRequest>>();
+
+  @override
+  Future<void> setLocationRequest({
+    required String baseId,
+    required String uid,
+  }) {
+    if (hangWrites) return Completer<void>().future;
+    asks.add('$baseId/$uid');
+    return Future<void>.value();
+  }
+
+  @override
+  Stream<List<LocationRequest>> watchLocationRequests(
+          {required String baseId}) =>
+      requests.stream;
 }
 
 void main() {
@@ -181,8 +200,7 @@ void main() {
       expect(source.deleted, ['base1/bob']);
     });
 
-    test('a write that never completes becomes NetworkTimeoutFailure (A3)',
-        () {
+    test('a write that never completes becomes NetworkTimeoutFailure (A3)', () {
       fakeAsync((async) {
         source.hangWrites = true;
         Either<Failure, void>? shared;

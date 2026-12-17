@@ -7,6 +7,7 @@ import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/failures/location_failures.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_request.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/live_alarm.dart';
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
@@ -66,12 +67,25 @@ class _Repo implements LocationRepository {
     required UserId uid,
   }) async =>
       const Right(null);
+
+  @override
+  Future<Either<Failure, void>> askForUpdate({
+    required BaseId baseId,
+    required UserId uid,
+  }) async =>
+      const Right(null);
+
+  @override
+  Stream<List<LocationRequest>> watchLocationRequests(
+          {required BaseId baseId}) =>
+      const Stream.empty();
 }
 
 class _Device implements DeviceLocation {
   _Device(this.fix);
 
   final DeviceFix fix;
+  DeviceFix? next;
   final points = StreamController<DeviceFix>.broadcast();
   var asks = 0;
   bool? lastAsk;
@@ -82,7 +96,9 @@ class _Device implements DeviceLocation {
   }) async {
     asks++;
     lastAsk = mayAskPermission;
-    return Right(fix);
+    final chosen = next ?? fix;
+    next = null;
+    return Right(chosen);
   }
 
   Duration? interval;
@@ -364,6 +380,58 @@ void main() {
     expect(repo.fixes, hasLength(1));
     expect(repo.fixes.single.lat, fix.lat);
     expect(repo.fixes.single.capturedAt, fix.capturedAt);
+  });
+
+  test(
+      'an ask writes one fresh fix immediately, and a coarse one writes nothing',
+      () async {
+    await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
+    await settle();
+    final until = controller.state.liveUntil!;
+    final asksBefore = device.asks;
+    now = now.add(const Duration(minutes: 5));
+    final fresh = DeviceFix(
+      lat: fix.lat,
+      lng: fix.lng,
+      accuracyM: 20,
+      capturedAt: now,
+    );
+    device.next = fresh;
+    final requestedAt = now;
+
+    await controller.answerRequest(
+      requesterUid: 'mom'.uid,
+      requestedAt: requestedAt,
+    );
+    await settle();
+
+    expect(device.lastAsk, isFalse);
+    expect(device.asks, asksBefore + 1);
+    expect(repo.shares, [until, until]);
+    expect(repo.fixes.last.capturedAt, now);
+    expect(controller.state.liveUntil, until);
+
+    await controller.answerRequest(
+      requesterUid: 'mom'.uid,
+      requestedAt: requestedAt,
+    );
+    await settle();
+    expect(repo.shares, [until, until]);
+
+    device.next = DeviceFix(
+      lat: fix.lat + 0.009,
+      lng: fix.lng,
+      accuracyM: 1000,
+      capturedAt: now,
+    );
+    await controller.answerRequest(
+      requesterUid: 'dad'.uid,
+      requestedAt: requestedAt.add(const Duration(seconds: 1)),
+    );
+    await settle();
+    expect(repo.shares, [until, until]);
+    expect(repo.fixes.last.capturedAt, now);
+    expect(controller.state.liveUntil, until);
   });
 
   test('a 50 m-accuracy fix 300 m away extends Live', () async {

@@ -30,6 +30,7 @@ async function seedBase(baseId: string): Promise<void> {
   await base.set({ name: baseId, schemaVersion: 1 });
   await base.collection("messages").doc("m1").set({ text: "hi", schemaVersion: 1 });
   await base.collection("locations").doc("u1").set({ schemaVersion: 1 });
+  await base.collection("locationRequests").doc("u1").set({ schemaVersion: 1 });
   await base.collection("memberSettings").doc("u1").set({ schemaVersion: 1 });
   await base.collection("reactions").doc("r1").set({ schemaVersion: 1 });
   await base.collection("locks").doc("l1").set({ schemaVersion: 1 });
@@ -67,6 +68,7 @@ describe("cleanupDeletedBase", () => {
 
     expect(await exists("bases/abc/messages/m1")).toBe(false);
     expect(await exists("bases/abc/locations/u1")).toBe(false);
+    expect(await exists("bases/abc/locationRequests/u1")).toBe(false);
     expect(await exists("bases/abc/memberSettings/u1")).toBe(false);
     expect(await exists("bases/abc/reactions/r1")).toBe(false);
     expect(await exists("bases/abc/locks/l1")).toBe(false);

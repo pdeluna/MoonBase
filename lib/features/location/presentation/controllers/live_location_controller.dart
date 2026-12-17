@@ -112,6 +112,7 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   DeviceFix? _pendingFix;
   DateTime? _pendingUntil;
   StreamSubscription<DeviceFix>? _fixes;
+  final _answered = <String>{};
   var _seq = 0;
   var _stopping = false;
   DateTime? _expiredCleared;
@@ -120,6 +121,59 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
   /// start live sharing again.
   BaseId? _holdBase;
   DateTime? _holdUntil;
+
+  /// One fresh fix for an ask that arrived after this session started.
+  ///
+  /// Writes immediately, past [kLiveShareWriteGap]. The same ask is handled
+  /// once. A coarse fix writes nothing. Asks from this phone are ignored.
+  Future<void> answerRequest({
+    required UserId requesterUid,
+    required DateTime requestedAt,
+  }) async {
+    final uid = _uid;
+    final started = _startedAt;
+    if (uid == null || started == null || state.liveUntil == null) return;
+    if (requesterUid == uid) return;
+    if (!requestedAt.isAfter(started)) return;
+    final key =
+        '${requesterUid.value}|${requestedAt.toUtc().millisecondsSinceEpoch}';
+    if (!_answered.add(key)) return;
+    await _publishFresh();
+  }
+
+  /// One fresh fix from a tapped "asked where everyone is" notification.
+  ///
+  /// Same write as [answerRequest], with no ask to dedupe. A coarse fix
+  /// writes nothing.
+  Future<void> refreshNow() => _publishFresh();
+
+  Future<void> _publishFresh() async {
+    if (_uid == null || state.liveUntil == null) return;
+    final result = await _device.currentFix(mayAskPermission: false);
+    if (!mounted || _uid == null || state.liveUntil == null) return;
+    final DeviceFix? fix = switch (result) {
+      Left() => null,
+      Right(:final value) => value,
+    };
+    if (fix == null || fix.accuracyM > kLiveCoarseFixM) return;
+    var deadline = state.liveUntil!;
+    final anchor = _anchor;
+    final baseId = state.baseId;
+    if (anchor != null && _moved(anchor, fix)) {
+      _anchor = fix;
+      deadline = liveUntilFor(_now(), debugShort: _sessionShort);
+      state = LiveLocationState(
+        baseId: baseId,
+        liveUntil: deadline,
+        notice: state.notice,
+      );
+      _arm();
+    }
+    _pendingFix = null;
+    _pendingUntil = null;
+    _flushAlarm.cancel();
+    await _write(fix, deadline);
+  }
 
   /// Drops the hold from [halt] so a failed leave or share-off can clear a
   /// leftover deadline. It does not start a session.
@@ -475,6 +529,7 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
     _anchor = null;
     _pendingFix = null;
     _pendingUntil = null;
+    _answered.clear();
     _uid = null;
     if (!mounted) return;
     state = LiveLocationState(notice: state.notice);

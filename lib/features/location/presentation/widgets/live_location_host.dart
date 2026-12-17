@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
@@ -5,6 +7,7 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/current_u
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
     as bases;
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_request.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 
@@ -40,6 +43,22 @@ class LiveLocationHost extends ConsumerWidget {
               baseName: base.name,
               mine: mine,
             );
+      },
+    );
+    ref.listen<AsyncValue<List<LocationRequest>>>(
+      locationRequestsProvider(base.id),
+      (previous, next) {
+        final requests = next.valueOrNull;
+        if (requests == null) return;
+        final controller = ref.read(liveLocationControllerProvider.notifier);
+        for (final request in requests) {
+          unawaited(
+            controller.answerRequest(
+              requesterUid: request.requesterUid,
+              requestedAt: request.requestedAt,
+            ),
+          );
+        }
       },
     );
     return const SizedBox.shrink();

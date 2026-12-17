@@ -68,6 +68,26 @@ class LocationTab extends ConsumerWidget {
   static const streetLabel = 'Street';
   static const globeLabel = 'Globe';
   static const sendToChatLabel = 'Send my location to chat';
+  static const askEveryoneLabel = 'Ask everyone to update';
+
+  /// "Asked 3 members".
+  static String askedCountLabel(int count) => 'Asked $count members';
+
+  /// "Asked HH:MM — try again in N min". [askedAt] is shown in local time.
+  static String askCooldownLabel({
+    required DateTime askedAt,
+    required DateTime now,
+  }) {
+    final remaining = kLocationRequestCooldown - now.difference(askedAt);
+    var mins = remaining.inMinutes;
+    if (remaining.inSeconds.remainder(60) != 0) mins += 1;
+    if (mins < 1) mins = 1;
+    final local = askedAt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return 'Asked $hh:$mm — try again in $mins min';
+  }
+
   static const sendToChatButton = 'Send';
   static const sharedLocationText = '📍 Shared a location';
 
@@ -132,6 +152,11 @@ class _LocationBody extends ConsumerWidget {
       if (notice == null || notice.seq == previous?.notice?.seq) return;
       _showNotice(context, ref, notice);
     });
+    ref.listen<LocationAskState>(locationAskProvider(_key), (previous, next) {
+      final notice = next.notice;
+      if (notice == null || notice.seq == previous?.notice?.seq) return;
+      _showNotice(context, ref, notice);
+    });
 
     final feedAsync = ref.watch(baseLocationFeedProvider(baseId));
     final membersAsync = ref.watch(locationMembersProvider(baseId));
@@ -162,6 +187,19 @@ class _LocationBody extends ConsumerWidget {
       if (location.uid == me) mine = location;
     }
     final live = mine != null && isLiveShare(mine, now: now);
+    var others = 0;
+    for (final location in feed.locations) {
+      if (location.uid != me) others++;
+    }
+    final ask = ref.watch(locationAskProvider(_key));
+    DateTime? askedAt = ask.askedAt;
+    final requests = ref.watch(locationRequestsProvider(baseId)).valueOrNull;
+    if (requests != null) {
+      for (final request in requests) {
+        if (request.requesterUid == me) askedAt = request.requestedAt;
+      }
+    }
+    final DateTime? pendingAsk = askedAt;
     final places = ref.watch(placeIndexProvider).valueOrNull;
     final rows = buildLocationRows(
       feed: feed,
@@ -262,6 +300,55 @@ class _LocationBody extends ConsumerWidget {
                         label: const Text(LocationTab.sendToChatLabel),
                       ),
                     ),
+                    if (pendingAsk != null &&
+                        now.difference(pendingAsk) < kLocationRequestCooldown)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                LocationTab.askedCountLabel(others),
+                                key: const Key('location-asked-count'),
+                              ),
+                              Text(
+                                LocationTab.askCooldownLabel(
+                                  askedAt: pendingAsk,
+                                  now: now,
+                                ),
+                                key: const Key('location-ask-cooldown'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          key: const Key('location-ask-everyone'),
+                          onPressed: ask.busy
+                              ? null
+                              : () => unawaited(
+                                    ref
+                                        .read(
+                                            locationAskProvider(_key).notifier)
+                                        .ask(),
+                                  ),
+                          child: ask.busy
+                              ? const SizedBox(
+                                  key: Key('location-ask-busy'),
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text(LocationTab.askEveryoneLabel),
+                        ),
+                      ),
                   ],
                 ),
               ),

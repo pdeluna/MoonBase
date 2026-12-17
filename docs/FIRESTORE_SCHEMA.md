@@ -610,6 +610,7 @@ Full rules: [`firestore.rules`](../firestore.rules) (draft for review).
 | `calls/{callId}/rings/{uid}` | base member (`isMember`) | denied (`write: if false`). Cloud Functions write with the Admin SDK |
 | `memberSettings/{uid}` | that member, while a member (`isSelf` and `isMember`) | create/update: `canWriteMemberSettings` — that member only, while `uid` is in `memberUids`; client may change only `callStartedMuted`, `updatedBy`, `updatedAt`, `schemaVersion` (`callStartedMuted` optional bool); `chatMutedUntil` is never client-writable (only `setChatMute`). Delete denied. An owner branch can be added inside `canWriteMemberSettings` later |
 | `locations/{uid}` | base member (`isMember`) | create/update: `isValidLocationWrite` — that member only, while a member; required keys `lat`, `lng`, `accuracyM`, `capturedAt`, `updatedAt`, `schemaVersion`; optional `liveUntil` timestamp at most 2 h 5 min ahead of `request.time`; `schemaVersion == 1`; `lat` −90..90, `lng` −180..180, `accuracyM` ≥ 0; `capturedAt` a timestamp no more than 5 min ahead of `request.time`; `updatedAt == request.time`. Delete: that member while a member, or the owner |
+| `locationRequests/{uid}` | base member (`isMember`) | create/update: that member only, doc id == auth uid, keys `requestedAt` and `schemaVersion` only, `schemaVersion == 1`, `requestedAt == request.time`. Update also requires `requestedAt` on the existing doc to be at least 5 minutes before `request.time`. Delete denied |
 | `calls/{callId}/private/{doc}` | denied | denied. Reserved |
 | `locks/{lockId}` | denied | denied. `locks/call` is the get-or-create anchor; Admin SDK only |
 | stories | — | not ruled / not shipped |
@@ -772,6 +773,7 @@ Room name `base:{baseId}:{callId}` is the lookup key for the webhook. See the ca
 - **Per base.** Sharing is chosen per base and written only to the selected base.
 - **`capturedAt` is shown, `updatedAt` is not.** A write queued during a dual-stack hang gets `updatedAt` when it lands, which would make an old location look fresh.
 - **Live location.** `liveUntil` on the same doc is the deadline. No `ACCESS_BACKGROUND_LOCATION` and no iOS Always strings. Android uses MoonBase's location foreground service. The validator requires the iOS `location` background mode and still fails if either Always string is declared.
+- **Ask everyone to update.** `locationRequests/{uid}` is one doc per requester. Members read it. The writer is the doc id, at most every 5 minutes. The `notifyLocationRequest` function pushes every other location doc. Tap-free Android and iOS answers stay parked.
 - **Bounded writes.** Share, live updates, and stop use `guardWithTimeout`; a timeout means "saved on this phone", not lost.
 - **No map tiles.** The in-app globe uses a bundled NASA texture and makes no requests. Street level opens Google Maps with coordinates only.
 

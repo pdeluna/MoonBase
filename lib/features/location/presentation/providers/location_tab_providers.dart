@@ -6,6 +6,7 @@ import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dar
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
 import 'package:moonbase_skeleton/features/location/data/platform/method_channel_live_location_service.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_request.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/clear_live_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/publish_location.dart';
@@ -19,6 +20,13 @@ const Duration kLocationLabelTick = Duration(seconds: 30);
 
 final locationClockProvider =
     Provider<DateTime Function()>((ref) => () => DateTime.now().toUtc());
+
+/// One subscription per base, shared by the tab and the live session.
+final locationRequestsProvider =
+    StreamProvider.autoDispose.family<List<LocationRequest>, BaseId>(
+  (ref, baseId) =>
+      ref.watch(watchLocationRequestsUseCaseProvider)(baseId: baseId),
+);
 
 /// One subscription per base, shared by the tab and the auto-refresher.
 final baseLocationFeedProvider =
@@ -55,6 +63,16 @@ final locationActionsProvider = StateNotifierProvider.autoDispose.family<
     uid: key.uid,
     share: ref.read(shareMyLocationUseCaseProvider),
     stop: ref.read(stopSharingLocationUseCaseProvider),
+  ),
+);
+
+final locationAskProvider = StateNotifierProvider.autoDispose.family<
+    LocationAskController, LocationAskState, ({BaseId baseId, UserId uid})>(
+  (ref, key) => LocationAskController(
+    baseId: key.baseId,
+    uid: key.uid,
+    ask: ref.read(askLocationUpdateUseCaseProvider),
+    now: ref.read(locationClockProvider),
   ),
 );
 

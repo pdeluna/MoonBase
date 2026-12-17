@@ -745,6 +745,33 @@ service cloud.firestore {
       }
 
       // -----------------------------------------------------------------------
+      // bases/{baseId}/locationRequests/{uid}
+      // "Ask everyone to update". The doc id is the requester. Members read.
+      // Create and update replace requestedAt with request.time. An update
+      // is allowed only once five minutes have passed. Delete is denied;
+      // cleanupDeletedBase removes the subcollection with the base.
+      // -----------------------------------------------------------------------
+      match /locationRequests/{uid} {
+        allow read: if isMember(baseId);
+
+        allow create: if isMember(baseId)
+          && isSelf(uid)
+          && hasSchemaV1()
+          && request.resource.data.keys().hasOnly(['requestedAt', 'schemaVersion'])
+          && request.resource.data.requestedAt == request.time;
+
+        allow update: if isMember(baseId)
+          && isSelf(uid)
+          && existingSchemaV1()
+          && hasSchemaV1()
+          && request.resource.data.keys().hasOnly(['requestedAt', 'schemaVersion'])
+          && request.resource.data.requestedAt == request.time
+          && resource.data.requestedAt + duration.value(5, 'm') <= request.time;
+
+        allow delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
       // bases/{baseId}/reactions/{targetKind}:{targetId}:{uid}
       // R3 flat per-base collection — see FIRESTORE_SCHEMA.md Decisions
       // "Reactions — chat un-parked, R3". Message docs stay update: false.

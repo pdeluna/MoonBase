@@ -10,8 +10,13 @@ const double kApproxAccuracyM = 100;
 const Duration kStaleAfter = Duration(minutes: 60);
 
 /// D3: the least time between automatic refreshes (resume or a base
-/// change) for one base. Turning sharing on and pull-to-refresh skip it.
+/// change) for one base. Turning sharing on, pull-to-refresh, and a tap
+/// on "asked where everyone is" skip it once.
 const Duration kAutoRefreshThrottle = Duration(minutes: 10);
+
+/// Least time between "Ask everyone to update" writes for one member
+/// of one base. The rules enforce the same window.
+const Duration kLocationRequestCooldown = Duration(minutes: 5);
 
 /// How long to wait for a fresh fix before falling back (data layer).
 const Duration kFixTimeLimit = Duration(seconds: 10);

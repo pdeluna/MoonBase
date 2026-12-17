@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/ask_location_update.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/stop_sharing_location.dart';
 
@@ -108,5 +109,65 @@ class LocationActionsController extends StateNotifier<LocationActionsState> {
       Right() => state.notice,
     };
     state = LocationActionsState(notice: notice);
+  }
+}
+
+@immutable
+class LocationAskState {
+  const LocationAskState({this.busy = false, this.askedAt, this.notice});
+
+  final bool busy;
+
+  /// Clock time of the last ask this phone sent. The request doc's server
+  /// time replaces it once that write lands.
+  final DateTime? askedAt;
+  final LocationNotice? notice;
+}
+
+/// The "Ask everyone to update" button. Sharing state stays on the feed.
+class LocationAskController extends StateNotifier<LocationAskState> {
+  LocationAskController({
+    required BaseId baseId,
+    required UserId uid,
+    required AskLocationUpdate ask,
+    required DateTime Function() now,
+  })  : _baseId = baseId,
+        _uid = uid,
+        _ask = ask,
+        _now = now,
+        super(const LocationAskState());
+
+  final BaseId _baseId;
+  final UserId _uid;
+  final AskLocationUpdate _ask;
+  final DateTime Function() _now;
+  var _seq = 0;
+
+  Future<void> ask() async {
+    if (state.busy) return;
+    state = LocationAskState(
+      busy: true,
+      askedAt: state.askedAt,
+      notice: state.notice,
+    );
+    final result = await _ask(
+      AskLocationUpdateParams(baseId: _baseId, uid: _uid),
+    );
+    if (!mounted) return;
+    switch (result) {
+      case Left(:final value):
+        state = LocationAskState(
+          askedAt: state.askedAt,
+          notice: LocationNotice(
+            seq: ++_seq,
+            kind: value is NetworkTimeoutFailure
+                ? LocationNoticeKind.queued
+                : LocationNoticeKind.failed,
+            failure: value,
+          ),
+        );
+      case Right():
+        state = LocationAskState(askedAt: _now(), notice: state.notice);
+    }
   }
 }
