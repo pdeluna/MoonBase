@@ -64,6 +64,10 @@ Android has no Developer Mode, but the same mix-up shows up differently:
 
 **Check:** download the APK from the App Distribution release, then run `aapt dump badging` (versionName, versionCode, application-debuggable) and `apksigner verify --print-certs` (the signer must not be `CN=Android Debug`).
 
+**Release build:** `tool/build_android_release.ps1` builds a signed, obfuscated, per-ABI APK and prints each APK's size plus `apksigner verify --print-certs` on the arm64 APK. `android/key.properties` must exist (gitignored). There is no debug-signing fallback.
+
+The script writes Dart symbols to `build/symbols/<pubspec version>` (for `1.0.0+2`, `build/symbols/1.0.0+2`). Copy that folder out of `build/` before the next `flutter clean` or another build of the same version. Without those files an obfuscated crash stack cannot be decoded. Do not commit the symbols or `key.properties`.
+
 ## R3: app still named "moonbase_skeleton"
 
 **Status:** done in code on `fix/release-priority-1` (Dec 12). The launcher label and both iOS bundle names are `MoonBase`. The Dart package name stays `moonbase_skeleton`. Android shows it on the next build. iOS needs a Mac build.
@@ -83,7 +87,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 **Status:** done in code on `fix/release-priority-1` (Dec 12). Version is `1.0.0+2`. The description describes MoonBase. The iOS launch screen is a named color: white, and `#1A1C2C` in dark mode. Android verified; iOS check pending Mac build.
 
-- iOS launch image is Flutter's default placeholder.
+- The Flutter placeholder launch images are gone. `LaunchScreen.storyboard` is only the named color.
 - `pubspec.yaml` version should become `1.0.0+1` (then bump), so builds don't depend on `--build-name`.
 - `pubspec.yaml` `description:` still describes the skeleton; update it with the R3 changes.
 

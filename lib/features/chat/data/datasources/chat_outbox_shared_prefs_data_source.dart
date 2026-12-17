@@ -7,12 +7,11 @@ import 'package:moonbase_skeleton/features/chat/data/models/message_model.dart';
 
 /// SharedPreferences-backed chat outbox.
 ///
-/// Same persistence pattern as `ChatSharedPrefsDataSource` /
-/// `BaseSharedPrefsDataSource`: one `mb.*` key holding a JSON-encoded list
-/// of [MessageModel.toMap] rows (media via `MediaRefCodec`, `syncStatus` as
-/// the enum name). The outbox is expected to hold a handful of entries at
-/// most, so a single key rewritten on every change is adequate; a dedicated
-/// database would be a new dependency for no measurable gain.
+/// One `mb.*` key holding a JSON-encoded list of [MessageModel.toMap] rows
+/// (media via `MediaRefCodec`, `syncStatus` as the enum name). The outbox is
+/// expected to hold a handful of entries at most, so a single key rewritten
+/// on every change is adequate; a dedicated database would be a new
+/// dependency for no measurable gain.
 ///
 /// Rows that fail to decode are dropped on read (same posture as the chat
 /// prefs source) rather than poisoning every later send.

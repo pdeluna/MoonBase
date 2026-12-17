@@ -62,10 +62,6 @@ service cloud.firestore {
         );
     }
 
-    function isValidMediaPath(path, baseId) {
-      return isValidJpgPath(path, baseId) || isValidMp4Path(path, baseId);
-    }
-
     function mediaPathsValidForBase(baseId) {
       let p = request.resource.data.mediaPaths;
       return p is list

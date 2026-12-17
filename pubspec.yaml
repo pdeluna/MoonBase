@@ -24,8 +24,6 @@ dependencies:
   shared_preferences: ^2.3.2
   uuid: ^4.5.1
   clock: ^1.1.2
-
-  # Keep dependencies minimal to avoid build issues
   cupertino_icons: ^1.0.8
 
   # Phase 3 (content features) — added in foundation slice.
@@ -77,29 +75,10 @@ flutter:
           weight: 500
         - asset: assets/fonts/roboto/Roboto-Bold.ttf
           weight: 700
-        - asset: assets/fonts/roboto/Roboto-Light.ttf
-          weight: 300
-        - asset: assets/fonts/roboto/Roboto-Thin.ttf
-          weight: 100
         - asset: assets/fonts/roboto/Roboto-Italic.ttf
-          style: italic
-        - asset: assets/fonts/roboto/Roboto-BoldItalic.ttf
-          weight: 700
-          style: italic
-        - asset: assets/fonts/roboto/Roboto-MediumItalic.ttf
-          weight: 500
-          style: italic
-        - asset: assets/fonts/roboto/Roboto-LightItalic.ttf
-          weight: 300
-          style: italic
-        - asset: assets/fonts/roboto/Roboto-ThinItalic.ttf
-          weight: 100
           style: italic
         - asset: assets/fonts/roboto/Roboto-Black.ttf
           weight: 900
-        - asset: assets/fonts/roboto/Roboto-BlackItalic.ttf
-          weight: 900
-          style: italic
 
 flutter_launcher_icons:
   android: true
