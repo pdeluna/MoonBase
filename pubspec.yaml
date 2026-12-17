@@ -2,7 +2,7 @@ name: moonbase_skeleton
 description: "A private space for a small circle: chat, calls, a shared calendar, and location."
 publish_to: "none"
 
-version: 1.0.0+2
+version: 1.0.0+3
 
 environment:
   sdk: ^3.6.0
