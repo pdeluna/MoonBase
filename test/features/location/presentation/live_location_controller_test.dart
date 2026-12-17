@@ -328,7 +328,7 @@ void main() {
     expect(repo.shares.last, deadline);
   });
 
-  test('a 1 km-accuracy fix 1 km away does not extend Live', () async {
+  test('a coarse fix writes nothing, including when a write is due', () async {
     await controller.turnOn(baseId: baseId, uid: uid, baseName: 'Family');
     await settle();
     final until = controller.state.liveUntil!;
@@ -360,11 +360,10 @@ void main() {
     await settle();
 
     expect(controller.state.liveUntil, until);
-    expect(repo.shares.last, until);
-    expect(repo.fixes.last.lat, fix.lat);
-    expect(repo.fixes.last.lng, fix.lng);
-    expect(repo.fixes.last.accuracyM, fix.accuracyM);
-    expect(repo.fixes.last.capturedAt, now);
+    expect(repo.shares, [until]);
+    expect(repo.fixes, hasLength(1));
+    expect(repo.fixes.single.lat, fix.lat);
+    expect(repo.fixes.single.capturedAt, fix.capturedAt);
   });
 
   test('a 50 m-accuracy fix 300 m away extends Live', () async {

@@ -43,9 +43,8 @@ class LiveLocationState {
 
 /// One live share. [liveUntil] on the location doc is the deadline, reset
 /// when this phone moves more than [kLiveMovementM]. A fix rougher than
-/// [kLiveCoarseFixM] is ignored for that, and it never replaces the pin.
-/// If a write is already due, the last accurate point is written again with
-/// a fresh time.
+/// [kLiveCoarseFixM] is dropped: no anchor change, no deadline change, and
+/// no write, even when a write is already due.
 ///
 /// Live sharing starts only from [turnOn]. The first write happens
 /// immediately. A later position or a new deadline waits [kLiveShareWriteGap],
@@ -363,10 +362,7 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
       await _expire(LiveStopKind.still);
       return;
     }
-    if (fix.accuracyM > kLiveCoarseFixM) {
-      await _seen(until);
-      return;
-    }
+    if (fix.accuracyM > kLiveCoarseFixM) return;
     var deadline = until;
     final anchor = _anchor;
     if (anchor != null && _moved(anchor, fix)) {
@@ -390,29 +386,6 @@ class LiveLocationController extends StateNotifier<LiveLocationState> {
       }
     }
     _queue(fix, deadline);
-  }
-
-  /// A write that is already due repeats the anchor, so viewers see a fresh
-  /// time without a jumped pin or a longer deadline.
-  Future<void> _seen(DateTime until) async {
-    final anchor = _anchor;
-    if (anchor == null) return;
-    final gap = liveWriteGap(debugShort: _sessionShort);
-    if (!liveWriteDue(now: _now(), lastWriteAt: _lastWriteAt, gap: gap)) {
-      return;
-    }
-    _pendingFix = null;
-    _pendingUntil = null;
-    _flushAlarm.cancel();
-    await _write(
-      DeviceFix(
-        lat: anchor.lat,
-        lng: anchor.lng,
-        accuracyM: anchor.accuracyM,
-        capturedAt: _now(),
-      ),
-      until,
-    );
   }
 
   bool _moved(DeviceFix anchor, DeviceFix fix) =>
