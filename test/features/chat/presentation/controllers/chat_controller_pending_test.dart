@@ -43,6 +43,8 @@ class _ScriptedRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
+    List<String>? mentionUids,
   }) async {
     calls.add(SendCall(messageId, content, media, game));
     if (gate != null) await gate!.future;
@@ -116,7 +118,6 @@ class _UnusedMediaStorage implements MediaStorage {
   Future<String> resolveUri(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
 
-
   @override
   String? posterKeyFor(String videoKey) => null;
   @override
@@ -151,7 +152,6 @@ class _FakeMediaStorage implements MediaStorage {
 
   @override
   Future<String> resolveUri(String key) async => 'file:///staged/$key';
-
 
   @override
   String? posterKeyFor(String videoKey) => null;

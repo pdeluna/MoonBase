@@ -37,6 +37,8 @@ class _StubBatchDs implements ChatLocalDataSource {
     String? messageId,
     ChatGame? game,
     String? replyToId,
+    ChatLocation? location,
+    List<String> mentionUids = const [],
   }) =>
       throw UnimplementedError();
 
@@ -444,6 +446,8 @@ class _HangingChatDs implements ChatLocalDataSource {
     String? messageId,
     ChatGame? game,
     String? replyToId,
+    ChatLocation? location,
+    List<String> mentionUids = const [],
   }) =>
       Completer<MessageModel>().future;
 

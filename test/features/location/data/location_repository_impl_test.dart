@@ -11,12 +11,15 @@ import 'package:moonbase_skeleton/features/location/data/datasources/location_da
 import 'package:moonbase_skeleton/features/location/data/repositories/location_repository_impl.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_request.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 
 class _FakeLocationDataSource implements LocationDataSource {
   final controller = StreamController<LocationBatch>();
   final written = <String, DeviceFix>{};
+  final liveUntil = <String, DateTime?>{};
+  final cleared = <String>[];
   final deleted = <String>[];
   String? watchedBaseId;
 
@@ -34,9 +37,19 @@ class _FakeLocationDataSource implements LocationDataSource {
     required String baseId,
     required String uid,
     required DeviceFix fix,
+    DateTime? liveUntil,
   }) {
     if (hangWrites) return Completer<void>().future;
-    written['$baseId/$uid'] = fix;
+    final key = '$baseId/$uid';
+    written[key] = fix;
+    this.liveUntil[key] = liveUntil;
+    return Future<void>.value();
+  }
+
+  @override
+  Future<void> clearLiveUntil({required String baseId, required String uid}) {
+    if (hangWrites) return Completer<void>().future;
+    cleared.add('$baseId/$uid');
     return Future<void>.value();
   }
 
@@ -46,6 +59,24 @@ class _FakeLocationDataSource implements LocationDataSource {
     deleted.add('$baseId/$uid');
     return Future<void>.value();
   }
+
+  final asks = <String>[];
+  final requests = StreamController<List<LocationRequest>>();
+
+  @override
+  Future<void> setLocationRequest({
+    required String baseId,
+    required String uid,
+  }) {
+    if (hangWrites) return Completer<void>().future;
+    asks.add('$baseId/$uid');
+    return Future<void>.value();
+  }
+
+  @override
+  Stream<List<LocationRequest>> watchLocationRequests(
+          {required String baseId}) =>
+      requests.stream;
 }
 
 void main() {
@@ -140,6 +171,28 @@ void main() {
       expect(source.written, {'base1/bob': fix});
     });
 
+    test('shareLocation stores liveUntil when the share is live', () async {
+      final until = DateTime.utc(2026, 12, 20, 11);
+
+      final result = await repo.shareLocation(
+        baseId: baseId,
+        uid: uid,
+        fix: fix,
+        liveUntil: until,
+      );
+
+      expect(result.isRight, isTrue);
+      expect(source.liveUntil['base1/bob'], until);
+    });
+
+    test('clearLiveUntil removes the deadline and keeps the doc', () async {
+      final result = await repo.clearLiveUntil(baseId: baseId, uid: uid);
+
+      expect(result.isRight, isTrue);
+      expect(source.cleared, ['base1/bob']);
+      expect(source.deleted, isEmpty);
+    });
+
     test('stopSharing deletes the doc', () async {
       final result = await repo.stopSharing(baseId: baseId, uid: uid);
 
@@ -147,8 +200,7 @@ void main() {
       expect(source.deleted, ['base1/bob']);
     });
 
-    test('a write that never completes becomes NetworkTimeoutFailure (A3)',
-        () {
+    test('a write that never completes becomes NetworkTimeoutFailure (A3)', () {
       fakeAsync((async) {
         source.hangWrites = true;
         Either<Failure, void>? shared;

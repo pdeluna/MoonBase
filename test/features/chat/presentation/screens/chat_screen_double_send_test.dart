@@ -48,6 +48,8 @@ class _SlowCountingChatRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
+    List<String>? mentionUids,
   }) async {
     sendCalls++;
     await gate.future;
@@ -112,7 +114,6 @@ class _UnusedMediaStorage implements MediaStorage {
   @override
   Future<String> resolveUri(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
-
 
   @override
   String? posterKeyFor(String videoKey) => null;

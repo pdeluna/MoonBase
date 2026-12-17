@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/either.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/features/location/domain/usecases/ask_location_update.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/share_my_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/usecases/stop_sharing_location.dart';
 
@@ -73,14 +74,26 @@ class LocationActionsController extends StateNotifier<LocationActionsState> {
       );
 
   /// Pull-to-refresh. The user acted, so it may ask for permission too.
-  Future<void> refresh() => turnOn();
+  ///
+  /// [liveUntil] is written back when this phone is live, so the refresh
+  /// cannot remove the deadline.
+  Future<void> refresh({DateTime? liveUntil}) => _run(
+        () => _share(
+          ShareMyLocationParams(
+            baseId: _baseId,
+            uid: _uid,
+            mayAskPermission: true,
+            liveUntil: liveUntil,
+          ),
+        ),
+      );
 
   /// No confirmation, no device call.
   Future<void> turnOff() => _run(
         () => _stop(StopSharingLocationParams(baseId: _baseId, uid: _uid)),
       );
 
-  Future<void> _run(Future<Either<Failure, void>> Function() action) async {
+  Future<void> _run<T>(Future<Either<Failure, T>> Function() action) async {
     if (state.busy) return;
     state = LocationActionsState(busy: true, notice: state.notice);
     final result = await action();
@@ -96,5 +109,90 @@ class LocationActionsController extends StateNotifier<LocationActionsState> {
       Right() => state.notice,
     };
     state = LocationActionsState(notice: notice);
+  }
+}
+
+/// What the Location tab should do after a ping.
+enum LocationAskResult {
+  /// Another ping is already in flight. The tab does not snackbar.
+  busy,
+
+  /// The request doc was written.
+  sent,
+
+  /// Rules denied it and a recent request of mine already exists.
+  /// The tab shows the cooldown, not a permission error.
+  deniedRecent,
+
+  /// Any other failure. The tab shows a plain retry snackbar.
+  failed,
+}
+
+@immutable
+class LocationAskState {
+  const LocationAskState({this.busy = false, this.askedAt, this.holdUntil});
+
+  final bool busy;
+
+  /// Clock time of the last ask this phone sent. The request doc's server
+  /// time replaces it once that write lands.
+  final DateTime? askedAt;
+
+  /// Keeps the button disabled after a denied ask whose request doc is
+  /// already past the padded window on this clock. Null once that minute
+  /// passes or a later ask succeeds.
+  final DateTime? holdUntil;
+}
+
+/// The "Ping members" button. Sharing state stays on the feed.
+class LocationAskController extends StateNotifier<LocationAskState> {
+  LocationAskController({
+    required BaseId baseId,
+    required UserId uid,
+    required AskLocationUpdate ask,
+    required DateTime Function() now,
+  })  : _baseId = baseId,
+        _uid = uid,
+        _ask = ask,
+        _now = now,
+        super(const LocationAskState());
+
+  final BaseId _baseId;
+  final UserId _uid;
+  final AskLocationUpdate _ask;
+  final DateTime Function() _now;
+
+  /// [recentRequest] is true when this member's request doc is still
+  /// recent. A permission denial then holds the cooldown instead of
+  /// surfacing the rules error.
+  Future<LocationAskResult> ask({required bool recentRequest}) async {
+    if (state.busy) return LocationAskResult.busy;
+    state = LocationAskState(
+      busy: true,
+      askedAt: state.askedAt,
+      holdUntil: state.holdUntil,
+    );
+    final result = await _ask(
+      AskLocationUpdateParams(baseId: _baseId, uid: _uid),
+    );
+    if (!mounted) return LocationAskResult.busy;
+    switch (result) {
+      case Left(:final value)
+          when value is PermissionDeniedFailure && recentRequest:
+        state = LocationAskState(
+          askedAt: state.askedAt,
+          holdUntil: _now().add(const Duration(minutes: 1)),
+        );
+        return LocationAskResult.deniedRecent;
+      case Left():
+        state = LocationAskState(
+          askedAt: state.askedAt,
+          holdUntil: state.holdUntil,
+        );
+        return LocationAskResult.failed;
+      case Right():
+        state = LocationAskState(askedAt: _now());
+        return LocationAskResult.sent;
+    }
   }
 }

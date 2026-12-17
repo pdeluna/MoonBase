@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
+import 'package:moonbase_skeleton/features/bases/domain/usecases/create_base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 
@@ -35,6 +38,7 @@ class _CreateBaseDialogState extends ConsumerState<CreateBaseDialog> {
           children: [
             TextFormField(
               controller: _nameController,
+              onTapOutside: unfocusOnTapOutside,
               decoration: const InputDecoration(
                 labelText: 'Base Name',
                 hintText: 'Enter base name',
@@ -72,22 +76,26 @@ class _CreateBaseDialogState extends ConsumerState<CreateBaseDialog> {
 
   Future<void> _createBase() async {
     try {
-      final base = await ref
-          .read(createBaseProvider(_nameController.text.trim()).future);
+      final currentUserId = ref.read(currentUserIdProvider);
+      if (currentUserId == null) {
+        throw const UnauthenticatedFailure();
+      }
+      final result = await ref.read(createBaseUseCaseProvider)(
+        CreateBaseParams(
+          name: _nameController.text.trim(),
+          ownerUserId: currentUserId.uid,
+        ),
+      );
+      final base = result.fold((failure) => throw failure, (base) => base);
       if (!mounted) return;
 
       ref.invalidate(basesListProvider);
-      if (base != null) {
-        ref.read(selectedBaseProvider.notifier).state = base;
-        final currentUserId = ref.read(currentUserIdProvider);
-        if (currentUserId != null) {
-          await ref.read(baseRepositoryProvider).setLastAccessedBase(
-                userId: UserId(currentUserId),
-                baseId: base.id,
-              );
-          ref.invalidate(lastAccessedBaseProvider);
-        }
-      }
+      ref.read(selectedBaseProvider.notifier).state = base;
+      await ref.read(baseRepositoryProvider).setLastAccessedBase(
+            userId: UserId(currentUserId),
+            baseId: base.id,
+          );
+      ref.invalidate(lastAccessedBaseProvider);
       if (!mounted) return;
 
       Navigator.of(context).pop();

@@ -13,6 +13,10 @@ import 'package:moonbase_skeleton/features/auth/domain/entities/user.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_providers.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/member_presentation_provider.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
+import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
+import 'package:moonbase_skeleton/features/profile/domain/entities/profile.dart';
+import 'package:moonbase_skeleton/features/profile/presentation/providers/profile_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 import 'package:moonbase_skeleton/features/chat/data/datasources/chat_outbox_local_data_source_impl.dart';
 import 'package:moonbase_skeleton/features/chat/data/repositories/chat_outbox_repository_impl.dart';
@@ -27,6 +31,7 @@ import 'package:moonbase_skeleton/features/chat/presentation/controllers/chat_co
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/screens/chat_screen.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_composer.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
@@ -47,6 +52,7 @@ class _OptionsRepo implements ChatRepository {
   final List<String> editCalls = <String>[];
   final List<String> deleteCalls = <String>[];
   final List<MessageId?> sendReplyIds = <MessageId?>[];
+  final List<List<String>> sentMentions = <List<String>>[];
 
   final _feed = StreamController<ChatFeed>.broadcast();
 
@@ -69,8 +75,11 @@ class _OptionsRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
+    List<String>? mentionUids,
   }) async {
     sendReplyIds.add(replyToId);
+    sentMentions.add(mentionUids ?? const []);
     final m = Message(
       id: messageId ?? MessageId('sent-${sendReplyIds.length}'),
       baseId: baseId,
@@ -79,6 +88,7 @@ class _OptionsRepo implements ChatRepository {
       createdAt: DateTime.utc(2026, 9, 28),
       media: media,
       replyToId: replyToId,
+      mentionUids: mentionUids ?? const [],
     );
     messages = [...messages, m];
     emit();
@@ -151,19 +161,43 @@ class _UnusedMediaStorage implements MediaStorage {
   Future<void> delete(String key) async {}
 }
 
+class _ChatHarness extends StatefulWidget {
+  const _ChatHarness();
+
+  @override
+  State<_ChatHarness> createState() => _ChatHarnessState();
+}
+
+class _ChatHarnessState extends State<_ChatHarness> {
+  bool showChat = true;
+
+  void setVisible(bool show) => setState(() => showChat = show);
+
+  @override
+  Widget build(BuildContext context) =>
+      showChat ? const ChatScreen() : const SizedBox.shrink();
+}
+
+void _setChatVisible(WidgetTester tester, bool show) {
+  tester.state<_ChatHarnessState>(find.byType(_ChatHarness)).setVisible(show);
+}
+
 Future<void> _pumpChat(
   WidgetTester tester, {
   required _OptionsRepo repo,
   required User me,
   required Base base,
+  StateProvider<Base>? selectedBase,
+  List<BaseMember> members = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         ...idleCallProviderOverrides(),
-        effectiveSelectedBaseProvider.overrideWith((ref) => base),
-        currentUserProvider
-            .overrideWith((ref) => AsyncValue<User?>.data(me)),
+        effectiveSelectedBaseProvider.overrideWith(
+          (ref) => selectedBase == null ? base : ref.watch(selectedBase),
+        ),
+        currentUserProvider.overrideWith((ref) => AsyncValue<User?>.data(me)),
         basesListProvider.overrideWith((ref) async => [base]),
         memberPresentationProvider.overrideWith(
           (ref, id) => MemberPresentation(
@@ -174,6 +208,19 @@ Future<void> _pumpChat(
         reactionRepositoryProvider.overrideWithValue(
           ReactionRepositoryImpl(source: InMemoryReactionDataSource()),
         ),
+        locationMembersProvider.overrideWith((ref, id) async => members),
+        profileProvider.overrideWith((ref, id) async {
+          for (final member in members) {
+            if (member.userId == id && member.nickname.isNotEmpty) {
+              return Profile(
+                userId: id,
+                nickname: member.nickname,
+                updatedAt: DateTime.utc(2026, 12, 20),
+              );
+            }
+          }
+          return null;
+        }),
         chatRepositoryProvider.overrideWithValue(repo),
         mediaStorageProvider.overrideWithValue(_UnusedMediaStorage()),
         cloudMediaStorageProvider.overrideWithValue(_UnusedMediaStorage()),
@@ -189,7 +236,7 @@ Future<void> _pumpChat(
               ),
             )),
       ],
-      child: const MaterialApp(home: ChatScreen()),
+      child: const MaterialApp(home: _ChatHarness()),
     ),
   );
   await tester.pump();
@@ -241,6 +288,16 @@ void main() {
           ),
         ],
       );
+
+  testWidgets('message list dismisses the keyboard on drag', (tester) async {
+    final repo = _OptionsRepo(messages: [otherText()]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByOther);
+
+    expect(
+      tester.widget<ListView>(find.byType(ListView)).keyboardDismissBehavior,
+      ScrollViewKeyboardDismissBehavior.onDrag,
+    );
+  });
 
   testWidgets('context bar: reply sends with replyToId', (tester) async {
     final repo = _OptionsRepo(messages: [otherText()]);
@@ -329,7 +386,8 @@ void main() {
     expect(find.text('edited'), findsNothing);
   });
 
-  testWidgets('edit photo: empty caption saves via EditMessage', (tester) async {
+  testWidgets('edit photo: empty caption saves via EditMessage',
+      (tester) async {
     final repo = _OptionsRepo(messages: [ownPhoto()]);
     await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
     await tester.pump(); // MediaTile resolveUri → broken tile
@@ -411,4 +469,259 @@ void main() {
     expect(find.text('Delete this message for everyone?'), findsNothing);
     expect(repo.deleteCalls, isEmpty);
   });
+
+  TextEditingController composer(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).controller!;
+
+  testWidgets('typing keeps the cursor at the insertion point', (tester) async {
+    final repo = _OptionsRepo(messages: const []);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.enterText(find.byType(TextField), 'Hello');
+    await tester.pump();
+    composer(tester).selection = const TextSelection.collapsed(offset: 2);
+
+    await tester.showKeyboard(find.byType(TextField));
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'HeXllo',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    await tester.pump();
+
+    expect(composer(tester).text, 'HeXllo');
+    expect(
+        composer(tester).selection, const TextSelection.collapsed(offset: 3));
+  });
+
+  testWidgets('leaving the tab restores this base draft', (tester) async {
+    final repo = _OptionsRepo(messages: [otherText()]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.longPress(find.text('theirs'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(MessageActionsSheet.replyKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'keep me');
+    await tester.pump();
+
+    _setChatVisible(tester, false);
+    await tester.pump();
+    _setChatVisible(tester, true);
+    await tester.pump();
+    await tester.pump();
+
+    expect(composer(tester).text, 'keep me');
+    expect(find.textContaining('Replying to'), findsOneWidget);
+  });
+
+  testWidgets('each base keeps its own draft', (tester) async {
+    final repo = _OptionsRepo(messages: const []);
+    final other = Base(
+      id: const BaseId('b2'),
+      name: 'Base 2',
+      ownerUserId: const UserId('me'),
+      createdAt: DateTime(2026),
+    );
+    final selected = StateProvider<Base>((ref) => baseOwnedByMe);
+    await _pumpChat(
+      tester,
+      repo: repo,
+      me: me,
+      base: baseOwnedByMe,
+      selectedBase: selected,
+    );
+
+    await tester.enterText(find.byType(TextField), 'for family');
+    await tester.pump();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChatScreen)),
+    );
+    container.read(selected.notifier).state = other;
+    await tester.pump();
+    await tester.pump();
+    expect(composer(tester).text, isEmpty);
+
+    await tester.enterText(find.byType(TextField), 'for other');
+    await tester.pump();
+
+    container.read(selected.notifier).state = baseOwnedByMe;
+    await tester.pump();
+    await tester.pump();
+    expect(composer(tester).text, 'for family');
+
+    container.read(selected.notifier).state = other;
+    await tester.pump();
+    await tester.pump();
+    expect(composer(tester).text, 'for other');
+  });
+
+  testWidgets('send clears the draft', (tester) async {
+    final repo = _OptionsRepo(messages: const []);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.enterText(find.byType(TextField), 'bye');
+    await tester.pump();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+
+    _setChatVisible(tester, false);
+    await tester.pump();
+    _setChatVisible(tester, true);
+    await tester.pump();
+    await tester.pump();
+    expect(composer(tester).text, isEmpty);
+  });
+
+  testWidgets('leaving during an edit keeps the previous draft',
+      (tester) async {
+    final repo = _OptionsRepo(messages: [ownText()]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    await tester.enterText(find.byType(TextField), 'draft text');
+    await tester.pump();
+    await tester.longPress(find.text('mine'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(MessageActionsSheet.editKey));
+    await tester.pumpAndSettle();
+    expect(composer(tester).text, 'mine');
+
+    _setChatVisible(tester, false);
+    await tester.pump();
+    _setChatVisible(tester, true);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Editing message'), findsNothing);
+    expect(composer(tester).text, 'draft text');
+  });
+
+  testWidgets('a location message has no Edit and shows approx',
+      (tester) async {
+    final captured = DateTime.utc(2026, 12, 20, 15);
+    final repo = _OptionsRepo(messages: [
+      Message(
+        id: const MessageId('own-loc'),
+        baseId: const BaseId('b1'),
+        userId: const UserId('me'),
+        content: '📍 Near Shibuya',
+        createdAt: captured,
+        location: ChatLocation(
+          lat: 35.6,
+          lng: 139.7,
+          accuracyM: 150,
+          capturedAt: captured,
+        ),
+      ),
+    ]);
+    await _pumpChat(tester, repo: repo, me: me, base: baseOwnedByMe);
+
+    expect(find.text('📍 Near Shibuya'), findsNothing);
+    expect(find.text(MessageBubble.locationFallbackTitle), findsOneWidget);
+    expect(find.text('approx.'), findsOneWidget);
+    final local = captured.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    expect(find.text('Shared at $hh:$mm'), findsOneWidget);
+
+    await tester.longPress(find.byKey(const Key('location-message-card')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(MessageActionsSheet.editKey), findsNothing);
+    expect(find.byKey(MessageActionsSheet.replyKey), findsOneWidget);
+    expect(find.byKey(MessageActionsSheet.deleteKey), findsOneWidget);
+  });
+
+  testWidgets('at suggests members, not you, and drops a deleted token',
+      (tester) async {
+    final repo = _OptionsRepo(messages: const []);
+    await _pumpChat(
+      tester,
+      repo: repo,
+      me: me,
+      base: baseOwnedByMe,
+      members: _roster,
+    );
+
+    await tester.enterText(find.byType(TextField), '@');
+    await tester.pump();
+    expect(find.byKey(const Key('mention-suggestion-bob')), findsOneWidget);
+    expect(find.byKey(const Key('mention-suggestion-cara')), findsOneWidget);
+    expect(find.byKey(const Key('mention-suggestion-me')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('mention-suggestion-bob')));
+    await tester.pump();
+    expect(composer(tester).text, '@Bob ');
+
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.pump();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pump();
+    expect(repo.sentMentions, [isEmpty]);
+  });
+
+  testWidgets('a mention is highlighted, and yours is stronger',
+      (tester) async {
+    final repo = _OptionsRepo(messages: [
+      Message(
+        id: const MessageId('m-mention'),
+        baseId: const BaseId('b1'),
+        userId: const UserId('bob'),
+        content: '@Bob @kiddo hey',
+        createdAt: DateTime.utc(2026, 12, 20),
+        mentionUids: const ['bob', 'me'],
+      ),
+    ]);
+    await _pumpChat(
+      tester,
+      repo: repo,
+      me: me,
+      base: baseOwnedByMe,
+      members: _roster,
+    );
+
+    final weights = <String, FontWeight?>{};
+    final rich = tester.widget<RichText>(
+      find.byWidgetPredicate((widget) {
+        if (widget is! RichText) return false;
+        return widget.text.toPlainText().contains('@kiddo');
+      }),
+    );
+    void visit(InlineSpan span) {
+      if (span is! TextSpan) return;
+      final text = span.text;
+      if (text == '@Bob' || text == '@kiddo') {
+        weights[text!] = span.style?.fontWeight;
+      }
+      span.children?.forEach(visit);
+    }
+
+    visit(rich.text);
+    expect(weights['@Bob'], FontWeight.w600);
+    expect(weights['@kiddo'], FontWeight.w800);
+  });
 }
+
+final _roster = <BaseMember>[
+  BaseMember(
+    userId: const UserId('me'),
+    role: 'member',
+    nickname: 'kiddo',
+    joinedAt: _joined,
+  ),
+  BaseMember(
+    userId: const UserId('bob'),
+    role: 'member',
+    nickname: 'Bob',
+    joinedAt: _joined,
+  ),
+  BaseMember(
+    userId: const UserId('cara'),
+    role: 'member',
+    nickname: 'Cara Jones',
+    joinedAt: _joined,
+  ),
+];
+
+final DateTime _joined = DateTime.utc(2026, 1, 1);

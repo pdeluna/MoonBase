@@ -49,7 +49,6 @@ class _UnusedMediaStorage implements MediaStorage {
   Future<String> resolveUri(String key) =>
       throw StateError('MediaStorage must not be touched in this test');
 
-
   @override
   String? posterKeyFor(String videoKey) => null;
   @override
@@ -80,6 +79,8 @@ class _SilentStreamRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
+    List<String>? mentionUids,
   }) =>
       throw UnimplementedError();
 
@@ -136,6 +137,9 @@ void main() {
       expect(empty.freshness, ChatFreshness.live);
 
       await c.send('b1', 'u1', 'hello');
+      // Windows clock ticks are coarser than 1ms; a tie sorts as insertion
+      // order and this assertion wants newest first.
+      await Future<void>.delayed(const Duration(milliseconds: 30));
       await c.send('b1', 'u2', 'world');
 
       // allow stream to deliver

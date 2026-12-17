@@ -126,6 +126,37 @@ void main() {
     expect(await container.read(chatMemoriesProvider.future), isEmpty);
     expect(container.read(memoryDaysProvider), isEmpty);
   });
+
+  test('day gallery is stories, then shares in the order given', () {
+    const story = MediaRef(
+      id: MediaId('story'),
+      type: MediaType.image,
+      storageKey: 'story.jpg',
+    );
+    const older = MediaRef(
+      id: MediaId('older'),
+      type: MediaType.video,
+      storageKey: 'older.mp4',
+    );
+    const newer = MediaRef(
+      id: MediaId('newer'),
+      type: MediaType.image,
+      storageKey: 'newer.jpg',
+    );
+    final shares = [
+      DayShare(author: kOwner, media: const [older]),
+      DayShare(author: kMember, media: const [newer]),
+    ];
+
+    expect(
+      dayGallery(stories: const [story], shares: shares).map((m) => m.id.value),
+      ['story', 'older', 'newer'],
+    );
+    expect(
+      dayGallery(stories: const [], shares: shares).map((m) => m.id.value),
+      ['older', 'newer'],
+    );
+  });
 }
 
 Message _message(
@@ -183,6 +214,8 @@ class _FakeChat implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
+    List<String>? mentionUids,
   }) {
     throw UnimplementedError();
   }

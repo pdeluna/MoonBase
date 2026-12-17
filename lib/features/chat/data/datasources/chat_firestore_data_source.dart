@@ -6,12 +6,14 @@ import 'package:moonbase_skeleton/features/chat/data/datasources/chat_local_data
 import 'package:moonbase_skeleton/features/chat/data/models/chat_message_batch.dart';
 import 'package:moonbase_skeleton/features/chat/data/models/message_model.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
+import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 
 /// Cloud Firestore chat — `bases/{baseId}/messages/{messageId}`.
 ///
 /// Writes exactly `authorUid`, `text`, `createdAt` (serverTimestamp),
-/// `schemaVersion: 1`, optional `mediaPaths` / `game` / `replyToId`. Message
+/// `schemaVersion: 1`, optional `mediaPaths` / `game` / `replyToId` /
+/// `location` / `mentionUids`. Message
 /// ids are client-generated ([Uuid]) so a later optimistic-send pass can
 /// dedup without changing the write path.
 ///
@@ -44,6 +46,8 @@ class ChatFirestoreDataSource implements ChatLocalDataSource {
     String? messageId,
     ChatGame? game,
     String? replyToId,
+    ChatLocation? location,
+    List<String> mentionUids = const [],
   }) async {
     final authUid = _auth.currentUser?.uid;
     if (authUid == null || authUid != userId) {
@@ -63,6 +67,8 @@ class ChatFirestoreDataSource implements ChatLocalDataSource {
       media: List<MediaRef>.unmodifiable(media),
       game: game,
       replyToId: game == null ? replyToId : null,
+      location: location,
+      mentionUids: mentionUids,
     );
 
     await _messagesCol(baseId).doc(messageId).set(model.toFirestore());

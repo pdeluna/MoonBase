@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Moonbase</string>
+	<string>MoonBase</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>moonbase_skeleton</string>
+	<string>MoonBase</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -49,14 +49,17 @@
 	<string>MoonBase uses the camera for photos and videos you share in chat, and for video in calls when you turn your camera on.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>MoonBase lets you choose photos and videos to share in your base.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>MoonBase saves photos and videos you choose to your photo library.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MoonBase uses the microphone during calls you join and when you record a video to share.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>MoonBase shares your location with one base only when you turn it on, and only while the app is open.</string>
+	<string>MoonBase shares your location with your base when you turn it on, including live updates in the background until you stop them.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>remote-notification</string>
+		<string>location</string>
 	</array>
 	<key>FirebaseMessagingAutoInitEnabled</key>
 	<false/>

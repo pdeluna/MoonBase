@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_presenter.dart';
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:moonbase_skeleton/legacy/widgets/obscurable_password_field.dart';
 import 'package:moonbase_skeleton/legacy/widgets/primary_button.dart';
 
 class SignUpScreen extends ConsumerStatefulWidget {
@@ -74,6 +76,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       appBar: AppBar(title: const Text('Create account')),
       body: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(20),
           child: Form(
             key: _formKey,
@@ -92,6 +95,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _nickname,
+                  onTapOutside: unfocusOnTapOutside,
                   textCapitalization: TextCapitalization.words,
                   autofillHints: const [AutofillHints.nickname],
                   decoration: const InputDecoration(
@@ -109,6 +113,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _email,
+                  onTapOutside: unfocusOnTapOutside,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
                   decoration: InputDecoration(
@@ -122,14 +127,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                           : null,
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                ObscurablePasswordField(
                   controller: _password,
-                  obscureText: true,
                   autofillHints: const [AutofillHints.newPassword],
-                  decoration: const InputDecoration(
-                    labelText: 'Password',
-                    helperText: 'At least 6 characters',
-                  ),
                   validator: (v) => (v == null || v.length < 6)
                       ? 'Use at least 6 characters.'
                       : null,

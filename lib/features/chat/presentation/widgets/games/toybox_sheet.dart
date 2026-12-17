@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/game_limits.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_readout.dart';
@@ -80,6 +81,7 @@ class _ToyboxSheetState extends State<ToyboxSheet> {
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           child: _kind == null ? _menu(context) : _panel(context, _kind!),
         ),
       ),
@@ -125,6 +127,7 @@ class _ToyboxSheetState extends State<ToyboxSheet> {
         const SizedBox(height: 8),
         TextField(
           controller: _prompt,
+          onTapOutside: unfocusOnTapOutside,
           maxLength: GameLimits.maxPromptLength,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
@@ -203,6 +206,7 @@ class _ToyboxSheetState extends State<ToyboxSheet> {
             padding: const EdgeInsets.only(bottom: 8),
             child: TextField(
               controller: _options[i],
+              onTapOutside: unfocusOnTapOutside,
               maxLength: GameLimits.maxOptionLength,
               decoration: InputDecoration(
                 labelText: 'Option ${i + 1}',

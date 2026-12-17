@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:moonbase_skeleton/features/bases/presentation/providers/invite_providers.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/create_invite.dart';
-import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
+import 'package:moonbase_skeleton/features/bases/domain/usecases/create_invite.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/providers/invite_providers.dart';
 
 class CreateInviteDialog extends ConsumerStatefulWidget {
   const CreateInviteDialog({super.key, required this.baseId});
@@ -36,6 +38,7 @@ class _CreateInviteDialogState extends ConsumerState<CreateInviteDialog> {
           children: [
             TextFormField(
               controller: _maxUsesController,
+              onTapOutside: unfocusOnTapOutside,
               decoration: const InputDecoration(
                 labelText: 'Max Uses (Optional)',
                 hintText: 'Leave empty for unlimited',
@@ -94,15 +97,13 @@ class _CreateInviteDialogState extends ConsumerState<CreateInviteDialog> {
         maxUses: maxUses,
       );
 
-      final invite = await ref.read(createInviteProvider(params).future);
+      final result = await ref.read(createInviteUseCaseProvider)(params);
+      final invite = result.fold(
+        (failure) => throw Exception(failure.message),
+        (invite) => invite,
+      );
 
       if (!mounted) return;
-      if (invite == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to create invite')),
-        );
-        return;
-      }
 
       ref.invalidate(baseInvitesProvider(widget.baseId));
       Navigator.of(context).pop(); // close create form only after success

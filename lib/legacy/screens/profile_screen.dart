@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:moonbase_skeleton/core/debug/developer_settings.dart';
+import 'package:moonbase_skeleton/features/auth/presentation/confirm_sign_out.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/controllers/auth_controller.dart'
     as auth_controller;
 import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_providers.dart'
@@ -94,6 +96,8 @@ class ProfileScreen extends ConsumerWidget {
             leading: const Icon(Icons.logout),
             title: const Text('Log out'),
             onTap: () async {
+              final confirmed = await confirmSignOut(context);
+              if (!confirmed || !context.mounted) return;
               ref.read(selectedBaseProvider.notifier).state = null;
               await ref
                   .read(auth_controller.authControllerProvider.notifier)
@@ -101,8 +105,48 @@ class ProfileScreen extends ConsumerWidget {
               if (context.mounted) context.go('/login');
             },
           ),
+          const DeveloperSettingsSection(),
         ],
       ),
+    );
+  }
+}
+
+/// Debug-only developer switches. Hidden in release, and it does not read
+/// the preference then. Further debug switches can sit in this section.
+class DeveloperSettingsSection extends ConsumerWidget {
+  const DeveloperSettingsSection({super.key, this.debugMode = kDebugMode});
+
+  /// Tests pass false. Production uses [kDebugMode].
+  final bool debugMode;
+
+  static const sectionTitle = 'Developer';
+  static const shortLiveTitle = 'Short live-location test';
+  static const shortLiveSubtitle =
+      'Live turns off after 3 minutes still, updates every minute, 10-minute cap.';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!debugMode) return const SizedBox.shrink();
+    final on = ref.watch(developerSettingsProvider).shortLiveLocation;
+    return Column(
+      key: const Key('developer-section'),
+      children: [
+        const Divider(),
+        const ListTile(title: Text(sectionTitle)),
+        SwitchListTile(
+          key: const Key('short-live-location-switch'),
+          secondary: const Icon(Icons.timer_outlined),
+          title: const Text(shortLiveTitle),
+          subtitle: const Text(shortLiveSubtitle),
+          value: on,
+          onChanged: (value) {
+            ref
+                .read(developerSettingsProvider.notifier)
+                .setShortLiveLocation(value);
+          },
+        ),
+      ],
     );
   }
 }

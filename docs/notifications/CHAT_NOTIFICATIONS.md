@@ -26,13 +26,17 @@ A data-only push needs a background Dart engine for every message (and another f
 
 ---
 
+## Mentions
+
+Typing `@` offers this base's members (not you). The inserted name is the profile nickname, or the members-doc nickname while the profile is still loading. On send, a uid is kept only when that `@Nickname` is still in the text. The push to a mentioned member is `<sender> mentioned you: <preview>` and skips chat mute, timed or forever. Everyone else keeps `<sender>: <preview>` and the mute. Edits never notify. FCM data keys are unchanged.
+
 ## Mute
 
 Per-base chat mute is Discord-style and **chat only** (the call-alert switch stays separate).
 
 1. Long-press a base in the sidebar (`refactored_sidebar.dart`) → mute choices first for every member (**1 / 2 / 4 / 8 hours** or **Until I turn it back on**). When muted: **"Muted until h:mm"** or **"Muted"** plus **Unmute**. Owner Update/Delete or Leave sit below, unchanged. Legacy `base_sidebar.dart` is untouched.
 2. The client calls `setChatMute({ baseId, choice })`. The callable checks membership, uses the **server clock**, and merge-writes `bases/{baseId}/memberSettings/{uid}.chatMutedUntil` (or deletes it for `"off"`). Forever is `9999-12-31T00:00:00.000Z` (`CHAT_MUTE_FOREVER` / `kChatMuteForever`). Clients never write that field.
-3. `notifyChatMessage` drops recipients where `isChatMuted(settings, now, { override: false })`. The `override: true` hook is tested and unused (emergency owner alert later).
+3. `notifyChatMessage` drops recipients where `isChatMuted(settings, now, { override: false })`, except a uid listed in that message's `mentionUids`. The `override: true` hook is tested and unused (emergency owner alert later).
 4. Muting also clears that base's tray entry via `chatNotificationTrayProvider.clearBase` (Android cancel by tag; no-op elsewhere). Mute is server-side, so it applies on iOS once push is ungated — nothing iOS-specific here.
 5. The call-alert switch writes `set(..., merge: true)` with its own fields only, so it cannot clear `chatMutedUntil` (and vice versa).
 

@@ -62,10 +62,6 @@ service cloud.firestore {
         );
     }
 
-    function isValidMediaPath(path, baseId) {
-      return isValidJpgPath(path, baseId) || isValidMp4Path(path, baseId);
-    }
-
     function mediaPathsValidForBase(baseId) {
       let p = request.resource.data.mediaPaths;
       return p is list
@@ -221,13 +217,16 @@ service cloud.firestore {
     // no sharing flag anywhere else. capturedAt is the phone's fix time (what
     // the app shows); updatedAt is the server clock, checked here only. A
     // capturedAt in the past is fine: the write may have waited offline.
+    // liveUntil is optional. When present it is the live-sharing deadline,
+    // at most 2 hours 5 minutes ahead of the server.
     function isValidLocationWrite(baseId, uid) {
       let d = request.resource.data;
       return isSelf(uid)
         && isMember(baseId)
         && hasSchemaV1()
         && d.keys().hasOnly([
-          'lat', 'lng', 'accuracyM', 'capturedAt', 'updatedAt', 'schemaVersion'
+          'lat', 'lng', 'accuracyM', 'capturedAt', 'updatedAt', 'schemaVersion',
+          'liveUntil'
         ])
         && d.keys().hasAll([
           'lat', 'lng', 'accuracyM', 'capturedAt', 'updatedAt', 'schemaVersion'
@@ -237,7 +236,11 @@ service cloud.firestore {
         && d.accuracyM is number && d.accuracyM >= 0
         && d.capturedAt is timestamp
         && d.capturedAt <= request.time + duration.value(5, 'm')
-        && d.updatedAt == request.time;
+        && d.updatedAt == request.time
+        && (!('liveUntil' in d)
+          || (d.liveUntil is timestamp
+            && d.liveUntil <= request.time + duration.value(2, 'h')
+              + duration.value(5, 'm')));
     }
 
     function isValidThemeMode(mode) {
@@ -567,6 +570,32 @@ service cloud.firestore {
         allow delete: if isOwner(baseId);
       }
 
+      // A point shared in chat. Optional. Edits cannot change it: the update
+      // rule allows only text and editedAt.
+      function isValidChatLocation() {
+        let loc = request.resource.data.location;
+        return loc.keys().hasOnly(['lat', 'lng', 'accuracyM', 'capturedAt'])
+          && loc.lat is number
+          && loc.lat >= -90
+          && loc.lat <= 90
+          && loc.lng is number
+          && loc.lng >= -180
+          && loc.lng <= 180
+          && loc.accuracyM is number
+          && loc.accuracyM >= 0
+          && loc.capturedAt is timestamp;
+      }
+
+      // Optional. Every uid must already be a member of this base (the author
+      // included). Edits cannot change the list: the update rule allows only
+      // text and editedAt.
+      function isValidMentionUids() {
+        let ids = request.resource.data.mentionUids;
+        return ids is list
+          && ids.size() <= 20
+          && ids.hasOnly(baseData(baseId).memberUids);
+      }
+
       // -----------------------------------------------------------------------
       // bases/{baseId}/messages/{messageId}
       // -----------------------------------------------------------------------
@@ -577,7 +606,7 @@ service cloud.firestore {
           && hasSchemaV1()
           && request.resource.data.keys().hasOnly([
             'authorUid', 'text', 'createdAt', 'schemaVersion', 'mediaPaths',
-            'game', 'replyToId'
+            'game', 'replyToId', 'location', 'mentionUids'
           ])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.text is string
@@ -589,6 +618,8 @@ service cloud.firestore {
             || request.resource.data.mediaPaths.size() > 0
           )
           && (!('game' in request.resource.data) || isValidLocalGame())
+          && (!('location' in request.resource.data) || isValidChatLocation())
+          && (!('mentionUids' in request.resource.data) || isValidMentionUids())
           && (
             !('replyToId' in request.resource.data)
             || (
@@ -696,7 +727,7 @@ service cloud.firestore {
 
       // -----------------------------------------------------------------------
       // bases/{baseId}/locations/{uid}
-      // Opt-in location sharing, foreground only. Members read every doc in
+      // Opt-in location sharing. Members read every doc in
       // the base. The member writes only their own doc while a member.
       // Delete: the member while still a member (stop sharing, a future leave
       // flow), or the owner (a future remove-member flow).
@@ -707,6 +738,33 @@ service cloud.firestore {
         allow create, update: if isValidLocationWrite(baseId, uid);
 
         allow delete: if (isSelf(uid) && isMember(baseId)) || isOwner(baseId);
+      }
+
+      // -----------------------------------------------------------------------
+      // bases/{baseId}/locationRequests/{uid}
+      // "Ask everyone to update". The doc id is the requester. Members read.
+      // Create and update replace requestedAt with request.time. An update
+      // is allowed only once five minutes have passed. Delete is denied;
+      // cleanupDeletedBase removes the subcollection with the base.
+      // -----------------------------------------------------------------------
+      match /locationRequests/{uid} {
+        allow read: if isMember(baseId);
+
+        allow create: if isMember(baseId)
+          && isSelf(uid)
+          && hasSchemaV1()
+          && request.resource.data.keys().hasOnly(['requestedAt', 'schemaVersion'])
+          && request.resource.data.requestedAt == request.time;
+
+        allow update: if isMember(baseId)
+          && isSelf(uid)
+          && existingSchemaV1()
+          && hasSchemaV1()
+          && request.resource.data.keys().hasOnly(['requestedAt', 'schemaVersion'])
+          && request.resource.data.requestedAt == request.time
+          && resource.data.requestedAt + duration.value(5, 'm') <= request.time;
+
+        allow delete: if false;
       }
 
       // -----------------------------------------------------------------------

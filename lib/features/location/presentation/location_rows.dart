@@ -3,7 +3,7 @@ import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/features/bases/domain/entities/base_member.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
 import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
-import 'package:moonbase_skeleton/features/location/presentation/captured_ago.dart';
+import 'package:moonbase_skeleton/features/location/presentation/live_location_copy.dart';
 
 /// Shown for a sharer whose name isn't known yet (members still loading or
 /// failed to load) or who has no nickname.
@@ -21,6 +21,7 @@ class LocationRow {
     required this.agoLabel,
     required this.isApproximate,
     required this.isStale,
+    this.isLive = false,
     this.place,
   });
 
@@ -32,6 +33,9 @@ class LocationRow {
   final String agoLabel;
   final bool isApproximate;
   final bool isStale;
+
+  /// Sharing with a future `liveUntil`. The row shows a Live badge.
+  final bool isLive;
 
   /// The nearest populated place, looked up on this phone; null until the
   /// place list has loaded, or if nothing is within 50 km.
@@ -48,6 +52,7 @@ class LocationRow {
       other.agoLabel == agoLabel &&
       other.isApproximate == isApproximate &&
       other.isStale == isStale &&
+      other.isLive == isLive &&
       other.place == place;
 
   @override
@@ -60,6 +65,7 @@ class LocationRow {
         agoLabel,
         isApproximate,
         isStale,
+        isLive,
         place,
       );
 }
@@ -79,7 +85,8 @@ List<LocationRow> buildLocationRows({
   String? Function(double lat, double lng)? placeOf,
 }) {
   final nicknames = <UserId, String>{
-    for (final m in members ?? const <BaseMember>[]) m.userId: m.nickname.trim(),
+    for (final m in members ?? const <BaseMember>[])
+      m.userId: m.nickname.trim(),
   };
   final visible = members == null
       ? feed.locations
@@ -88,7 +95,9 @@ List<LocationRow> buildLocationRows({
   String nameFor(UserId uid) {
     if (uid == me) return 'You';
     final nickname = nicknames[uid];
-    return (nickname == null || nickname.isEmpty) ? kUnknownMemberName : nickname;
+    return (nickname == null || nickname.isEmpty)
+        ? kUnknownMemberName
+        : nickname;
   }
 
   return List<LocationRow>.unmodifiable([
@@ -99,9 +108,10 @@ List<LocationRow> buildLocationRows({
         isMe: l.uid == me,
         lat: l.lat,
         lng: l.lng,
-        agoLabel: capturedAgo(l.capturedAt, now: now),
+        agoLabel: locationStatusLabel(l, now: now),
         isApproximate: isApproximate(l),
         isStale: isStale(l, now: now),
+        isLive: isLiveShare(l, now: now),
         place: placeOf?.call(l.lat, l.lng),
       ),
   ]);

@@ -42,6 +42,8 @@ class _IdleRepo implements ChatRepository {
     MessageId? messageId,
     ChatGame? game,
     MessageId? replyToId,
+    ChatLocation? location,
+    List<String>? mentionUids,
   }) async =>
       throw StateError('send not used');
 
@@ -93,7 +95,6 @@ class _UnusedMediaStorage implements MediaStorage {
 
   @override
   Future<String> resolveUri(String key) => throw StateError('unused');
-
 
   @override
   String? posterKeyFor(String videoKey) => null;
@@ -195,8 +196,7 @@ void main() {
     expect(composer(tester).isSending, isTrue);
   });
 
-  testWidgets(
-      'pending photo in this chat leaves composer isSending false',
+  testWidgets('pending photo in this chat leaves composer isSending false',
       (tester) async {
     final controller = await pumpScreen(tester);
     controller.seedPending([

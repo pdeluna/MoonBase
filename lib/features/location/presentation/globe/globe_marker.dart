@@ -15,6 +15,7 @@ class GlobeMarker extends StatelessWidget {
   const GlobeMarker({
     super.key,
     required this.label,
+    required this.statusLabel,
     required this.isMe,
     required this.isStale,
     required this.showLabel,
@@ -22,7 +23,7 @@ class GlobeMarker extends StatelessWidget {
   });
 
   static const width = 120.0;
-  static const height = 58.0;
+  static const height = 76.0;
   static const pinSize = 32.0;
 
   /// The pin glyph's tip sits about 2 px above the bottom of its box; this
@@ -30,6 +31,7 @@ class GlobeMarker extends StatelessWidget {
   static const tipOffset = -2.0;
 
   final String label;
+  final String statusLabel;
   final bool isMe;
   final bool isStale;
   final bool showLabel;
@@ -70,6 +72,15 @@ class GlobeMarker extends StatelessWidget {
                       ),
                     ),
                   ),
+                ),
+              ),
+              Text(
+                statusLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color.withValues(alpha: showLabel ? 1 : 0),
+                  fontSize: 10,
                 ),
               ),
               Icon(

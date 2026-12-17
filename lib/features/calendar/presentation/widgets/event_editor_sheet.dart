@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
+import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/calendar/domain/entities/calendar_event.dart';
 import 'package:moonbase_skeleton/features/calendar/domain/entities/calendar_window.dart';
@@ -171,6 +172,7 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
           child: Form(
             key: _formKey,
@@ -185,6 +187,7 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
                 const SizedBox(height: 16),
                 TextFormField(
                   key: EventEditorSheet.titleKey,
+                  onTapOutside: unfocusOnTapOutside,
                   controller: _title,
                   autofocus: !_isEdit,
                   maxLength: kEventTitleMaxLen,
@@ -255,6 +258,7 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
                 const SizedBox(height: 8),
                 TextFormField(
                   key: EventEditorSheet.notesKey,
+                  onTapOutside: unfocusOnTapOutside,
                   controller: _notes,
                   maxLength: kEventNotesMaxLen,
                   maxLines: 3,

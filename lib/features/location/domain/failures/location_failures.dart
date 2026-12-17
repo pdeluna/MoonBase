@@ -33,3 +33,19 @@ class LocationFixUnavailableFailure extends Failure {
     super.message = "Couldn't find your location. Try again in a moment.",
   ]);
 }
+
+/// Android could not put the location foreground service in the foreground.
+/// Live is turned off.
+class LiveLocationStartFailure extends Failure {
+  const LiveLocationStartFailure([
+    super.message = "Live location couldn't start.",
+  ]);
+}
+
+/// Notifications are off, so the ongoing notice may not appear. Live stays on.
+class LiveLocationNotificationsFailure extends Failure {
+  const LiveLocationNotificationsFailure([
+    super.message =
+        "Live location is on. Notifications are off, so the notice won't show.",
+  ]);
+}

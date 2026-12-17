@@ -38,6 +38,7 @@ import 'package:moonbase_skeleton/features/location/data/datasources/location_fi
 import 'package:moonbase_skeleton/features/location/data/device/geolocator_device_location.dart';
 import 'package:moonbase_skeleton/features/location/data/repositories/location_repository_impl.dart';
 import 'package:moonbase_skeleton/features/location/presentation/providers/location_providers.dart';
+import 'package:moonbase_skeleton/features/location/presentation/providers/location_tab_providers.dart';
 
 import 'package:moonbase_skeleton/features/calls/data/call_sound_cues.dart';
 import 'package:moonbase_skeleton/features/calls/data/call_sound_prefs.dart';
@@ -85,6 +86,7 @@ import 'package:moonbase_skeleton/features/bases/presentation/providers/base_pro
 
 import 'package:moonbase_skeleton/features/media/data/datasources/firebase_media_storage.dart';
 import 'package:moonbase_skeleton/features/media/data/datasources/image_picker_media_picker.dart';
+import 'package:moonbase_skeleton/features/media/data/device/gal_device_gallery.dart';
 import 'package:moonbase_skeleton/features/media/data/datasources/local_file_media_storage.dart';
 import 'package:moonbase_skeleton/features/media/data/datasources/resolving_media_storage.dart';
 import 'package:moonbase_skeleton/features/media/data/firebase_storage_retry.dart';
@@ -249,6 +251,7 @@ void main() async {
     mediaStorageProvider.overrideWithValue(mediaStorage),
     cloudMediaStorageProvider.overrideWithValue(cloudMediaStorage),
     mediaPickerProvider.overrideWithValue(mediaPicker),
+    deviceGalleryProvider.overrideWithValue(GalDeviceGallery()),
 
     callRepositoryProvider.overrideWithValue(callRepository),
     ringRepositoryProvider.overrideWithValue(ringRepository),
@@ -298,6 +301,8 @@ void main() async {
               readUserId: () => ref.read(currentUserProvider).asData?.value?.id,
               unregister: ref.read(unregisterDeviceProvider),
             ),
+        () =>
+            ref.read(liveLocationControllerProvider.notifier).stopForSignOut(),
       ];
     }),
   ];

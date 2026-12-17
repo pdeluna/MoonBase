@@ -16,7 +16,7 @@ LocationRow? streetTarget(List<LocationRow> rows, String? selectedId) {
   return rows.first;
 }
 
-/// The marker's info line: "4 min ago · near Shibuya".
+/// The marker's info line: the row's status, then " · near Shibuya".
 String streetSnippet(LocationRow row) {
   final place = row.place;
   return place == null

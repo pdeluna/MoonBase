@@ -40,10 +40,10 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 24 | "Answer without unlocking" is a per-device setting anyone can change | Owner call controls add parent-managed settings | `memberSettings` field + plugin mirror |
 | 25 | Decline is local only | Callers need an instant "declined" state | `ringCall` decline action + `endedReason: declined` + sheet label |
 | 26 | `phoneCall` foreground service type undeclared to Play | Before the first Play Store release | Play Console declaration (no code) |
-| 27 | Location docs outlive leave / removal / `deleteBase` | Leave or remove-member UI ships, or `deleteBase` is next changed | Delete `locations/{uid}` in the same transaction; add a `deleteBase` sweep. Rules already allow it — no rules change |
+| 27 | Location docs outlive removal and `deleteBase`. Leave already deletes the doc | Remove-member UI ships, or `deleteBase` is next changed | Delete `locations/{uid}` in that membership change; add a `deleteBase` sweep. Rules already allow the owner delete |
 | 28 | Precise location (`ACCESS_FINE_LOCATION`) has no Play declaration | Before the first Play Store release | Play Console location declaration, or coarse-only plus the location button |
 | 29 | geolocator's `GeolocatorLocationService` (`foregroundServiceType="location"`) is merged in but never started | Before the first Play Store release | Remove it with `tools:node="remove"` after a device check that foreground fixes still work |
-| 30 | Location is foreground only | The family needs updates while the app is closed | Background permission, iOS Always, a location foreground service and Play review; the iOS CI guard must be changed on purpose |
+| 30 | **Resolved on `feat/live-location`:** live location while the app is in the background, while-in-use only | — | No `ACCESS_BACKGROUND_LOCATION`, no iOS Always. Own Android location foreground service, iOS `location` background mode. The validator requires that mode and still forbids both Always strings |
 | 31 | Place names are town / district level, looked up offline | Street-level addresses are wanted | A geocoder sees coordinates (Google on Android, Apple on iOS), or offline street data (large) — decide the privacy trade-off first |
 | 32 | No "ask for location" | The family wants a fresh location from someone who hasn't opened the app | A push through the Phase B notification path that opens the app; the answer is still a foreground share |
 | 33 | **Partly resolved:** the globe stops at region scale; street level is the Google street map (D9) | — | See #35 for an offline street map |
@@ -380,13 +380,15 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 | [`../storage/tests/`](../storage/tests/) | Storage emulator deny/allow matrix |
 | [CLOUD_FIRESTORE_TEST_EXPANSION.md](CLOUD_FIRESTORE_TEST_EXPANSION.md) | Broader cloud test expansion plan |
 
-## 27 — Location docs outlive leave, removal and `deleteBase`
+## 27 — Location docs outlive removal and `deleteBase`
 
-**Parked as:** nothing deletes `locations/{uid}` when a member leaves or is removed, because neither flow has UI yet, and `deleteBase` doesn't sweep `locations` (same as `memberSettings`). Once members load, the client hides rows for uids that aren't members. Rules already allow the member (while still a member) and the owner to delete the doc.
+**Leave (done):** `LeaveBase` deletes `locations/{uid}` before the membership write, and stops if that delete fails. The member is still a member for that delete.
 
-**Trigger:** leave or remove-member UI ships, or `deleteBase` is next changed.
+**Still parked:** there is no remove-member flow on Firestore. The old SharedPreferences `removeMember` does not touch `locations/{uid}`. A doc left behind stays readable by the base, and `deleteBase` still does not sweep `locations` (same as `memberSettings`). The ask push skips a uid that is not in `memberUids`. Once members load, the client hides rows for uids that aren't members. Rules already allow the owner to delete the doc.
 
-**Change:** delete `locations/{uid}` inside the same `runTransaction` as the membership change; add `locations` to the `deleteBase` sweep. No rules change.
+**Trigger:** remove-member UI ships, or `deleteBase` is next changed.
+
+**Change:** delete `locations/{uid}` in that membership change; add `locations` to the `deleteBase` sweep. No rules change.
 
 ---
 
@@ -410,13 +412,11 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 
 ---
 
-## 30 — Location is foreground only
+## 30 — Live location, while-in-use only
 
-**Parked as:** no `ACCESS_BACKGROUND_LOCATION`, no iOS Always, no location background mode, no foreground service. CI fails on the iOS side if any of those appear.
+**Was parked as:** no `ACCESS_BACKGROUND_LOCATION`, no iOS Always, no location background mode, no foreground service.
 
-**Trigger:** the family needs updates while MoonBase is closed.
-
-**Change:** a separate project — permissions, a foreground service, Play background-location review, and a deliberate change to `tool/validate_ios_readiness.dart`. Re-read the child-safety notes first.
+**Resolved on `feat/live-location`:** a Live location switch writes `liveUntil` (last movement plus two hours, or three minutes when the debug short-live toggle is on) and updates at most every 10 minutes (one minute with that toggle). Android runs MoonBase's location foreground service (`FOREGROUND_SERVICE_LOCATION`, `stopWithTask`, no `ACCESS_BACKGROUND_LOCATION`). iOS declares the `location` background mode and keeps the while-in-use indicator. The validator requires that mode and still forbids both Always strings. Geolocator's own location service is still not started (#29).
 
 ---
 
@@ -430,13 +430,11 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 
 ---
 
-## 32 — No "ask for location"
+## 32 — Ask for location, tap to answer
 
-**Parked as:** a member's location only updates when they open MoonBase.
+**Resolved for the tap path:** "Ask everyone to update" writes `locationRequests/{uid}` and pushes everyone who is sharing, including a Live phone. Tapping opens Location and refreshes once. A running Live session also writes one fix. No background permission.
 
-**Trigger:** the family wants a fresh location from someone who hasn't opened the app.
-
-**Change:** a push through the Phase B path ("Mom asked where you are") that opens the app. The answer stays a foreground share, so no background permission is needed.
+**Still parked:** tap-free answers. Android (Phase B) un-parks before or with the first Play release, opt-in only. iOS (Phase C) un-parks when Apple grants `com.apple.developer.location.push`. Both are in [`location/LOCATION_DECISIONS.md`](location/LOCATION_DECISIONS.md). Do not build either until its trigger.
 
 ---
 

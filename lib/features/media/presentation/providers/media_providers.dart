@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
+import 'package:moonbase_skeleton/features/media/domain/repositories/device_gallery.dart';
 import 'package:moonbase_skeleton/features/media/domain/repositories/media_picker.dart';
 import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 import 'package:moonbase_skeleton/features/media/domain/usecases/delete_media.dart';
 import 'package:moonbase_skeleton/features/media/domain/usecases/pick_and_persist_media.dart';
 import 'package:moonbase_skeleton/features/media/domain/usecases/pick_and_persist_multiple_images.dart';
+import 'package:moonbase_skeleton/features/media/domain/usecases/save_media_to_gallery.dart';
 
 /// Central caps for picked media (sizes, durations, fan-out per
 /// message/post). Overridable in `ProviderScope` if a base ever needs custom
@@ -62,4 +64,18 @@ final pickAndPersistMultipleImagesUseCaseProvider =
 
 final deleteMediaUseCaseProvider = Provider<DeleteMedia>(
   (ref) => DeleteMedia(ref.read(mediaStorageProvider)),
+);
+
+/// Add-only photo library. Overridden in `main.dart`.
+final deviceGalleryProvider = Provider<DeviceGallery>(
+  (ref) => throw UnimplementedError(
+    'deviceGalleryProvider must be overridden in main.dart.',
+  ),
+);
+
+final saveMediaToGalleryProvider = Provider<SaveMediaToGallery>(
+  (ref) => SaveMediaToGallery(
+    storage: ref.read(mediaStorageProvider),
+    gallery: ref.read(deviceGalleryProvider),
+  ),
 );

@@ -154,6 +154,13 @@ class ChatController extends StateNotifier<ChatState> {
     super.dispose();
   }
 
+  /// Drops the message subscription. Used when the effective base is cleared
+  /// so a deleted base cannot keep delivering errors into the UI.
+  void stop() {
+    _sub?.cancel();
+    _sub = null;
+  }
+
   /// Sorts messages newest first so ListView(reverse: true) shows newest at bottom.
   static List<Message> _newestFirst(List<Message> list) {
     final copy = List<Message>.from(list);
@@ -252,6 +259,8 @@ class ChatController extends StateNotifier<ChatState> {
     String content, {
     List<MediaRef> media = const [],
     MessageId? replyToId,
+    ChatLocation? location,
+    List<String> mentionUids = const [],
   }) async {
     final message = Message(
       id: MessageId(_uuid.v4()),
@@ -262,6 +271,8 @@ class ChatController extends StateNotifier<ChatState> {
       media: List<MediaRef>.unmodifiable(media),
       syncStatus: SyncStatus.uploading,
       replyToId: replyToId,
+      location: location,
+      mentionUids: mentionUids,
     );
     developer.log(
       'ChatController: Queueing message ${message.id.value} to base $baseId '
@@ -401,6 +412,8 @@ class ChatController extends StateNotifier<ChatState> {
         messageId: m.id,
         game: m.game,
         replyToId: m.replyToId,
+        location: m.location,
+        mentionUids: m.mentionUids,
       ));
       if (!mounted) return;
       await res.match(

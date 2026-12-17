@@ -93,6 +93,18 @@ Option A (system-drawn FCM) rows 1–12 passed on Android, Dec 6, 2026.
     - Result: Pass
     - Notes: Philip, Dec 6, 2026
 
+## Draft (location-chat extras)
+
+18. **Draft across tabs.** Type in chat, switch to Location and back: the text is still there. Switch bases: each base keeps its own text. Send clears it. Start an edit, leave the tab, come back: the edit is gone and the previous draft is unchanged. Killing the app drops the draft.
+    - Phone and version:
+    - Result:
+    - Notes:
+
+19. **Mentions.** Type `@`. You are not in the list. Pick someone, including a person who has chat muted: their push says "<you> mentioned you:" and arrives. A muted person who was not mentioned gets nothing. Delete the `@Name` before sending: they are not mentioned. The name is highlighted; yours is stronger.
+    - Phone and version:
+    - Result:
+    - Notes:
+
 ## iOS (after the ungate)
 
 Rows 1, 2, 5 (thread grouping), 7, 9, 10, plus: tapping a chat notification still opens the base.

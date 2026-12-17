@@ -111,8 +111,13 @@ export async function notifyChatMessage(
   }
 
   const now = new Date();
+  const mentioned = mentionUidSet(messageSnap.get("mentionUids"));
   const muted = await mutedChatRecipients(db, baseId, recipients, now);
-  const audience = recipients.filter((uid) => !muted.has(uid));
+  // A mention gets through a timed mute and a forever mute. Everyone else
+  // stays on the mute check.
+  const audience = recipients.filter(
+    (uid) => mentioned.has(uid) || !muted.has(uid),
+  );
   const counts = {
     recipients: recipients.length,
     muted: muted.size,
@@ -146,6 +151,7 @@ export async function notifyChatMessage(
     senderName,
     preview,
     sentAtMs,
+    mentioned,
   });
   counts.devices = messages.length;
   if (messages.length === 0) {
@@ -158,6 +164,15 @@ export async function notifyChatMessage(
   counts.failed = delivery.failed;
   counts.deleted = delivery.deleted;
   logSummary(counts);
+}
+
+function mentionUidSet(raw: unknown): Set<string> {
+  const ids = new Set<string>();
+  if (!Array.isArray(raw)) return ids;
+  for (const uid of raw) {
+    if (typeof uid === "string" && uid.length > 0) ids.add(uid);
+  }
+  return ids;
 }
 
 function recipientUids(memberUids: unknown, authorUid: unknown): string[] {
@@ -216,6 +231,7 @@ async function deviceMessages(
     senderName: string;
     preview: string;
     sentAtMs: string;
+    mentioned: Set<string>;
   },
 ): Promise<ChatMessage[]> {
   const messages: ChatMessage[] = [];
@@ -239,7 +255,9 @@ async function deviceMessages(
         sentAtMs: content.sentAtMs,
       };
       const title = content.baseName;
-      const body = `${content.senderName}: ${content.preview}`;
+      const body = content.mentioned.has(uid)
+        ? `${content.senderName} mentioned you: ${content.preview}`
+        : `${content.senderName}: ${content.preview}`;
       if (platform === "android") {
         messages.push({
           token,

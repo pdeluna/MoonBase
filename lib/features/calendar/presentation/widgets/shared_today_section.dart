@@ -12,6 +12,7 @@ class SharedTodaySection extends StatelessWidget {
     required this.tiles,
     required this.keptUntil,
     this.onTileTap,
+    this.selectedIds = const {},
     this.topPadding = 24.0,
   });
 
@@ -21,6 +22,9 @@ class SharedTodaySection extends StatelessWidget {
   final List<MediaRef> tiles;
   final DateTime? keptUntil;
   final ValueChanged<MediaRef>? onTileTap;
+
+  /// Media ids showing a check. Empty when the day is not in select mode.
+  final Set<String> selectedIds;
 
   /// Space above the title. The first block uses 24; each later share uses 20.
   final double topPadding;
@@ -56,11 +60,30 @@ class SharedTodaySection extends StatelessWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: MediaTile(
-                      media: tile,
-                      fit: BoxFit.cover,
-                      borderRadius: const BorderRadius.all(Radius.circular(12)),
-                      onTap: onTileTap == null ? null : () => onTileTap!(tile),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        MediaTile(
+                          media: tile,
+                          fit: BoxFit.cover,
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(12)),
+                          onTap:
+                              onTileTap == null ? null : () => onTileTap!(tile),
+                        ),
+                        if (selectedIds.contains(tile.id.value))
+                          const Align(
+                            alignment: Alignment.topRight,
+                            child: Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.check_circle,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

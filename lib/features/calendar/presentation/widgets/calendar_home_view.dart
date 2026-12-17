@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
@@ -26,6 +28,7 @@ import 'package:moonbase_skeleton/features/calendar/presentation/widgets/stories
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/week_strip.dart';
 import 'package:moonbase_skeleton/features/calendar/presentation/widgets/window_label.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
 import 'package:moonbase_skeleton/features/media/presentation/widgets/media_preview.dart';
 
 /// Home tab body. Owns the no-base states (bug B-e), the date heading and
@@ -262,7 +265,7 @@ class _ReadyBody extends ConsumerWidget {
       );
     }
     final memoryDays = ref.watch(memoryDaysProvider);
-    final photos = _photos(context, ref);
+    final photos = _photos(ref);
     final inWindow = isInWindow(vm, selected);
     final agenda = DayAgenda(
       day: selected,
@@ -305,7 +308,7 @@ class _ReadyBody extends ConsumerWidget {
 
   /// Today's stories, then each person's chat photos and videos, oldest share
   /// first.
-  Widget? _photos(BuildContext context, WidgetRef ref) {
+  Widget? _photos(WidgetRef ref) {
     final isToday = selected == vm.todayKey;
     final stories = ref.watch(storiesHeadingProvider).asData?.value;
     final shares = ref.watch(chatMemoriesProvider).asData?.value[selected] ??
@@ -314,43 +317,11 @@ class _ReadyBody extends ConsumerWidget {
         isToday ? stories?.tiles ?? const <MediaRef>[] : const <MediaRef>[];
     if (storyTiles.isEmpty && shares.isEmpty) return null;
 
-    void open(MediaRef media) => MediaPreview.open(context, media);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (storyTiles.isNotEmpty)
-          SharedTodaySection(
-            key: SharedTodaySection.sectionKey,
-            title: 'SHARED TODAY',
-            tiles: storyTiles,
-            keptUntil: stories?.keptUntil,
-            onTileTap: open,
-          ),
-        for (var i = 0; i < shares.length; i++)
-          _shareSection(
-            ref,
-            shares[i],
-            storyTiles.isNotEmpty || i > 0 ? 20.0 : 24.0,
-            open,
-          ),
-      ],
-    );
-  }
-
-  Widget _shareSection(
-    WidgetRef ref,
-    DayShare share,
-    double topPadding,
-    ValueChanged<MediaRef> onTileTap,
-  ) {
-    final nickname =
-        ref.watch(memberPresentationProvider(share.author.value)).nickname;
-    return SharedTodaySection(
-      title: 'SHARED BY ${nickname.toUpperCase()}',
-      tiles: share.media,
-      keptUntil: null,
-      topPadding: topPadding,
-      onTileTap: onTileTap,
+    return _DayPhotos(
+      storyTiles: storyTiles,
+      keptUntil: stories?.keptUntil,
+      shares: shares,
+      gallery: dayGallery(stories: storyTiles, shares: shares),
     );
   }
 }
@@ -446,6 +417,200 @@ class _InfoStrip extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Select mode for one day's tiles. Saves run one at a time; Cancel
+/// finishes the current item and skips the rest.
+class _DayPhotos extends ConsumerStatefulWidget {
+  const _DayPhotos({
+    required this.storyTiles,
+    required this.keptUntil,
+    required this.shares,
+    required this.gallery,
+  });
+
+  final List<MediaRef> storyTiles;
+  final DateTime? keptUntil;
+  final List<DayShare> shares;
+  final List<MediaRef> gallery;
+
+  @override
+  ConsumerState<_DayPhotos> createState() => _DayPhotosState();
+}
+
+class _DayPhotosState extends ConsumerState<_DayPhotos> {
+  var _selecting = false;
+  var _saving = false;
+  var _cancel = false;
+  final _picked = <String>{};
+  int? _saved;
+  int? _total;
+
+  @override
+  void didUpdateWidget(_DayPhotos oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_sameGallery(oldWidget.gallery, widget.gallery)) return;
+    _selecting = false;
+    _saving = false;
+    _cancel = true;
+    _picked.clear();
+    _saved = null;
+    _total = null;
+  }
+
+  bool _sameGallery(List<MediaRef> a, List<MediaRef> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id) return false;
+    }
+    return true;
+  }
+
+  void _onTile(MediaRef media) {
+    if (_saving) return;
+    if (_selecting) {
+      setState(() {
+        final id = media.id.value;
+        if (!_picked.add(id)) _picked.remove(id);
+      });
+      return;
+    }
+    MediaPreview.open(context, media, gallery: widget.gallery);
+  }
+
+  void _selectAll() {
+    setState(() {
+      _picked
+        ..clear()
+        ..addAll(widget.gallery.map((media) => media.id.value));
+    });
+  }
+
+  void _leaveSelect() {
+    setState(() {
+      _selecting = false;
+      _picked.clear();
+      _saved = null;
+      _total = null;
+    });
+  }
+
+  Future<void> _save() async {
+    final items = widget.gallery
+        .where((media) => _picked.contains(media.id.value))
+        .toList();
+    if (items.isEmpty || _saving) return;
+    setState(() {
+      _saving = true;
+      _cancel = false;
+      _saved = 0;
+      _total = items.length;
+    });
+    final result = await ref.read(saveMediaToGalleryProvider).saveAll(
+          items,
+          isCancelled: () => _cancel,
+          onSaved: (saved, total) {
+            if (!mounted) return;
+            setState(() {
+              _saved = saved;
+              _total = total;
+            });
+          },
+        );
+    if (!mounted) return;
+    final message = result.fold(
+      (failure) => failure.message,
+      (saved) => 'Saved $saved of ${items.length}',
+    );
+    setState(() {
+      _saving = false;
+      _selecting = false;
+      _picked.clear();
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = _selecting ? _picked : const <String>{};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (!_selecting)
+                TextButton(
+                  key: const Key('calendar-select-media'),
+                  onPressed: () => setState(() {
+                    _selecting = true;
+                    _saved = null;
+                    _total = null;
+                  }),
+                  child: const Text('Select'),
+                )
+              else ...[
+                TextButton(
+                  onPressed: _saving ? null : _selectAll,
+                  child: const Text('Select all'),
+                ),
+                TextButton(
+                  key: const Key('calendar-save-selected'),
+                  onPressed: _saving || _picked.isEmpty
+                      ? null
+                      : () => unawaited(_save()),
+                  child: const Text('Save'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    _cancel = true;
+                    if (!_saving) _leaveSelect();
+                  },
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (_saved != null && _total != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text('Saved $_saved of $_total'),
+          ),
+        if (widget.storyTiles.isNotEmpty)
+          SharedTodaySection(
+            key: SharedTodaySection.sectionKey,
+            title: 'SHARED TODAY',
+            tiles: widget.storyTiles,
+            keptUntil: widget.keptUntil,
+            selectedIds: selected,
+            onTileTap: _onTile,
+          ),
+        for (var i = 0; i < widget.shares.length; i++)
+          _share(
+            widget.shares[i],
+            widget.storyTiles.isNotEmpty || i > 0 ? 20.0 : 24.0,
+            selected,
+          ),
+      ],
+    );
+  }
+
+  Widget _share(DayShare share, double topPadding, Set<String> selected) {
+    final nickname =
+        ref.watch(memberPresentationProvider(share.author.value)).nickname;
+    return SharedTodaySection(
+      title: 'SHARED BY ${nickname.toUpperCase()}',
+      tiles: share.media,
+      keptUntil: null,
+      topPadding: topPadding,
+      selectedIds: selected,
+      onTileTap: _onTile,
     );
   }
 }

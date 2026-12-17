@@ -23,6 +23,12 @@ class FirebaseNotificationPermission implements NotificationPermission {
   }
 
   @override
+  Future<bool> isNotDetermined() async {
+    final settings = await _messaging.getNotificationSettings();
+    return settings.authorizationStatus == AuthorizationStatus.notDetermined;
+  }
+
+  @override
   Future<bool> wasAsked() async =>
       _prefs.getBool(notificationPermissionAskedKey) ?? false;
 

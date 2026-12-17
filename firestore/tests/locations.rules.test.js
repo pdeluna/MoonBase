@@ -288,4 +288,83 @@ describe('locations — shape', () => {
     await seedLocation(BOB);
     await assertFails(updateDoc(locationRef(dbFor(BOB)), { lat: 10 }));
   });
+
+  test('accepts a write with no liveUntil', async () => {
+    await assertSucceeds(setDoc(locationRef(dbFor(BOB)), validLocation()));
+  });
+
+  test('accepts liveUntil two hours ahead', async () => {
+    await assertSucceeds(setDoc(locationRef(dbFor(BOB)), validLocation({
+      liveUntil: minutesFromNow(120),
+    })));
+  });
+
+  test('rejects liveUntil more than two hours five minutes ahead', async () => {
+    await assertFails(setDoc(locationRef(dbFor(BOB)), validLocation({
+      liveUntil: minutesFromNow(126),
+    })));
+  });
+
+  test('rejects liveUntil that is not a timestamp', async () => {
+    await assertFails(setDoc(locationRef(dbFor(BOB)), validLocation({
+      liveUntil: 'later',
+    })));
+  });
+});
+
+function requestRef(db, uid = BOB) {
+  return doc(db, 'bases', BASE, 'locationRequests', uid);
+}
+
+function requestDoc(requestedAt = serverTimestamp()) {
+  return { requestedAt, schemaVersion: 1 };
+}
+
+async function seedRequest(uid, requestedAt) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(requestRef(ctx.firestore(), uid), {
+      requestedAt,
+      schemaVersion: 1,
+    });
+  });
+}
+
+describe('locationRequests', () => {
+  test('a member creates their own request and other members can read it', async () => {
+    await assertSucceeds(setDoc(requestRef(dbFor(BOB)), requestDoc()));
+    await assertSucceeds(getDoc(requestRef(dbFor(ALICE), BOB)));
+  });
+
+  test('a non-member cannot read or create', async () => {
+    await seedRequest(BOB, Timestamp.fromMillis(Date.now()));
+    await assertFails(getDoc(requestRef(dbFor(CAROL), BOB)));
+    await assertFails(setDoc(requestRef(dbFor(CAROL)), requestDoc()));
+  });
+
+  test('the doc id has to be the signed-in member', async () => {
+    await assertFails(setDoc(requestRef(dbFor(BOB), ALICE), requestDoc()));
+  });
+
+  test('an update inside five minutes is rejected', async () => {
+    await seedRequest(BOB, Timestamp.fromMillis(Date.now()));
+    await assertFails(updateDoc(requestRef(dbFor(BOB)), requestDoc()));
+  });
+
+  test('an update after five minutes is allowed', async () => {
+    await seedRequest(BOB, Timestamp.fromMillis(Date.now() - 6 * 60 * 1000));
+    await assertSucceeds(updateDoc(requestRef(dbFor(BOB)), requestDoc()));
+  });
+
+  test('a client timestamp, an extra field, and delete are rejected', async () => {
+    await assertFails(setDoc(requestRef(dbFor(BOB)), requestDoc(
+      Timestamp.fromMillis(Date.now()),
+    )));
+    await assertFails(setDoc(requestRef(dbFor(BOB)), {
+      requestedAt: serverTimestamp(),
+      schemaVersion: 1,
+      note: 'hi',
+    }));
+    await seedRequest(BOB, Timestamp.fromMillis(Date.now() - 6 * 60 * 1000));
+    await assertFails(deleteDoc(requestRef(dbFor(BOB))));
+  });
 });

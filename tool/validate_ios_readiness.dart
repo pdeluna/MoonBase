@@ -213,10 +213,14 @@ class IosReadinessValidator {
       'Background audio mode is declared.',
       'UIBackgroundModes must include audio.',
     );
+    final addDescription =
+        _plistValue(infoPlist, 'NSPhotoLibraryAddUsageDescription');
     _expect(
-      _plistValue(infoPlist, 'NSPhotoLibraryAddUsageDescription') == null,
-      'No unused photo-library write permission is declared.',
-      'Do not declare NSPhotoLibraryAddUsageDescription without a save flow.',
+      addDescription != null &&
+          addDescription.toLowerCase().contains('photo') &&
+          addDescription.toLowerCase().contains('video'),
+      'Photo library add text explains saving photos and videos.',
+      'NSPhotoLibraryAddUsageDescription must mention photo and video.',
     );
     final locationDescription =
         _plistValue(infoPlist, 'NSLocationWhenInUseUsageDescription');
@@ -228,14 +232,16 @@ class IosReadinessValidator {
       'NSLocationWhenInUseUsageDescription must mention location and base.',
     );
     _expect(
+      _plistStringArray(infoPlist, 'UIBackgroundModes').contains('location'),
+      'Location background mode is declared.',
+      'UIBackgroundModes must include location.',
+    );
+    _expect(
       _plistValue(infoPlist, 'NSLocationAlwaysAndWhenInUseUsageDescription') ==
               null &&
-          _plistValue(infoPlist, 'NSLocationAlwaysUsageDescription') == null &&
-          !_plistStringArray(infoPlist, 'UIBackgroundModes')
-              .contains('location'),
-      'No background location access is declared.',
-      'Do not declare Always location or the location background mode; '
-          'location sharing is foreground only.',
+          _plistValue(infoPlist, 'NSLocationAlwaysUsageDescription') == null,
+      'No Always location access is declared.',
+      'Do not declare Always location strings; live location stays while-in-use.',
     );
   }
 

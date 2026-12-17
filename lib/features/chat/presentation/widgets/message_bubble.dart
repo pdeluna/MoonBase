@@ -1,8 +1,15 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/domain/mentions.dart';
+import 'package:moonbase_skeleton/features/location/domain/location_policy.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/location_row_tile.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/reply_preview.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_card.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_actions_sheet.dart';
@@ -47,6 +54,11 @@ class MessageBubble extends StatelessWidget {
     this.canDelete = false,
     this.replyTo,
     this.replyToAuthorName,
+    this.gallery = const [],
+    this.openLink,
+    this.locationPlace,
+    this.onOpenLocation,
+    this.mentions = const [],
   });
 
   final Message message;
@@ -77,6 +89,23 @@ class MessageBubble extends StatelessWidget {
   final bool canEdit;
   final bool canDelete;
 
+  /// Photos and videos the preview can swipe, oldest first. Empty opens
+  /// this message's attachment on its own.
+  final List<MediaRef> gallery;
+
+  /// Opens an http or https URL. Defaults to the external browser.
+  final Future<bool> Function(Uri uri)? openLink;
+
+  /// Nearest place for [Message.location]. Null when the index has none.
+  final String? locationPlace;
+
+  /// Opens the Location tab on this message's point.
+  final VoidCallback? onOpenLocation;
+
+  /// Current nicknames for [Message.mentionUids]. A uid missing here stays
+  /// plain text.
+  final List<MentionCandidate> mentions;
+
   /// Original message for the reply quote (null → deleted fallback).
   final Message? replyTo;
   final String? replyToAuthorName;
@@ -87,6 +116,9 @@ class MessageBubble extends StatelessWidget {
   static Key discardKey(String id) => ValueKey('discard-$id');
   static Key editedKey(String id) => ValueKey('edited-$id');
   static Key replyQuoteKey(String id) => ValueKey('reply-quote-$id');
+
+  /// Card title when the offline place index has no name for the point.
+  static const locationFallbackTitle = 'Shared location';
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +141,9 @@ class MessageBubble extends StatelessWidget {
         message.syncStatus == SyncStatus.localOnly;
     final canReact = onReact != null && !message.isPending;
     final canOpenSheet = !message.isPending &&
-        (canReact || onReply != null || (canEdit && onEdit != null) ||
+        (canReact ||
+            onReply != null ||
+            (canEdit && onEdit != null) ||
             (canDelete && onDelete != null));
     final group = reactions ?? ReactionGroup.empty;
     final showQuote = message.replyToId != null;
@@ -162,9 +196,8 @@ class MessageBubble extends StatelessWidget {
                   key: replyQuoteKey(message.id.value),
                   // No author line when the original is gone — only the
                   // deleted-body copy.
-                  authorName: replyTo == null
-                      ? null
-                      : (replyToAuthorName ?? 'Unknown'),
+                  authorName:
+                      replyTo == null ? null : (replyToAuthorName ?? 'Unknown'),
                   body: replyBodyPreview(replyTo),
                   alignEnd: isMine,
                   scheme: scheme,
@@ -172,10 +205,23 @@ class MessageBubble extends StatelessWidget {
                 ),
               if (showQuote && (hasMedia || hasText)) const SizedBox(height: 4),
               if (hasMedia) ...[
-                _MessageMediaStack(media: message.media),
+                _MessageMediaStack(
+                  media: message.media,
+                  gallery: gallery,
+                ),
                 if (hasText) const SizedBox(height: 6),
               ],
-              if (hasText)
+              if (message.location != null)
+                _LocationCard(
+                  location: message.location!,
+                  place: locationPlace,
+                  onOpen: onOpenLocation,
+                  color: isMine ? scheme.onPrimaryContainer : scheme.onSurface,
+                  background: isMine
+                      ? scheme.primaryContainer.withValues(alpha: 0.6)
+                      : scheme.surfaceContainerLow,
+                )
+              else if (hasText)
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -195,16 +241,17 @@ class MessageBubble extends StatelessWidget {
                               ? scheme.onPrimaryContainer
                               : scheme.onSurface,
                         )
-                      : Text(
-                          message.content,
+                      : _MessageText(
+                          text: message.content,
+                          mentions: mentions,
+                          currentUserId: currentUserId,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: isMine
                                 ? scheme.onPrimaryContainer
                                 : scheme.onSurface,
                             height: 1.35,
                           ),
-                          softWrap: true,
-                          overflow: TextOverflow.visible,
+                          openLink: openLink ?? _openMessageLink,
                         ),
                 ),
             ],
@@ -447,9 +494,10 @@ class _FailedStatus extends StatelessWidget {
 /// 2-column grid (2–4 items), constrained to [_kBubbleMediaMaxWidth] so
 /// bubbles never spill across the screen on phones.
 class _MessageMediaStack extends StatelessWidget {
-  const _MessageMediaStack({required this.media});
+  const _MessageMediaStack({required this.media, required this.gallery});
 
   final List<MediaRef> media;
+  final List<MediaRef> gallery;
 
   @override
   Widget build(BuildContext context) {
@@ -466,7 +514,7 @@ class _MessageMediaStack extends StatelessWidget {
           aspectRatio: 1,
           child: MediaTile(
             media: only,
-            onTap: () => MediaPreview.open(context, only),
+            onTap: () => MediaPreview.open(context, only, gallery: gallery),
           ),
         ),
       );
@@ -487,7 +535,7 @@ class _MessageMediaStack extends StatelessWidget {
           final m = media[i];
           return MediaTile(
             media: m,
-            onTap: () => MediaPreview.open(context, m),
+            onTap: () => MediaPreview.open(context, m, gallery: gallery),
           );
         },
       ),
@@ -517,6 +565,217 @@ class _Avatar extends StatelessWidget {
             color: Colors.white,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Opens [uri] in the external browser. Only http and https are linked.
+Future<bool> _openMessageLink(Uri uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
+
+final RegExp _httpUrl = RegExp(
+  r'https?:\/\/[^\s<>]+',
+  caseSensitive: false,
+);
+
+final RegExp _urlTrailing = RegExp(r'[.,;:!?)\]]+$');
+
+class _Piece {
+  const _Piece(this.text, this.uri);
+
+  final String text;
+  final Uri? uri;
+}
+
+List<_Piece> _linkPieces(String text) {
+  final pieces = <_Piece>[];
+  var start = 0;
+  for (final match in _httpUrl.allMatches(text)) {
+    if (match.start > start) {
+      pieces.add(_Piece(text.substring(start, match.start), null));
+    }
+    final raw = match.group(0)!;
+    final trimmed = raw.replaceFirst(_urlTrailing, '');
+    final uri = Uri.tryParse(trimmed);
+    final scheme = uri?.scheme;
+    if (uri == null ||
+        trimmed.isEmpty ||
+        (scheme != 'http' && scheme != 'https') ||
+        !uri.hasAuthority) {
+      pieces.add(_Piece(raw, null));
+    } else {
+      pieces.add(_Piece(trimmed, uri));
+      final trailing = raw.substring(trimmed.length);
+      if (trailing.isNotEmpty) pieces.add(_Piece(trailing, null));
+    }
+    start = match.end;
+  }
+  if (start < text.length) {
+    pieces.add(_Piece(text.substring(start), null));
+  }
+  return pieces;
+}
+
+/// Message text with http and https URLs as tappable links.
+class _MessageText extends StatefulWidget {
+  const _MessageText({
+    required this.text,
+    required this.style,
+    required this.openLink,
+    this.mentions = const [],
+    this.currentUserId,
+  });
+
+  final String text;
+  final TextStyle? style;
+  final Future<bool> Function(Uri uri) openLink;
+  final List<MentionCandidate> mentions;
+  final String? currentUserId;
+
+  @override
+  State<_MessageText> createState() => _MessageTextState();
+}
+
+class _MessageTextState extends State<_MessageText> {
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    _dropRecognizers();
+    super.dispose();
+  }
+
+  void _dropRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _dropRecognizers();
+    final mentionHits = mentionSpans(
+      text: widget.text,
+      mentions: widget.mentions,
+    );
+    final pieces = _linkPieces(widget.text);
+    if (mentionHits.isEmpty && !pieces.any((piece) => piece.uri != null)) {
+      return Text(
+        widget.text,
+        style: widget.style,
+        softWrap: true,
+        overflow: TextOverflow.visible,
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        style: widget.style,
+        children: mentionHits.isEmpty
+            ? _spansFor(widget.text)
+            : _spansWithMentions(mentionHits),
+      ),
+      softWrap: true,
+      overflow: TextOverflow.visible,
+    );
+  }
+
+  List<InlineSpan> _spansWithMentions(List<MentionSpan> hits) {
+    final theme = Theme.of(context);
+    final children = <InlineSpan>[];
+    var cursor = 0;
+    for (final hit in hits) {
+      if (hit.start > cursor) {
+        children.addAll(_spansFor(widget.text.substring(cursor, hit.start)));
+      }
+      final mine = hit.uid == widget.currentUserId;
+      children.add(
+        TextSpan(
+          text: widget.text.substring(hit.start, hit.end),
+          style: TextStyle(
+            fontWeight: mine ? FontWeight.w800 : FontWeight.w600,
+            color: mine ? theme.colorScheme.primary : null,
+          ),
+        ),
+      );
+      cursor = hit.end;
+    }
+    if (cursor < widget.text.length) {
+      children.addAll(_spansFor(widget.text.substring(cursor)));
+    }
+    return children;
+  }
+
+  List<InlineSpan> _spansFor(String text) {
+    return [
+      for (final piece in _linkPieces(text))
+        piece.uri == null
+            ? TextSpan(text: piece.text)
+            : TextSpan(
+                text: piece.text,
+                style: const TextStyle(decoration: TextDecoration.underline),
+                recognizer: _recognizer(piece.uri!),
+              ),
+    ];
+  }
+
+  TapGestureRecognizer _recognizer(Uri uri) {
+    final recognizer = TapGestureRecognizer()
+      ..onTap = () => unawaited(widget.openLink(uri));
+    _recognizers.add(recognizer);
+    return recognizer;
+  }
+}
+
+class _LocationCard extends StatelessWidget {
+  const _LocationCard({
+    required this.location,
+    required this.place,
+    required this.onOpen,
+    required this.color,
+    required this.background,
+  });
+
+  static const Key cardKey = Key('location-message-card');
+  static const Key openKey = Key('location-open-shared-map');
+  static const openLabel = 'Show on map';
+
+  final ChatLocation location;
+  final String? place;
+  final VoidCallback? onOpen;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    final local = location.capturedAt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final title = place ?? MessageBubble.locationFallbackTitle;
+    return Container(
+      key: cardKey,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: TextStyle(color: color)),
+          if (location.accuracyM > kApproxAccuracyM)
+            Text(
+              LocationRowTile.approxLabel,
+              style: TextStyle(color: color),
+            ),
+          Text('Shared at $hh:$mm', style: TextStyle(color: color)),
+          TextButton(
+            key: openKey,
+            onPressed: onOpen,
+            child: const Text(openLabel),
+          ),
+        ],
       ),
     );
   }

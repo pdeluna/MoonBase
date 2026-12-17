@@ -1232,6 +1232,155 @@ describe('reactions (R3 flat per-base collection)', () => {
   });
 });
 
+function chatLocation(overrides = {}) {
+  return {
+    lat: 35.6,
+    lng: 139.7,
+    accuracyM: 12,
+    capturedAt: Timestamp.fromMillis(1_700_000_000_200),
+    ...overrides,
+  };
+}
+
+describe('messages location', () => {
+  beforeEach(async () => {
+    await seedOwnerBaseWithMemberRow();
+    await seedBobAsMember();
+  });
+
+  test('create with a valid location is allowed', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'loc1'), {
+        ...messageDoc(BOB, '📍 Near Shibuya'),
+        location: chatLocation(),
+      }),
+    );
+  });
+
+  test('create without location is still allowed', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'loc-none'), messageDoc(BOB, 'hi')),
+    );
+  });
+
+  test('create with lat out of range is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'loc-lat'), {
+        ...messageDoc(BOB, '📍'),
+        location: chatLocation({ lat: 91 }),
+      }),
+    );
+  });
+
+  test('create with lng out of range is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'loc-lng'), {
+        ...messageDoc(BOB, '📍'),
+        location: chatLocation({ lng: 181 }),
+      }),
+    );
+  });
+
+  test('create with negative accuracy is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'loc-acc'), {
+        ...messageDoc(BOB, '📍'),
+        location: chatLocation({ accuracyM: -1 }),
+      }),
+    );
+  });
+
+  test('create with a non-timestamp capturedAt is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'loc-time'), {
+        ...messageDoc(BOB, '📍'),
+        location: chatLocation({ capturedAt: 'now' }),
+      }),
+    );
+  });
+
+  test('an edit cannot change location', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'loc-edit'), {
+        ...messageDoc(BOB, '📍 Near Shibuya'),
+        location: chatLocation(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'loc-edit'), {
+        text: '📍 Near Shibuya',
+        editedAt: serverTimestamp(),
+        location: chatLocation({ lat: 1 }),
+      }),
+    );
+  });
+});
+
+describe('messages mentionUids', () => {
+  beforeEach(async () => {
+    await seedOwnerBaseWithMemberRow();
+    await seedBobAsMember();
+  });
+
+  test('create without mentionUids is still allowed', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-none'), messageDoc(BOB, 'hi')),
+    );
+  });
+
+  test('create mentioning members, including yourself, is allowed', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-ok'), {
+        ...messageDoc(BOB, '@alice @bob'),
+        mentionUids: [ALICE, BOB],
+      }),
+    );
+  });
+
+  test('create mentioning a non-member is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-out'), {
+        ...messageDoc(BOB, '@carol'),
+        mentionUids: [CAROL],
+      }),
+    );
+  });
+
+  test('create with 21 mention uids is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-21'), {
+        ...messageDoc(BOB, 'hi'),
+        mentionUids: Array.from({ length: 21 }, () => BOB),
+      }),
+    );
+  });
+
+  test('create with a non-string mention uid is rejected', async () => {
+    await assertFails(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-type'), {
+        ...messageDoc(BOB, 'hi'),
+        mentionUids: [1],
+      }),
+    );
+  });
+
+  test('an edit cannot change mentionUids', async () => {
+    await assertSucceeds(
+      setDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-edit'), {
+        ...messageDoc(BOB, '@alice'),
+        mentionUids: [ALICE],
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb(), 'bases', BASE, 'messages', 'men-edit'), {
+        text: '@alice',
+        editedAt: serverTimestamp(),
+        mentionUids: [BOB],
+      }),
+    );
+  });
+});
+
 describe('messages replyToId / edit', () => {
   beforeEach(async () => {
     await seedOwnerBaseWithMemberRow();

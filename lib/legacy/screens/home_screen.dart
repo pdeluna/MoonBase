@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/screens/chat_screen.dart';
 import 'package:moonbase_skeleton/legacy/screens/profile_screen.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/auth_providers.dart';
-import 'package:moonbase_skeleton/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart'
     as refactored;
 import 'package:moonbase_skeleton/features/bases/presentation/widgets/refactored_swipable_sidebar.dart';
@@ -14,6 +13,7 @@ import 'package:moonbase_skeleton/features/calendar/presentation/widgets/calenda
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/call_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/providers/chat_notification_providers.dart';
 import 'package:moonbase_skeleton/features/notifications/presentation/widgets/call_notification_permission_prompt.dart';
+import 'package:moonbase_skeleton/features/location/presentation/widgets/live_location_host.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_auto_refresh_host.dart';
 import 'package:moonbase_skeleton/features/location/presentation/widgets/location_tab.dart';
 
@@ -129,15 +129,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               icon: const Icon(Icons.group_add),
               tooltip: 'Manage Invites',
             ),
-            // Notification bell hidden until notifications ship (D-13).
-            IconButton(
-              onPressed: () async {
-                ref.read(refactored.selectedBaseProvider.notifier).state = null;
-                await ref.read(authControllerProvider.notifier).logout();
-                if (context.mounted) context.go('/login');
-              },
-              icon: const Icon(Icons.logout_rounded),
-            ),
           ],
         ),
         body: Stack(
@@ -153,12 +144,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 baseSelected: selectedBase != null,
               ),
             ),
+            Positioned(
+              left: 0,
+              top: 0,
+              width: 0,
+              height: 0,
+              child: LocationAutoRefreshHost(
+                locationTabVisible: tab == locationHomeTab,
+              ),
+            ),
             const Positioned(
               left: 0,
               top: 0,
               width: 0,
               height: 0,
-              child: LocationAutoRefreshHost(),
+              child: LiveLocationHost(),
             ),
           ],
         ),

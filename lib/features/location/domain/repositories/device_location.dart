@@ -15,4 +15,12 @@ abstract class DeviceLocation {
   Future<Either<Failure, DeviceFix>> currentFix({
     required bool mayAskPermission,
   });
+
+  /// Fixes while live sharing is on.
+  ///
+  /// Android asks about every [interval] at balanced accuracy (~100 m), with
+  /// no distance filter, so a still phone still produces a fix. iOS keeps a
+  /// 100 m filter and reports movement only; [interval] is ignored there.
+  /// The caller throttles writes.
+  Stream<DeviceFix> watchFixes({Duration? interval});
 }

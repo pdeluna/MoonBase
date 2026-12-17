@@ -45,9 +45,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Gradle build outputs (Phase 3: image_picker pulls these in on first build).
-/android/build/
-/android/.gradle/
+# Gradle build outputs, including packages such as moonbase_ring.
+**/android/.gradle/
+**/android/build/
 
 # FVM Version Cache
 .fvm/

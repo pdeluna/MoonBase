@@ -6,6 +6,7 @@ import 'package:moonbase_skeleton/features/bases/domain/usecases/join_base.dart'
 import 'package:moonbase_skeleton/features/bases/domain/usecases/list_bases.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/leave_base.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/rename_base.dart';
+import 'package:moonbase_skeleton/features/bases/domain/usecases/confirm_server_reachable.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/delete_base.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/update_base.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/generate_invite_code.dart';
@@ -37,6 +38,8 @@ final updateBaseUseCaseProvider =
     Provider((ref) => UpdateBase(ref.read(baseRepositoryProvider)));
 final deleteBaseUseCaseProvider =
     Provider((ref) => DeleteBase(ref.read(baseRepositoryProvider)));
+final confirmServerReachableProvider =
+    Provider((ref) => ConfirmServerReachable(ref.read(baseRepositoryProvider)));
 final generateInviteCodeUseCaseProvider =
     Provider((ref) => GenerateInviteCode(ref.read(baseRepositoryProvider)));
 

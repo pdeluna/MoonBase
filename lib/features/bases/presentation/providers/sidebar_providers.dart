@@ -6,10 +6,6 @@ import 'package:moonbase_skeleton/features/bases/domain/entities/base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/viewmodels/sidebar_vm.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/viewmodels/base_tile_vm.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/create_base.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/join_base.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/update_base.dart';
-import 'package:moonbase_skeleton/features/bases/domain/usecases/delete_base.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/list_bases.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/core/failure.dart';
@@ -42,12 +38,28 @@ final basesListProvider = FutureProvider<List<Base>>((ref) async {
 /// Provider for selected base using domain entities
 final selectedBaseProvider = StateProvider<Base?>((ref) => null);
 
+/// Last-accessed value a write published before [lastAccessedBaseProvider]
+/// finishes reloading.
+///
+/// Null means this session has not written it: readers use the future. A
+/// value whose base is null was cleared, and the future's previous base must
+/// not stay on screen. A value for a different signed-in user is ignored.
+final lastAccessedPublishedProvider =
+    StateProvider<PublishedLastAccessed?>((ref) => null);
+
+class PublishedLastAccessed {
+  const PublishedLastAccessed(this.uid, this.base);
+
+  final String uid;
+  final Base? base;
+}
+
 /// Provider that manages base selection with auto-selection of last accessed base.
 /// Selection and last-accessed are only used when the base is in the current
 /// user's list (no cross-user leak when switching accounts in-session).
 final effectiveSelectedBaseProvider = Provider<Base?>((ref) {
   final selectedBase = ref.watch(selectedBaseProvider);
-  final lastAccessedBase = ref.watch(lastAccessedBaseProvider);
+  final published = ref.watch(lastAccessedPublishedProvider);
   final basesAsync = ref.watch(basesListProvider);
   final userBases = basesAsync.valueOrNull ?? [];
 
@@ -58,7 +70,13 @@ final effectiveSelectedBaseProvider = Provider<Base?>((ref) {
     return selectedBase;
   }
 
-  final last = lastAccessedBase.value;
+  final Base? last;
+  if (published != null) {
+    final userId = ref.watch(currentUserIdProvider);
+    last = published.uid == userId ? published.base : null;
+  } else {
+    last = ref.watch(lastAccessedBaseProvider).valueOrNull;
+  }
   return belongsToCurrentUser(last) ? last : null;
 });
 
@@ -111,8 +129,7 @@ final baseTileVmProvider = Provider.family<BaseTileVM?, String>((ref, baseId) {
   final sidebarVm = ref.watch(sidebarVmProvider);
   final currentUserId = ref.watch(currentUserIdProvider);
   final mute = ref.watch(chatMuteSettingsProvider(BaseId(baseId)));
-  final ChatMuteSettings settings =
-      mute.asData?.value ?? ChatMuteSettings.none;
+  final ChatMuteSettings settings = mute.asData?.value ?? ChatMuteSettings.none;
   // clock.now() so fake_async tests can advance past timed mutes.
   final DateTime now = clock.now();
   final bool isChatMuted = settings.isActiveAt(now);
@@ -148,89 +165,4 @@ final baseTileVmProvider = Provider.family<BaseTileVM?, String>((ref, baseId) {
   } catch (e) {
     return null;
   }
-});
-
-/// Provider for creating bases. Returns the created [Base] on success so callers can select it.
-final createBaseProvider =
-    FutureProvider.family<Base?, String>((ref, baseName) async {
-  final createBase = ref.read(createBaseUseCaseProvider);
-  final currentUserId = ref.read(currentUserIdProvider);
-
-  if (currentUserId == null) {
-    throw const UnauthenticatedFailure();
-  }
-
-  final result = await createBase(CreateBaseParams(
-    name: baseName,
-    ownerUserId: currentUserId.uid,
-  ));
-
-  return result.fold<Base?>(
-    (failure) => throw failure,
-    (base) => base,
-  );
-});
-
-/// Provider for joining bases with invite code. Returns the joined [Base].
-final joinBaseWithCodeProvider =
-    FutureProvider.family<Base?, String>((ref, inviteCode) async {
-  final joinBase = ref.read(joinBaseUseCaseProvider);
-  final currentUserId = ref.read(currentUserIdProvider);
-
-  if (currentUserId == null) {
-    throw const UnauthenticatedFailure();
-  }
-
-  final result = await joinBase(JoinBaseParams(
-    inviteCode: inviteCode,
-    userId: currentUserId.uid,
-  ));
-
-  return result.fold<Base?>(
-    (failure) => throw failure,
-    (base) => base,
-  );
-});
-
-/// Provider for updating bases
-final updateBaseProvider =
-    FutureProvider.family<void, UpdateBaseParams>((ref, params) async {
-  final updateBase = ref.read(updateBaseUseCaseProvider);
-  final currentUserId = ref.read(currentUserIdProvider);
-
-  if (currentUserId == null) {
-    throw const UnauthenticatedFailure();
-  }
-
-  final result = await updateBase(UpdateBaseParams(
-    baseId: params.baseId,
-    name: params.name,
-    requesterUserId: currentUserId.uid,
-  ));
-
-  result.fold(
-    (failure) => throw failure,
-    (_) => null,
-  );
-});
-
-/// Provider for deleting bases
-final deleteBaseProvider =
-    FutureProvider.family<void, String>((ref, baseId) async {
-  final deleteBase = ref.read(deleteBaseUseCaseProvider);
-  final currentUserId = ref.read(currentUserIdProvider);
-
-  if (currentUserId == null) {
-    throw const UnauthenticatedFailure();
-  }
-
-  final result = await deleteBase(DeleteBaseParams(
-    baseId: baseId.bid,
-    requesterUserId: currentUserId.uid,
-  ));
-
-  result.fold(
-    (failure) => throw failure,
-    (_) => null,
-  );
 });

@@ -7,7 +7,7 @@ Tick each line, and note the build and the date.
 ## Basics
 
 - [ ] **L1.** The bottom bar reads Home, Chats, Location, Profile. Opening a call notification still lands on Chats.
-- [ ] **L2.** A turns the switch on. The dialog names the base. A taps Share, the phone asks for location, and A picks Precise and While using the app. A's row appears as "You, just now" on A, and as A's nickname on B within a few seconds.
+- [ ] **L2.** A turns the switch on. The dialog names the base. A taps Share, the phone asks for location, and A picks Precise and While using the app. A's row appears as "You, last updated just now" on A, and as A's nickname on B within a few seconds.
 - [ ] **L3.** B taps Open in Maps on A's row. Google Maps opens with a pin at A, and the link holds only coordinates.
 - [ ] **L4.** A turns the switch off, with no dialog. A's row disappears on A at once and on B within seconds. The Firestore console shows `bases/{baseId}/locations/{A's uid}` gone.
 
@@ -20,10 +20,32 @@ Tick each line, and note the build and the date.
 
 ## Automatic refresh
 
-- [ ] **L9.** A is sharing. A sends MoonBase to the background for more than 2 minutes, moves a little, and reopens it. On B, A's row resets to "just now".
-- [ ] **L10.** A reopens MoonBase again within 2 minutes. On B, A's time keeps aging, because there was no new write.
+- [ ] **L9.** A is sharing, not live. A sends MoonBase to the background for more than 10 minutes, moves a little, and reopens it. On B, A's row resets to "last updated just now".
+- [ ] **L10.** A reopens MoonBase again within 10 minutes. On B, A's time keeps aging, because there was no new write. A fresh last-known fix (under 2 minutes old) is what gets posted; GPS does not have to start.
 - [ ] **L11.** A shares in base X only, then switches to base Y. Nothing is written in Y (check the console).
-- [ ] **L12.** A force-quits MoonBase. On B, A's row keeps aging and never updates. Nothing runs in the background.
+- [ ] **L12.** A force-quits MoonBase while sharing but not live. On B, A's row keeps aging and never updates.
+
+## Live location
+
+Debug installs (`flutter run`, or a debug APK) use the **release timings** unless Profile → Developer → Short live-location test is on. That toggle is off until set, and it is not in a release build. With it on, Live turns off after **3 minutes** still. Android checks are on a physical phone. The iPhone checks wait for the Mac build. The emulator is not used for these.
+
+- [ ] **L27.** A debug install. Profile has a Developer section at the bottom; a release build does not. Short live-location test is off. With it off, Live uses the release timings. Turn it on, then start Live: the subtitle says it turns off after 3 minutes still and updates every minute. Standing still, it turns off after about 3 minutes with "No movement for 3 minutes". Keep moving for about 10 minutes and it stops with "10-minute limit reached" even though you moved. Turning the toggle off while a session is running does not change that session.
+- [ ] **L15.** Sharing is off. The control is Off · Sharing · Live, and the line under it reads "Not sharing in <base>". Choosing Sharing asks first; Cancel leaves it off. Choosing Live asks the same way, then goes live. The line under Sharing reads "Updates when you open MoonBase". The line under Live reads "Every 10 min · turns off after 2 h still". The ⓘ sheet has the longer explanation. The notification reads "Sharing live location with <base>" / "Turns off after 2 hours without moving" and has Stop. Tapping the notification opens the Location tab. B's row has a Live badge and "updated just now", not a clock.
+- [ ] **L16.** With Short live-location test on, A turns Live location on and waits about 3 minutes without moving and without tapping Stop. The ongoing notification goes away. Android posts once: "Live location turned off" / "No movement for 3 minutes". Tapping it opens the Location tab. iOS has no equivalent one-shot notification. B drops the Live badge. The location row is still there.
+- [ ] **L17.** A taps Stop on the notification. The notification goes away, and Android does **not** post "Live location turned off". B drops the Live badge within a few seconds. A's location row remains.
+- [ ] **L18.** A turns Live location off from the switch. Same result as L17, including no "Live location turned off" notice.
+- [ ] **L19.** A turns sharing off while live. The row disappears on B, and the notification is gone. No "Live location turned off" notice.
+- [ ] **L20.** A is live, then signs out. The notification is gone. After signing back in, Live location is off and B has no Live badge. No "Live location turned off" notice.
+- [ ] **L21.** A is live, then leaves the base. The notification is gone and the location doc is gone. No "Live location turned off" notice.
+- [ ] **L22.** A turns on airplane mode, then taps Stop. Within about 20 seconds A sees "Saved on this phone…". The notification is already gone. A reconnects, and B drops the Live badge. No "Live location turned off" notice.
+- [ ] **L23.** (Mac day) The iPhone asks with the updated while-in-use sentence, shows the background location indicator while live, and does not ask for Always. Both the liveUntil timer and the flush timer may not run while iOS has suspended the app. After a move, lock the phone and note whether B gets the new point and the extended deadline only after MoonBase is opened again. With Short live-location test on, live location stops after about 3 minutes still. There is no "Live location turned off" notification; the blue indicator just disappears.
+- [ ] **L24.** A turns Live location on, swipes MoonBase away, then reopens it. Live location is off, the switch is off, and B drops the Live badge. The location row is still there. No "Live location turned off" notice.
+- [ ] **L30.** A is live. A rough cell-tower fix (accuracy over 500 m) does not jump the pin on B, does not reset the 2 hour window, and does not refresh B's "updated" time.
+- [ ] **L31.** A taps "📣 Ping members" (tooltip "Ask sharing members to update their location"). A snackbar says "Pinged N members", the button becomes "📣 N min" and stays disabled for about 5½ minutes, and a second tap does nothing. B, who is sharing and has chat muted, gets "<A> asked where everyone is. Tap to update." Tapping it opens Location and B's row time refreshes. C, who is not sharing, gets nothing. D is on Live with MoonBase open: D's row refreshes without D tapping, and D still gets the same push. E swiped Live away: E gets the push, and tapping it refreshes E.
+- [ ] **L28.** A is live. Pacing in one room does not extend the window. A walks a couple of blocks (more than about 250 m) and then stands still. B gets that new point within about 10 minutes, and the Live badge stays. With the short toggle, the same walk shows up within about a minute.
+- [ ] **L26.** Sharing is on and location permission is already granted. A turns Live location on. The switch stays on, and B shows the Live badge and "updated just now". The notification is visible and silent. If the write fails, A sees the failure on the Location tab and the switch stays off.
+- [ ] **L29.** On a phone that already had the old live notification, turn Live on again. The notice shows (the previous channel was too quiet to see). Deny notifications for MoonBase, then turn Live on: it stays on, and the Location tab says the notice won't show.
+- [ ] **L25.** A **release** build on two physical phones. A turns Live location on, locks the screen, and walks for 15–20 minutes. B gets an update about every 10 minutes (at least one new point), and A's notification stays up the whole time. A stops it from the notification afterwards. The 2-hour stillness stop is L16 with the release copy ("No movement for 2 hours"). The 12-hour cap is L27's "10-minute limit reached" on a debug build with the toggle on.
 
 ## Bad networks
 
@@ -59,6 +81,7 @@ Tick each line, and note the build and the date.
 - [ ] **S4.** **Globe** returns to the globe, which flies to the person last picked.
 - [ ] **S5.** If the map is grey with only the Google logo, the key or its restrictions are wrong: logcat shows "Authorization failure" with the package and SHA-1 the SDK sent.
 - [ ] **S6.** (Mac day) The street map renders on the iPhone; markers and the Globe button work.
+- [ ] **S7.** Sharing off. **📍** (tooltip "Send my location to chat") asks "Send your location to \<base>?" Cancel does nothing. Send posts a card. The other phone's push body is the pin text. **Show on map** opens the street map on that point, not on someone's current pin. A rough fix says "approx." The card has no Edit.
 
 ## Not covered here
 

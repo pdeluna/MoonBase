@@ -8,6 +8,7 @@ import 'package:moonbase_skeleton/features/location/data/datasources/location_da
 import 'package:moonbase_skeleton/features/location/domain/entities/device_fix.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_feed.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/location_freshness.dart';
+import 'package:moonbase_skeleton/features/location/domain/entities/location_request.dart';
 import 'package:moonbase_skeleton/features/location/domain/entities/member_location.dart';
 import 'package:moonbase_skeleton/features/location/domain/repositories/location_repository.dart';
 
@@ -44,13 +45,24 @@ class LocationRepositoryImpl implements LocationRepository {
     required BaseId baseId,
     required UserId uid,
     required DeviceFix fix,
+    DateTime? liveUntil,
   }) =>
       guardWithTimeout(
         () => source.setLocation(
           baseId: baseId.value,
           uid: uid.value,
           fix: fix,
+          liveUntil: liveUntil,
         ),
+      );
+
+  @override
+  Future<Either<Failure, void>> clearLiveUntil({
+    required BaseId baseId,
+    required UserId uid,
+  }) =>
+      guardWithTimeout(
+        () => source.clearLiveUntil(baseId: baseId.value, uid: uid.value),
       );
 
   @override
@@ -61,4 +73,25 @@ class LocationRepositoryImpl implements LocationRepository {
       guardWithTimeout(
         () => source.deleteLocation(baseId: baseId.value, uid: uid.value),
       );
+
+  @override
+  Future<Either<Failure, void>> askForUpdate({
+    required BaseId baseId,
+    required UserId uid,
+  }) =>
+      guardWithTimeout(
+        () => source.setLocationRequest(baseId: baseId.value, uid: uid.value),
+      );
+
+  @override
+  Stream<List<LocationRequest>> watchLocationRequests({
+    required BaseId baseId,
+  }) =>
+      source.watchLocationRequests(baseId: baseId.value).transform(
+            StreamTransformer<List<LocationRequest>,
+                List<LocationRequest>>.fromHandlers(
+              handleError: (error, stackTrace, sink) =>
+                  sink.addError(mapException(error), stackTrace),
+            ),
+          );
 }

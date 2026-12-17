@@ -103,11 +103,10 @@ void main() {
       expect(allStale.single.isStale, isTrue);
     });
 
-    test('a new "x ago" label alone does not change the pins', () {
-      expect(
-        globePinsFor([row('mom', agoLabel: '4 min ago')]),
-        globePinsFor([row('mom', agoLabel: '5 min ago')]),
-      );
+    test('a status line is part of the pin', () {
+      final pins = globePinsFor([row('mom', agoLabel: 'live until 14:30')]);
+
+      expect(pins.single.statusLabel, 'live until 14:30');
     });
   });
 

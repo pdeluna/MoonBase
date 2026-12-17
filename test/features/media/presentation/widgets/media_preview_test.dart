@@ -45,7 +45,6 @@ class _StubMediaStorage implements MediaStorage {
     return 'https://example.com/clip.mp4';
   }
 
-
   @override
   String? posterKeyFor(String videoKey) => null;
   @override
@@ -56,6 +55,7 @@ class _StubMediaStorage implements MediaStorage {
 class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
   final Map<int, StreamController<VideoEvent>> streams =
       <int, StreamController<VideoEvent>>{};
+  final List<int> pauses = <int>[];
   var nextPlayerId = 0;
 
   @override
@@ -89,7 +89,9 @@ class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
   Future<void> play(int playerId) async {}
 
   @override
-  Future<void> pause(int playerId) async {}
+  Future<void> pause(int playerId) async {
+    pauses.add(playerId);
+  }
 
   @override
   Future<void> setLooping(int playerId, bool looping) async {}
@@ -197,4 +199,141 @@ void main() {
 
     expect(disposed, isTrue);
   });
+
+  testWidgets('the open page and its neighbour resolve, not the one after',
+      (tester) async {
+    final storage = _RecordingStorage();
+    const first = MediaRef(
+      id: MediaId('a'),
+      type: MediaType.image,
+      storageKey: 'a.jpg',
+    );
+    const second = MediaRef(
+      id: MediaId('b'),
+      type: MediaType.image,
+      storageKey: 'b.jpg',
+    );
+    const third = MediaRef(
+      id: MediaId('c'),
+      type: MediaType.image,
+      storageKey: 'c.jpg',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mediaStorageProvider.overrideWithValue(storage),
+        ],
+        child: const MaterialApp(
+          home: MediaPreview(
+            media: first,
+            gallery: [first, second, third],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(storage.keys, ['a.jpg', 'b.jpg']);
+  });
+
+  testWidgets('zoom locks paging until the photo is back to normal scale',
+      (tester) async {
+    const first = MediaRef(
+      id: MediaId('a'),
+      type: MediaType.image,
+      storageKey: 'a.jpg',
+    );
+    const second = MediaRef(
+      id: MediaId('b'),
+      type: MediaType.image,
+      storageKey: 'b.jpg',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mediaStorageProvider.overrideWithValue(_RecordingStorage()),
+        ],
+        child: const MaterialApp(
+          home: MediaPreview(
+            media: first,
+            gallery: [first, second],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final viewer = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer).first,
+    );
+    viewer.transformationController!.value = Matrix4.diagonal3Values(2, 2, 1);
+    await tester.pump();
+
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).physics,
+      isA<NeverScrollableScrollPhysics>(),
+    );
+    await tester.drag(find.byType(PageView), const Offset(-500, 0));
+    await tester.pump();
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).controller!.page,
+      0,
+    );
+
+    viewer.transformationController!.value = Matrix4.identity();
+    await tester.pump();
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).physics,
+      isA<PageScrollPhysics>(),
+    );
+  });
+
+  testWidgets('swiping away from a playing video pauses it', (tester) async {
+    final platform = VideoPlayerPlatform.instance as _FakeVideoPlayerPlatform;
+    const first = MediaRef(
+      id: MediaId('v1'),
+      type: MediaType.video,
+      storageKey: 'v1.mp4',
+    );
+    const second = MediaRef(
+      id: MediaId('v2'),
+      type: MediaType.video,
+      storageKey: 'v2.mp4',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mediaStorageProvider.overrideWithValue(_StubMediaStorage()),
+        ],
+        child: const MaterialApp(
+          home: MediaPreview(
+            media: first,
+            gallery: [first, second],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.play_circle_fill), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.play_circle_fill));
+    await tester.pump();
+    await tester.drag(find.byType(PageView), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+
+    expect(platform.pauses, isNotEmpty);
+    expect(find.byIcon(Icons.play_circle_fill), findsOneWidget);
+  });
+}
+
+class _RecordingStorage extends _StubMediaStorage {
+  final List<String> keys = <String>[];
+
+  @override
+  Future<String> resolveUri(String key) async {
+    keys.add(key);
+    return 'file:///missing/$key';
+  }
 }

@@ -360,6 +360,39 @@ describe("notifyChatMessage", () => {
     expect(sender.messages.map((message) => message.token)).toEqual([BOB_TOKEN]);
   });
 
+  test("a mentioned member gets through a mute, with the mention body", async () => {
+    await seedBase([ALICE, BOB, CARA]);
+    await seedUser(ALICE, "Ada");
+    await seedMessage({
+      text: "@Bob hello",
+      mentionUids: [BOB],
+    });
+    await seedDevice(BOB, "phone", BOB_TOKEN);
+    await seedDevice(CARA, "phone", CARA_TOKEN);
+    await db.doc(`bases/${BASE}/memberSettings/${BOB}`).set({
+      chatMutedUntil: Timestamp.fromDate(CHAT_MUTE_FOREVER),
+      updatedBy: BOB,
+      updatedAt: Timestamp.fromMillis(CREATED_MS),
+      schemaVersion: 1,
+    });
+    await db.doc(`bases/${BASE}/memberSettings/${CARA}`).set({
+      chatMutedUntil: Timestamp.fromDate(
+        new Date(Date.now() + 60 * 60 * 1000),
+      ),
+      updatedBy: CARA,
+      updatedAt: Timestamp.fromMillis(CREATED_MS),
+      schemaVersion: 1,
+    });
+    const sender = new FakeSender();
+
+    await notifyChatMessage(db, sender, BASE, MSG);
+
+    expect(sender.messages).toHaveLength(1);
+    expect(sender.messages[0].token).toBe(BOB_TOKEN);
+    expect(sender.messages[0].notification?.body).toBe("Ada mentioned you: @Bob hello");
+    expect(sender.messages[0].data.preview).toBe("@Bob hello");
+  });
+
   test("forever mute drops the recipient", async () => {
     await seedBase([ALICE, BOB]);
     await seedUser(ALICE, "Ada");
