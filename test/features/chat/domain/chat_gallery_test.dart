@@ -46,8 +46,8 @@ void main() {
       'late',
       DateTime.utc(2026, 9, 1, 11),
       media: [
-        MediaRef(
-          id: const MediaId('clip'),
+        const MediaRef(
+          id: MediaId('clip'),
           type: MediaType.video,
           storageKey: 'clip.mp4',
         ),
