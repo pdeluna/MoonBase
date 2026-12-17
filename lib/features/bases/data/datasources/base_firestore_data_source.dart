@@ -78,6 +78,9 @@ class BaseFirestoreDataSource implements BaseLocalDataSource {
   Future<void> _writeLastAccessedBaseId(String userId, String baseId) =>
       _prefs.setString(_kLastAccessedBasePrefix + userId, baseId);
 
+  Future<void> _clearLastAccessedBaseId(String userId) =>
+      _prefs.remove(_kLastAccessedBasePrefix + userId);
+
   @override
   Future<List<BaseModel>> listBasesForUser(String userId) async {
     final snap = await _bases
@@ -179,6 +182,11 @@ class BaseFirestoreDataSource implements BaseLocalDataSource {
     await _pageDeleteCollection(_settingsCol(baseId));
     await _pageDeleteCollection(_membersCol(baseId));
     await _baseRef(baseId).delete();
+  }
+
+  @override
+  Future<void> confirmServerReachable({required String baseId}) async {
+    await _baseRef(baseId).get(const GetOptions(source: Source.server));
   }
 
   /// Deletes invite docs and their `inviteCodes/{code}` mappings.
@@ -507,5 +515,10 @@ class BaseFirestoreDataSource implements BaseLocalDataSource {
   @override
   Future<void> setLastAccessedBase(String userId, String baseId) async {
     await _writeLastAccessedBaseId(userId, baseId);
+  }
+
+  @override
+  Future<void> clearLastAccessedBase(String userId) async {
+    await _clearLastAccessedBaseId(userId);
   }
 }

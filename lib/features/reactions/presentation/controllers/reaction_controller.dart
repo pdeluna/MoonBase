@@ -128,6 +128,13 @@ class ReactionController extends StateNotifier<ReactionState> {
     super.dispose();
   }
 
+  /// Drops the reaction subscription. A later [load] starts a new one.
+  void stop() {
+    _epoch++;
+    _sub?.cancel();
+    _sub = null;
+  }
+
   Future<void> load(
     String baseId, {
     ReactionTargetKind targetKind = ReactionTargetKind.message,

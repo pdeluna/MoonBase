@@ -134,6 +134,9 @@ class InMemoryBaseLocalDataSource implements BaseLocalDataSource {
   }
 
   @override
+  Future<void> confirmServerReachable({required String baseId}) async {}
+
+  @override
   Future<void> deleteBase({required String baseId}) async {
     final base = _bases.remove(baseId);
     if (base == null) return;
@@ -224,4 +227,7 @@ class InMemoryBaseLocalDataSource implements BaseLocalDataSource {
   Future<void> setLastAccessedBase(String userId, String baseId) async {
     // No-op for dev environment
   }
+
+  @override
+  Future<void> clearLastAccessedBase(String userId) async {}
 }

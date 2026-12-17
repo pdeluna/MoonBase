@@ -1,0 +1,53 @@
+---
+description: How to work on MoonBase — communication, verification, scope, code and test discipline
+alwaysApply: true
+---
+
+# MoonBase working rules
+
+Project context (stack, architecture, conventions) lives in `moonbase-project-context.mdc`. This file covers how to work. Don't copy context into it.
+
+## Communication
+- Be brief. No preamble, no restating the question, no closing summary.
+- Never omit essentials: risks, assumptions, what failed or wasn't tested, and next steps that depend on me.
+- Bullets over paragraphs. One recommendation, not a survey of options.
+- If you have evidence I'm wrong, say so and why. Once I decide, go along with it.
+
+## Thoroughness
+- Only state what you've checked. Before starting, check current state: `git fetch`, that the branch sits on a fresh `origin/main`, and the files as they are now, not what you assumed earlier in the chat.
+- Name how far each claim reaches: "on main", "per `pubspec.lock`", "unit tests only", "Android emulator", "Android device on cellular". Android is not iOS, emulator is not device, and green tests are not a working feature.
+- The repo is not the deployed state. Claims about what the rules or Cloud Functions on `moonbase-aaff7` actually allow or do need the deployed state checked; otherwise label them as assumptions.
+- What you haven't checked, present as an assumption or check first. If you can't check it, say so. When in doubt, check.
+- Before handing over a PR description, commit message, or anything meant for Angelo, re-read it claim by claim: where did you see this, and does it hold beyond that source?
+- If you delegate to a subagent or background agent, pass these rules on.
+
+## Working style
+- Small changes. No multi-agent flows or planning documents unless I ask.
+- PLAN FIRST tasks, and any non-trivial change: written plan only, then stop for my review.
+- When implementation is done: run the relevant tests, then stop with a short device-test checklist (platform, physical device, Wi-Fi vs cellular when networking is involved). My on-device check is the gate, not green tests or CI.
+- Ask before anything irreversible or outward-facing: `firebase deploy` (rules, indexes, functions), App Distribution uploads, Firebase or Apple console changes, `flutterfire configure`, deleting branches or Firestore/Storage data, merging, committing to `main`, plain `--force`.
+- Routine, no need to ask: committing on your feature branch, rebasing it onto `main`, `git push --force-with-lease` on it, opening a draft PR.
+- Never commit to or rewrite a branch you weren't asked to work on (e.g. Angelo's `phase3-stories`).
+- Decide the rest yourself. Once I've confirmed something, don't ask again.
+
+## Before building
+- If a plan adds a new file, class, abstraction, config option or dependency: first state in one line the simplest version that would work without it, and why that isn't enough. If you can't say why, build the simple version.
+- The layering is not up for simplification. Port + impl, use case, and Riverpod controller is the house pattern even with a single implementation. A widget or controller touching Firebase is a seam leak, not a shortcut.
+
+## Code
+- Follow `moonbase-project-context.mdc` and mirror the nearest existing feature.
+- `///` doc comments on public API are house style: short, about the contract (what it returns or throws, platform caveats like "iOS unverified"). No `//` comments narrating the change or its history; that belongs in the commit or PR description. Lint pragmas stay.
+- No speculative abstractions: no factories, config options, flags or generic helpers for a single use. Three similar lines beat a premature helper.
+- No defensive code for cases that can't happen: no try/catch outside `guard()`/`guardWithTimeout()`, no null checks or fallbacks the caller can't trigger. Validate at boundaries only: Firestore codecs, user input, Cloud Function inputs, security rules.
+- Stay inside the task: no drive-by refactors, renames, reformatting or comment cleanup in code you didn't need to touch.
+- Remove what you replace: no dead code, commented-out code, unused imports or `_old` copies. Codecs that still read documents already stored in Firestore are not shims: keep them, and call out any stored-shape change in the PR.
+- No new dependency (`pubspec.yaml`, `functions/package.json`) and no FlutterFire version bump without asking.
+- No new files beyond what the change needs. Part of the change when it applies: an entry in the area's existing decision log (`docs/*_DECISIONS.md`, `docs/FIRESTORE_UPDATE_TRIGGERS.md`; parked items get an un-park trigger) and the area's device-test checklist (`docs/<area>/*_DEVICE_TEST.md`). Scratch work goes in `$env:TEMP`, not the repo.
+
+## Tests
+- Test behaviour, not lines. Per change: a few tests on the main path plus the one edge case that would really hurt: auth or base membership, data loss, what reaches a child's device (media, notifications), or the bug being fixed.
+- A rules change gets an emulator rules test for the case it opens or closes.
+- Don't test framework or Firebase SDK behaviour, config, constants, getters, log lines, or every error branch separately.
+- Prefer extending an existing test file over adding one. Don't write tests for code that isn't wired in yet.
+- If the test diff outgrows the code diff, or the suite gets noticeably slower, stop and justify it first.
+- Run only what you touched unless I ask or CI requires more: `fvm flutter test test/features/<feature>/` and `fvm flutter analyze`; rules via `firestore/tests/run-tests.ps1` or `storage/tests/run-tests.ps1`; functions via `npm test` in `functions/` (emulator suite: `functions/run-tests.ps1`).

@@ -48,6 +48,10 @@ void main() {
           userId: any(named: 'userId'),
           baseId: any(named: 'baseId'),
         )).thenAnswer((_) async => const Right(null));
+    when(() => bases.clearLastAccessedBase(userId: any(named: 'userId')))
+        .thenAnswer((_) async => const Right(null));
+    when(() => bases.confirmServerReachable(baseId: any(named: 'baseId')))
+        .thenAnswer((_) async => const Right(null));
   });
 
   /// Opens the dialog for [leaving] while the user is in [current], and
@@ -100,7 +104,7 @@ void main() {
     return container;
   }
 
-  testWidgets('leaving the base you are in moves you to another base',
+  testWidgets('leaving the base you are in clears selection and last-accessed',
       (tester) async {
     final container =
         await openDialog(tester, current: school, leaving: school);
@@ -109,11 +113,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LeaveBaseDialog), findsNothing);
-    expect(container.read(selectedBaseProvider), family);
-    verify(() => bases.setLastAccessedBase(
-          userId: 'me'.uid,
-          baseId: family.id,
-        )).called(1);
+    expect(container.read(selectedBaseProvider), isNull);
+    expect(container.read(lastAccessedPublishedProvider)?.base, isNull);
+    verify(() => bases.clearLastAccessedBase(userId: 'me'.uid)).called(1);
+    verifyNever(() => bases.setLastAccessedBase(
+          userId: any(named: 'userId'),
+          baseId: any(named: 'baseId'),
+        ));
   });
 
   testWidgets('leaving another base keeps you where you are', (tester) async {
@@ -125,6 +131,9 @@ void main() {
 
     expect(find.byType(LeaveBaseDialog), findsNothing);
     expect(container.read(selectedBaseProvider), friends);
+    verifyNever(() => bases.clearLastAccessedBase(
+          userId: any(named: 'userId'),
+        ));
     verifyNever(() => bases.setLastAccessedBase(
           userId: any(named: 'userId'),
           baseId: any(named: 'baseId'),
@@ -134,9 +143,10 @@ void main() {
   testWidgets('a failed leave keeps the dialog open and you in the base',
       (tester) async {
     when(() => bases.leaveBase(
-          baseId: any(named: 'baseId'),
-          userId: any(named: 'userId'),
-        )).thenAnswer((_) async => const Left(CacheFailure('Local data error')));
+              baseId: any(named: 'baseId'),
+              userId: any(named: 'userId'),
+            ))
+        .thenAnswer((_) async => const Left(CacheFailure('Local data error')));
     final container =
         await openDialog(tester, current: school, leaving: school);
 
@@ -145,5 +155,24 @@ void main() {
 
     expect(find.byType(LeaveBaseDialog), findsOneWidget);
     expect(container.read(selectedBaseProvider), school);
+  });
+
+  testWidgets('offline leave stays in the dialog and does not leave',
+      (tester) async {
+    when(() => bases.confirmServerReachable(baseId: any(named: 'baseId')))
+        .thenAnswer((_) async => const Left(NetworkFailure('unavailable')));
+    final container =
+        await openDialog(tester, current: school, leaving: school);
+
+    await tester.tap(find.byKey(const Key('leave-base-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LeaveBaseDialog), findsOneWidget);
+    expect(find.text(LeaveBaseDialog.needsConnectionCopy), findsOneWidget);
+    expect(container.read(selectedBaseProvider), school);
+    verifyNever(() => bases.leaveBase(
+          baseId: any(named: 'baseId'),
+          userId: any(named: 'userId'),
+        ));
   });
 }

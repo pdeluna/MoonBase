@@ -81,7 +81,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R4: cosmetic, for the next build
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). Version is `1.0.0+2`. The description describes MoonBase. The iOS launch screen is a named color: white, and `#1A1C2C` in dark mode. Needs a Mac build to see it.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Version is `1.0.0+2`. The description describes MoonBase. The iOS launch screen is a named color: white, and `#1A1C2C` in dark mode. Android verified; iOS check pending Mac build.
 
 - iOS launch image is Flutter's default placeholder.
 - `pubspec.yaml` version should become `1.0.0+1` (then bump), so builds don't depend on `--build-name`.
@@ -89,7 +89,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R5: sign out happens immediately, with no confirmation
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). Home app-bar sign-out removed in `bd72fee`. Profile → Log out confirms before the existing logout. Device check still open.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Home app-bar sign-out removed in `bd72fee`. Profile → Log out confirms before the existing logout. Android verified; iOS check pending Mac build.
 
 **What happens:** tapping sign out logs out straight away. The home screen's app-bar sign-out icon (`Icons.logout_rounded`, `lib/legacy/screens/home_screen.dart`, around line 133) sits right next to the call button, so it's easy to hit by accident. Profile → "Log out" (`lib/legacy/screens/profile_screen.dart`) behaves the same.
 
@@ -102,7 +102,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R6: iOS keyboard can't be dismissed in chat
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). Composer tap-outside and send/attach focus are in `917103e`. The message list, Toybox, base dialogs, sign-in, sign-up, and the event editor dismiss the same way. A game on stage does not dismiss the composer. Device check still open.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Composer tap-outside and send/attach focus are in `917103e`. The message list, Toybox, base dialogs, sign-in, sign-up, and the event editor dismiss the same way. A game on stage does not dismiss the composer. Android verified; iOS check pending Mac build.
 
 **What happens:** tapping the chat text field and not sending leaves the keyboard up. Tapping elsewhere doesn't close it, and there's no dismiss button.
 
@@ -117,7 +117,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R7: deleting the base you're currently on leaves a black screen
 
-**Status:** open; cause found in code. Both platforms. **Priority 4** for the next build; also feature item F2.
+**Status:** done in code on `fix/delete-base-and-password` (Dec 13). Deleting or leaving the current base clears the selection and last-accessed before the write, and shows the no-base screen. It does not switch to another base. A failure puts both back and keeps the dialog open. Offline, both refuse before any write ("You need a connection to delete this base" / "You need a connection to leave this base"). Leftover Firestore and Storage cleanup is R7b, in this branch and not deployed. Device check still open.
 
 **What happens:** an owner deletes the base they're viewing (long-press → Delete Base → confirm). The base is deleted, but the screen goes black. The app has to be force-closed and reopened.
 
@@ -136,20 +136,21 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 - Ordering makes it worse: the delete runs **before** anything moves off the base, so the open listeners are still attached when the documents disappear.
 
 **Fix:**
-1. Extract Leave's `_moveOffLeftBase` into one shared helper, e.g. `moveOffBase(WidgetRef ref, {required String baseId, required String uid})` in the bases presentation layer. Leave and Delete both call it. That way there's one copy that can't drift again.
-2. In Delete, call it **before** `deleteBaseProvider(baseId)`: switch to the next base (or none) first, then delete. Keep the success snackbar.
-3. With no bases left, `effectiveSelectedBaseProvider` must resolve to `null`, and Home must show the existing "no base" state (create/join), not a blank screen.
-4. Defensive check: screens watching a base should show their error or empty state, not throw, if the base disappears underneath them. This covers the other case too: a **non-owner** viewing a base when the owner deletes it from another phone. Test that case on two phones as part of the fix.
-5. Tests:
-   - Delete of the selected base selects the next base and updates the last-accessed base.
-   - Delete of the base shown only through the last-accessed fallback also moves off it.
-   - Delete of the last remaining base leaves no selection.
-   - Leave behaviour is unchanged.
-   - Device checks: owner deletes the current base with another base available, then with no other base; a second phone is viewing the base when it's deleted.
+1. One helper, `moveOffBase`, used by Leave and Delete. If the effective base is the one being left, it sets the selection to null and clears last-accessed in memory and in prefs before the write. It does not pick another base. Leaving or deleting some other base does not move you.
+2. On failure, the previous selection and last-accessed are put back and the dialog stays open.
+3. With no effective base, Home shows `NoBaseView`. Chat, location, and the app bar already ask you to pick a base.
+4. Chat drops its message and reaction subscriptions when the effective base becomes null. Calendar, location, and the call banner already show an error or nothing when the feed fails, which covers the other phone still pointed at the deleted base until its one-shot base list reloads.
+5. Tests: delete of the selected base, delete of the last-accessed fallback, delete of a different base, delete of the last base, a failed delete restores both, leave of the current base matches delete, leave of another base does not. Device checks: owner deletes the current base with another base available, then with none; a second phone is viewing chat, calendar, and location when it is deleted.
+6. Before moving off, delete and leave read the base from the server (`Source.server`, 20s cap). Airplane mode shows the connection sentence and does not queue the write. Firestore persistence is on, so a `batch.commit` or document `delete` that had already been accepted would sync after reconnect; the server read is what stops that. Leave is a transaction, which the SDK does not queue, but it has no app timeout, so the same gate covers it.
+7. Post-trip, not in this change: once `cleanupDeletedBase` is deployed, client delete can shrink to deleting the base doc and its `inviteCodes`. The function sweeps the rest. That is one write, so a failure cannot leave a partial delete.
+
+## R7b: leftover Firestore and Storage after a base is deleted
+
+**Status:** done in code on `fix/delete-base-and-password` (Dec 12). Not deployed. `cleanupDeletedBase` runs in `us-central1` when `bases/{baseId}` is deleted. It deletes remaining descendants (messages, locations, member settings, reactions, calls including private docs and rings, locks), top-level `inviteCodes` whose `baseId` matches, and Storage under `bases/{baseId}/`. The prefix has a trailing slash and is built only from the path parameter, so `abc` does not delete `abcd`. A second run does not throw. Deploy when asked: `firebase deploy --only functions:cleanupDeletedBase --project moonbase-aaff7`.
 
 ## R8: renaming a base (long-press → Update) doesn't show the new name
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). Save waits for the rename, updates the selected name, and stays open on failure. Device check still open.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). Save waits for the rename, updates the selected name, and stays open on failure. Android verified; iOS check pending Mac build.
 
 **What happens:** the owner long-presses a base → Update → enters a new name → Save. The dialog closes, but the old name stays in the sidebar and the base header.
 
@@ -170,7 +171,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 
 ## R9: permission prompts (all at once where possible; iOS must use the system prompt)
 
-**Status:** done in code on `fix/release-priority-1` (Dec 12). The iOS prompt follows the OS status (`8165816`). The automatic location prompt only runs while the Location tab is visible (`bd72fee`). Device check still open.
+**Status:** done in code on `fix/release-priority-1` (Dec 12). The iOS prompt follows the OS status (`8165816`). The automatic location prompt only runs while the Location tab is visible (`bd72fee`). Android verified; iOS check pending Mac build.
 
 **What's wrong:**
 - Permissions are asked one at a time, scattered across features, sometimes behind the app's own dialog.
@@ -211,7 +212,7 @@ The in-app title (`MaterialApp(title: 'MoonBase')` in `lib/app.dart`) is already
 Same as **R7**.
 
 ### F3: reveal password while typing
-Eye-icon toggle on every password field (sign in, sign up, any change-password). Plain `obscureText` toggle; small.
+**Status:** done in code on `fix/delete-base-and-password` (Dec 12). Sign-in and sign-up password fields start hidden. The eye shows the password, and a second tap hides it. The eye does not submit the form. There is no change-password screen. Device check still open.
 
 ### F4: password reset
 "Forgot password?" on sign in → `sendPasswordResetEmail`. Show the same confirmation whether or not the email exists (no account probing). Small. **Depends on F5:** accounts without an email can't reset this way.

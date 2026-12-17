@@ -68,6 +68,12 @@ class BaseRepositoryImpl implements BaseRepository {
       guardVoid(() => local.deleteBase(baseId: baseId.value));
 
   @override
+  Future<Either<Failure, void>> confirmServerReachable(
+          {required BaseId baseId}) =>
+      guardWithTimeout(
+          () => local.confirmServerReachable(baseId: baseId.value));
+
+  @override
   Future<Either<Failure, String>> generateInviteCode(
           {required BaseId baseId, required UserId requesterUserId}) =>
       guard(() => local.generateInviteCode(baseId: baseId.value));
@@ -117,4 +123,9 @@ class BaseRepositoryImpl implements BaseRepository {
   Future<Either<Failure, void>> setLastAccessedBase(
           {required UserId userId, required BaseId baseId}) =>
       guardVoid(() => local.setLastAccessedBase(userId.value, baseId.value));
+
+  @override
+  Future<Either<Failure, void>> clearLastAccessedBase(
+          {required UserId userId}) =>
+      guardVoid(() => local.clearLastAccessedBase(userId.value));
 }

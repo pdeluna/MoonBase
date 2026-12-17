@@ -1,23 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/current_user_id_provider.dart';
 import 'package:moonbase_skeleton/features/bases/domain/usecases/leave_base.dart';
+import 'package:moonbase_skeleton/features/bases/presentation/move_off_base.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/base_providers.dart';
 import 'package:moonbase_skeleton/features/bases/presentation/providers/sidebar_providers.dart';
 
 /// Confirms leaving a base the user doesn't own, then leaves it.
 ///
-/// On success it moves the user to another of their bases (if any) before
-/// the base list reloads, so nothing keeps listening to a base they can no
-/// longer read.
+/// On success, leaving the base you are in clears the selection and
+/// last-accessed before the write, so nothing keeps listening to a base
+/// you can no longer read. It does not switch to another base.
 class LeaveBaseDialog extends ConsumerStatefulWidget {
   const LeaveBaseDialog({
     super.key,
     required this.baseId,
     required this.baseName,
   });
+
+  static const needsConnectionCopy = 'You need a connection to leave this base';
 
   final String baseId;
   final String baseName;
@@ -34,18 +38,48 @@ class _LeaveBaseDialogState extends ConsumerState<LeaveBaseDialog> {
     if (uid == null) return;
     setState(() => _leaving = true);
 
+    final reachable = await ref.read(confirmServerReachableProvider)(
+      widget.baseId.bid,
+    );
+    if (!mounted) return;
+    final blocked = reachable.fold<Failure?>((f) => f, (_) => null);
+    if (blocked != null) {
+      setState(() => _leaving = false);
+      final offline =
+          blocked is NetworkFailure || blocked is NetworkTimeoutFailure;
+      showFailureSnackBar(
+        context,
+        blocked,
+        message: offline ? LeaveBaseDialog.needsConnectionCopy : null,
+        prefix: offline ? null : "Couldn't leave base",
+      );
+      return;
+    }
+
+    final move = await moveOffBase(ref, baseId: widget.baseId, uid: uid);
+    if (!mounted) return;
+    final clearFailed = move.clearFailed;
+    if (clearFailed != null) {
+      setState(() => _leaving = false);
+      showFailureSnackBar(context, clearFailed, prefix: "Couldn't leave base");
+      return;
+    }
+
     final result = await ref.read(leaveBaseUseCaseProvider)(
       LeaveBaseParams(baseId: widget.baseId.bid, userId: uid.uid),
     );
     if (!mounted) return;
 
-    result.fold(
-      (failure) {
+    await result.fold(
+      (failure) async {
+        await restoreMoveOff(ref, move, uid);
+        if (!mounted) return;
         setState(() => _leaving = false);
         showFailureSnackBar(context, failure, prefix: "Couldn't leave base");
       },
-      (_) {
-        _moveOffLeftBase(uid);
+      (_) async {
+        ref.invalidate(basesListProvider);
+        ref.invalidate(lastAccessedBaseProvider);
         final messenger = ScaffoldMessenger.of(context);
         Navigator.of(context).pop();
         messenger.showSnackBar(
@@ -53,28 +87,6 @@ class _LeaveBaseDialogState extends ConsumerState<LeaveBaseDialog> {
         );
       },
     );
-  }
-
-  /// If the user was in the base they left, selects (and remembers) another
-  /// of their bases, or none. Leaving some other base keeps them where they
-  /// are.
-  void _moveOffLeftBase(String uid) {
-    final current = ref.read(effectiveSelectedBaseProvider);
-    if (current?.id.value == widget.baseId) {
-      final others = (ref.read(basesListProvider).valueOrNull ?? const [])
-          .where((base) => base.id.value != widget.baseId)
-          .toList();
-      final next = others.isEmpty ? null : others.first;
-      ref.read(selectedBaseProvider.notifier).state = next;
-      if (next != null) {
-        ref.read(baseRepositoryProvider).setLastAccessedBase(
-              userId: UserId(uid),
-              baseId: next.id,
-            );
-      }
-      ref.invalidate(lastAccessedBaseProvider);
-    }
-    ref.invalidate(basesListProvider);
   }
 
   @override

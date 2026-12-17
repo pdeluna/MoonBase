@@ -32,6 +32,10 @@ class BaseSharedPrefsDataSource implements BaseLocalDataSource {
     await _prefs.setString(_kLastAccessedBasePrefix + userId, baseId);
   }
 
+  Future<void> _clearLastAccessedBase(String userId) async {
+    await _prefs.remove(_kLastAccessedBasePrefix + userId);
+  }
+
   Map<String, dynamic> _readBases() {
     final raw = _prefs.getString(_kBases);
     if (raw == null) return <String, dynamic>{};
@@ -326,6 +330,9 @@ class BaseSharedPrefsDataSource implements BaseLocalDataSource {
   }
 
   @override
+  Future<void> confirmServerReachable({required String baseId}) async {}
+
+  @override
   Future<void> deleteBase({required String baseId}) async {
     final bases = _readBases();
     final baseData = bases.remove(baseId);
@@ -518,5 +525,10 @@ class BaseSharedPrefsDataSource implements BaseLocalDataSource {
   @override
   Future<void> setLastAccessedBase(String userId, String baseId) async {
     await _setLastAccessedBase(userId, baseId);
+  }
+
+  @override
+  Future<void> clearLastAccessedBase(String userId) async {
+    await _clearLastAccessedBase(userId);
   }
 }
