@@ -40,7 +40,7 @@ Locked decisions (why they’re parked) live in [FIRESTORE_SCHEMA.md → Decisio
 | 24 | "Answer without unlocking" is a per-device setting anyone can change | Owner call controls add parent-managed settings | `memberSettings` field + plugin mirror |
 | 25 | Decline is local only | Callers need an instant "declined" state | `ringCall` decline action + `endedReason: declined` + sheet label |
 | 26 | `phoneCall` foreground service type undeclared to Play | Before the first Play Store release | Play Console declaration (no code) |
-| 27 | Location docs outlive leave / removal / `deleteBase` | Leave or remove-member UI ships, or `deleteBase` is next changed | Delete `locations/{uid}` in the same transaction; add a `deleteBase` sweep. Rules already allow it — no rules change |
+| 27 | Location docs outlive removal and `deleteBase`. Leave already deletes the doc | Remove-member UI ships, or `deleteBase` is next changed | Delete `locations/{uid}` in that membership change; add a `deleteBase` sweep. Rules already allow the owner delete |
 | 28 | Precise location (`ACCESS_FINE_LOCATION`) has no Play declaration | Before the first Play Store release | Play Console location declaration, or coarse-only plus the location button |
 | 29 | geolocator's `GeolocatorLocationService` (`foregroundServiceType="location"`) is merged in but never started | Before the first Play Store release | Remove it with `tools:node="remove"` after a device check that foreground fixes still work |
 | 30 | **Resolved on `feat/live-location`:** live location while the app is in the background, while-in-use only | — | No `ACCESS_BACKGROUND_LOCATION`, no iOS Always. Own Android location foreground service, iOS `location` background mode. The validator requires that mode and still forbids both Always strings |
@@ -380,13 +380,15 @@ Do not revive without a new ADR. These were rejected against **this** hang:
 | [`../storage/tests/`](../storage/tests/) | Storage emulator deny/allow matrix |
 | [CLOUD_FIRESTORE_TEST_EXPANSION.md](CLOUD_FIRESTORE_TEST_EXPANSION.md) | Broader cloud test expansion plan |
 
-## 27 — Location docs outlive leave, removal and `deleteBase`
+## 27 — Location docs outlive removal and `deleteBase`
 
-**Parked as:** nothing deletes `locations/{uid}` when a member leaves or is removed, because neither flow has UI yet, and `deleteBase` doesn't sweep `locations` (same as `memberSettings`). Once members load, the client hides rows for uids that aren't members. Rules already allow the member (while still a member) and the owner to delete the doc.
+**Leave (done):** `LeaveBase` deletes `locations/{uid}` before the membership write, and stops if that delete fails. The member is still a member for that delete.
 
-**Trigger:** leave or remove-member UI ships, or `deleteBase` is next changed.
+**Still parked:** there is no remove-member flow on Firestore. The old SharedPreferences `removeMember` does not touch `locations/{uid}`. A doc left behind stays readable by the base, and `deleteBase` still does not sweep `locations` (same as `memberSettings`). The ask push skips a uid that is not in `memberUids`. Once members load, the client hides rows for uids that aren't members. Rules already allow the owner to delete the doc.
 
-**Change:** delete `locations/{uid}` inside the same `runTransaction` as the membership change; add `locations` to the `deleteBase` sweep. No rules change.
+**Trigger:** remove-member UI ships, or `deleteBase` is next changed.
+
+**Change:** delete `locations/{uid}` in that membership change; add `locations` to the `deleteBase` sweep. No rules change.
 
 ---
 

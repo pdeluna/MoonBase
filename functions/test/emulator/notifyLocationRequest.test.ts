@@ -91,6 +91,34 @@ describe("notifyLocationRequest", () => {
     }
   });
 
+  test("an orphan location doc for a non-member gets no message", async () => {
+    await db.doc(`bases/${BASE}/locations/gone`).set({
+      lat: 1,
+      lng: 2,
+      accuracyM: 10,
+      capturedAt: Timestamp.fromMillis(ASKED_MS),
+      updatedAt: Timestamp.fromMillis(ASKED_MS),
+      schemaVersion: 1,
+    });
+    await db.doc("users/gone/devices/phone").set({
+      platform: "android",
+      fcmToken: "token-gone",
+      schemaVersion: 1,
+    });
+
+    const sender = new FakeSender();
+    await notifyLocationRequest(
+      db,
+      sender,
+      BASE,
+      ALICE,
+      undefined,
+      Timestamp.fromMillis(ASKED_MS),
+    );
+
+    expect(sender.messages.map((message) => message.data.recipientUid)).toEqual([BOB]);
+  });
+
   test("the same requestedAt does not send again", async () => {
     const sender = new FakeSender();
     const askedAt = Timestamp.fromMillis(ASKED_MS);

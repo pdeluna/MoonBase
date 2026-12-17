@@ -19,9 +19,10 @@ export function locationRequestFanOut(before: unknown, after: unknown): boolean 
   return requestedAtMillis(before) !== next;
 }
 
-// Notifies every member who has a location doc, except the requester.
-// liveUntil is not checked: a swiped-away Live phone still has a future
-// deadline and no listener. Chat mute is not checked.
+// Notifies every current member who has a location doc, except the requester.
+// A location doc whose uid is no longer in memberUids is skipped. liveUntil
+// is not checked: a swiped-away Live phone still has a future deadline and
+// no listener. Chat mute is not checked.
 // Logs counts only: no tokens, uids, or names.
 export async function notifyLocationRequest(
   db: Firestore,
@@ -41,11 +42,13 @@ export async function notifyLocationRequest(
       ? rawName.trim()
       : FALLBACK_BASE_NAME;
 
+  const members = memberUidSet(baseSnap.get("memberUids"));
   const locations = await db.collection(`bases/${baseId}/locations`).get();
   const recipients: string[] = [];
   const seen = new Set<string>();
   for (const doc of locations.docs) {
     if (doc.id.length === 0 || doc.id === requesterUid || seen.has(doc.id)) continue;
+    if (!members.has(doc.id)) continue;
     seen.add(doc.id);
     recipients.push(doc.id);
   }
@@ -73,6 +76,15 @@ export async function notifyLocationRequest(
   counts.failed = delivery.failed;
   counts.deleted = delivery.deleted;
   logSummary(counts);
+}
+
+function memberUidSet(raw: unknown): Set<string> {
+  const ids = new Set<string>();
+  if (!Array.isArray(raw)) return ids;
+  for (const uid of raw) {
+    if (typeof uid === "string" && uid.length > 0) ids.add(uid);
+  }
+  return ids;
 }
 
 function requestedAtMillis(value: unknown): number | null {
