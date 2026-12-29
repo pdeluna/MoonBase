@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/dice_physics.dart';
@@ -158,13 +159,16 @@ class DiceScene {
             ),
         ] {
     _polys = _mesh(shape);
+    final capacity = _polys.fold(0, (sum, q) => sum + q.points.length * 3);
+    _positions = Float32List(capacity * 2);
+    _colours = Int32List(capacity);
     if (shape.sides != 6) {
       for (var v = 1; v <= shape.sides; v++) {
         _ink[v] = _glyph(v, colour.ink);
         _glint[v] = _glyph(v, colour.glint);
       }
     }
-    if (colour.stars) {
+    if (colour.stars && values.length <= 5) {
       final z = switch (shape.sides) { 20 => .26, 4 => .36, _ => .42 };
       for (var i = 0; i < shape.faces.length; i++) {
         final r = Random(i * 97 + shape.sides);
@@ -188,6 +192,8 @@ class DiceScene {
   final DieShape shape;
   final List<DieNumbering> numbering;
   late final List<_Poly> _polys;
+  late final Float32List _positions;
+  late final Int32List _colours;
   final Map<int, TextPainter> _ink = {};
   final Map<int, TextPainter> _glint = {};
   final List<List<(double, Offset, double)>> _stars = [];
@@ -277,9 +283,6 @@ class DicePainter extends CustomPainter {
   final bool dark;
 
   final Paint _fill = Paint();
-  final Paint _stroke = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeJoin = StrokeJoin.round;
   final Paint _shadow = Paint();
 
   static (Size, bool, ui.Picture)? _tray;
@@ -327,25 +330,26 @@ class DicePainter extends CustomPainter {
       Rect.fromLTWH(rect.left - 4 * u, 0, rect.width + 8 * u, size.height),
       Radius.circular(24 * u),
     );
+    final stroke = Paint()..style = PaintingStyle.stroke;
     canvas
       ..save()
-      ..clipRRect(rect)
-      ..drawRRect(
+      ..clipRRect(rect);
+    for (final (width, alpha) in const [
+      (40.0, .05),
+      (32.0, .07),
+      (25.0, .09),
+      (19.0, .12),
+      (14.0, .16),
+      (9.0, .47),
+    ]) {
+      canvas.drawRRect(
         rim,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 9 * u
-          ..color = const Color(0xAA000000)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 7 * u),
-      )
-      ..drawRRect(
-        rim,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 9 * u
-          ..color = const Color(0x77000000),
-      )
-      ..restore();
+        stroke
+          ..strokeWidth = width * u
+          ..color = Color.fromRGBO(0, 0, 0, alpha),
+      );
+    }
+    canvas.restore();
     final picture = recorder.endRecording();
     _tray = (size, dark, picture);
     return picture;
@@ -382,11 +386,32 @@ class DicePainter extends CustomPainter {
       for (final v in s.shape.vertices) vAdd(d, vMul(mApply(m, v), r * .97)),
     ];
     final h = max(0.0, d[2] - s.shape.inradius * r);
-    void cast(List<Offset> pts, double blur, double alpha) {
-      _shadow
-        ..color = Color.fromRGBO(0, 0, 0, alpha)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur * u / 2);
-      canvas.drawPath(_path(_hull2(pts)), _shadow);
+    void cast(List<Offset> pts, double soft, double alpha) {
+      final outline = _hull2(pts);
+      var centre = Offset.zero;
+      for (final p in outline) {
+        centre += p;
+      }
+      centre /= outline.length.toDouble();
+      var reach = 0.0;
+      for (final p in outline) {
+        reach = max(reach, (p - centre).distance);
+      }
+      final path = _path([for (final p in outline) p - centre]);
+      _shadow.color =
+          Color.fromRGBO(0, 0, 0, 1 - pow(1 - alpha, 1 / 5).toDouble());
+      canvas
+        ..save()
+        ..translate(centre.dx, centre.dy);
+      for (var k = 0; k < 5; k++) {
+        final s = 1 + (k / 4 * 2 - 1) * soft * u / reach;
+        canvas
+          ..save()
+          ..scale(s)
+          ..drawPath(path, _shadow)
+          ..restore();
+      }
+      canvas.restore();
     }
 
     cast(
@@ -398,7 +423,7 @@ class DicePainter extends CustomPainter {
             0,
           ]),
       ],
-      4 + h * 16,
+      3 + h * 11,
       .55 / (1 + h * 1.1),
     );
     if (h < .5) {
@@ -407,7 +432,7 @@ class DicePainter extends CustomPainter {
           for (final p in points)
             cam.project([p[0] * .96 + d[0] * .04, p[1] * .96 + d[1] * .04, 0]),
         ],
-        3,
+        2.2,
         .6 * (1 - h * 2),
       );
     }
@@ -426,12 +451,20 @@ class DicePainter extends CustomPainter {
     final r = s.motion.radius;
     final px = r * cam.scale;
     final glass = fin.glass;
-    _stroke.strokeWidth = .7 * cam.scale / 100;
 
     Vec place(Vec v) => vAdd(d, vMul(mApply(m, v), r));
 
     final bevels = <(_Poly, Vec, Vec)>[];
     final flats = <(_Poly, Vec, Vec)>[];
+    final positions = s._positions;
+    final colours = s._colours;
+    var count = 0;
+
+    void vertex(Offset p, int argb) {
+      positions[count * 2] = p.dx;
+      positions[count * 2 + 1] = p.dy;
+      colours[count++] = argb;
+    }
 
     void face(_Poly q, Vec n, Vec o, {bool back = false}) {
       final view = vUnit(vSub(_eye, o));
@@ -445,36 +478,41 @@ class DicePainter extends CustomPainter {
           : _mix(fin.base, fin.hi, (l - .62) * 1.15);
       final sp = pow(max(0.0, vDot(n, half)), soft ? 22 : 60) * fin.spec;
       col = _mix(col, Colors.white, min(.85, sp * (soft ? .75 : .5)));
-      final path = _path([for (final p in q.points) cam.project(place(p))]);
-      _fill.shader = null;
-      if (back) {
-        canvas.drawPath(path, _fill..color = _mix(col, fin.hi, .25));
+      final pts = [for (final p in q.points) cam.project(place(p))];
+      if (back || soft) {
+        final argb = (back ? _mix(col, fin.hi, .25) : col).toARGB32();
+        for (var i = 1; i < pts.length - 1; i++) {
+          vertex(pts[0], argb);
+          vertex(pts[i], argb);
+          vertex(pts[i + 1], argb);
+        }
         return;
       }
-      if (soft) {
-        _fill.color = col;
-      } else {
-        final along = vSub(_light, vMul(n, vDot(_light, n)));
-        final from = cam.project(vAdd(o, vMul(along, r * .8)));
-        final c = cam.project(o);
-        final a = glass ?? 1;
-        _fill
-          ..color = Colors.white
-          ..shader = ui.Gradient.linear(
-            from,
-            c * 2 - from,
-            [
-              _mix(col, fin.hi, .24).withValues(alpha: a),
-              col.withValues(alpha: a),
-              _mix(col, glass != null ? fin.hi : fin.lo, .2)
-                  .withValues(alpha: a),
-            ],
-            const [0, .5, 1],
-          );
+      final along = vSub(_light, vMul(n, vDot(_light, n)));
+      final from = cam.project(vAdd(o, vMul(along, r * .8)));
+      final c = cam.project(o);
+      final axis = c - from;
+      final len2 = axis.distanceSquared;
+      final a = glass ?? 1;
+      final end = glass != null ? fin.hi : fin.lo;
+      final mid = col.withValues(alpha: a).toARGB32();
+      int shade(Offset p) {
+        final t = len2 == 0
+            ? 0.0
+            : (((p.dx - c.dx) * axis.dx + (p.dy - c.dy) * axis.dy) / len2)
+                .clamp(-1.0, 1.0);
+        final shaded =
+            t < 0 ? _mix(col, fin.hi, -.24 * t) : _mix(col, end, .2 * t);
+        return shaded.withValues(alpha: a).toARGB32();
       }
-      canvas.drawPath(path, _fill);
-      _stroke.color = soft ? col : col.withValues(alpha: .6);
-      canvas.drawPath(path, _stroke);
+
+      final shades = [for (final p in pts) shade(p)];
+      for (var i = 0; i < pts.length; i++) {
+        final j = (i + 1) % pts.length;
+        vertex(c, mid);
+        vertex(pts[i], shades[i]);
+        vertex(pts[j], shades[j]);
+      }
     }
 
     for (final q in s._polys) {
@@ -493,7 +531,13 @@ class DicePainter extends CustomPainter {
     for (final (q, n, o) in flats) {
       face(q, n, o);
     }
-    _fill.shader = null;
+    final vertices = ui.Vertices.raw(
+      ui.VertexMode.triangles,
+      Float32List.sublistView(positions, 0, count * 2),
+      colors: Int32List.sublistView(colours, 0, count),
+    );
+    canvas.drawVertices(vertices, BlendMode.dst, _fill..color = Colors.white);
+    vertices.dispose();
 
     void text(int value, double z) {
       final size = z * px;
@@ -553,7 +597,7 @@ class DicePainter extends CustomPainter {
         canvas.restore();
       }
 
-      if (fin.stars) {
+      if (s._stars.isNotEmpty) {
         on(sf.centre, shape.tops[i], () {
           for (final (alpha, at, rad) in s._stars[i]) {
             canvas.drawCircle(

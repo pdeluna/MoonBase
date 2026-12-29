@@ -9,8 +9,8 @@ import 'dart:math';
 
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_motion.dart';
 
-/// Throws of up to this many dice use physics; larger ones use [lightThrow].
-const int kPhysicsMaxDice = 5;
+/// Whether a throw of [count] d[sides] tries physics before [lightThrow].
+bool usesPhysics(int count, int sides) => count <= (sides <= 8 ? 5 : 3);
 
 /// Physics attempts before falling back to [lightThrow].
 const int kPhysicsTries = 6;
@@ -424,15 +424,20 @@ double _radius(int sides, int n) {
       crowd;
 }
 
-/// Physics for up to [kPhysicsMaxDice] dice, [lightThrow] otherwise or when
-/// no attempt settles. Seeded by [seed], the message id.
-DiceThrow diceThrow(String seed, int count, int sides) {
+/// Physics when [usesPhysics], [lightThrow] otherwise or when none of
+/// [maxTries] attempts settles. Seeded by [seed], the message id.
+DiceThrow diceThrow(
+  String seed,
+  int count,
+  int sides, {
+  int maxTries = kPhysicsTries,
+}) {
   final s = stableHash(seed);
   final r = _radius(sides, count);
   var tries = 0;
-  if (count <= kPhysicsMaxDice) {
+  if (usesPhysics(count, sides)) {
     final shape = DieShape.of(sides);
-    while (tries < kPhysicsTries) {
+    while (tries < maxTries) {
       final attempt =
           _attempt(shape, count, r, (s + tries * 7919) & 0xffffffff);
       tries++;

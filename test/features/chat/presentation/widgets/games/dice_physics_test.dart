@@ -66,7 +66,12 @@ void main() {
         () {
       for (var n = 1; n <= GameLimits.maxDice; n++) {
         final t = diceThrow('msg-$n', n, sides);
-        if (n > kPhysicsMaxDice) expect(t.physics, isFalse);
+        if (n > (sides <= 8 ? 5 : 3)) {
+          expect(t.physics, isFalse);
+          expect(t.tries, 0);
+        } else {
+          expect(t.tries, greaterThan(0));
+        }
         _expectRest(t, [for (var i = 0; i < n; i++) (i * 7 + n) % sides + 1]);
       }
     });
@@ -82,10 +87,11 @@ void main() {
     });
   }
 
-  test('six failed physics tries fall back to the light roll', () {
-    final t = diceThrow('seed-12-5-2', 5, 12);
-    expect(t.tries, kPhysicsTries);
+  test('a physics throw with no settled try falls back to the light roll', () {
+    expect(usesPhysics(3, 12), isTrue);
+    final t = diceThrow('fallback', 3, 12, maxTries: 0);
     expect(t.physics, isFalse);
-    _expectRest(t, const [1, 4, 7, 10, 12]);
+    expect(t.frames, lightThrow('fallback', 3, 12).frames);
+    _expectRest(t, const [1, 7, 12]);
   });
 }

@@ -145,8 +145,8 @@ class _CoinFace extends StatelessWidget {
 DiceThrow _isolateThrow((String, int, int) args) =>
     diceThrow(args.$1, args.$2, args.$3);
 
-/// Plays a dice throw on the felt tray. Up to [kPhysicsMaxDice] dice wait
-/// on an empty tray while physics runs off the UI thread, for at most 1 s.
+/// Plays a dice throw on the felt tray. Throws that [usesPhysics] wait on
+/// an empty tray while physics runs off the UI thread, for at most 500 ms.
 class DiceRollView extends StatefulWidget {
   const DiceRollView({
     super.key,
@@ -178,7 +178,7 @@ class _DiceRollViewState extends State<DiceRollView>
   void initState() {
     super.initState();
     final count = widget.rolls.length;
-    if (!widget.animate || count > kPhysicsMaxDice) {
+    if (!widget.animate || !usesPhysics(count, widget.sides)) {
       _play(lightThrow(widget.seed, count, widget.sides));
     } else {
       _simulate();
@@ -189,7 +189,7 @@ class _DiceRollViewState extends State<DiceRollView>
     final count = widget.rolls.length;
     final result = await guard(
       () => compute(_isolateThrow, (widget.seed, count, widget.sides))
-          .timeout(const Duration(seconds: 1)),
+          .timeout(const Duration(milliseconds: 500)),
     );
     if (!mounted) return;
     setState(() => _play(result.match(
