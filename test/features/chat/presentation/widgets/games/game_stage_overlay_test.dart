@@ -41,6 +41,25 @@ Message _otherServerDice() => Message(
       ),
     );
 
+const _longPrompt =
+    'Who is doing the dishes tonight after dinner and then taking out the trash, recycling too?!!!!!!!!!!';
+
+Message _localTenD20() => Message(
+      id: const MessageId('dice-10d20'),
+      baseId: 'b1'.bid,
+      userId: 'u1'.uid,
+      content: 'IGNORED',
+      createdAt: DateTime.utc(2026, 1, 1),
+      syncStatus: SyncStatus.localOnly,
+      game: const DiceRollGame(
+        source: GameSource.local,
+        sides: 20,
+        rolls: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        prompt: _longPrompt,
+        playedAt: null,
+      ),
+    );
+
 Future<ProviderContainer> _pumpOverlay(
   WidgetTester tester, {
   required void Function(GameRequest request) onPlayAgain,
@@ -106,7 +125,7 @@ void main() {
 
     expect(find.text('8'), findsOneWidget);
     expect(find.text('Roll again'), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
   });
 
   testWidgets('Roll again calls onPlayAgain and empties the stage',
@@ -186,7 +205,7 @@ void main() {
     expect(container.read(gameStageControllerProvider).current, isNotNull);
   });
 
-  testWidgets('mine stays open past readoutHold; Done closes it',
+  testWidgets('mine stays open past readoutHold; Close closes it',
       (tester) async {
     final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
     container
@@ -203,13 +222,67 @@ void main() {
 
     expect(container.read(gameStageControllerProvider).current, isNotNull);
     expect(find.byType(Card), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
 
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pump();
 
     expect(container.read(gameStageControllerProvider).current, isNull);
     expect(find.byType(Card), findsNothing);
+  });
+
+  testWidgets('Close shows while rolling and closes it', (tester) async {
+    final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
+    container.read(gameStageControllerProvider.notifier).startRolling(
+          const MessageId('roll-1'),
+          const DiceRollRequest(count: 2, sides: 6),
+        );
+    await tester.pump();
+
+    expect(find.text('Rolling…'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+
+    expect(container.read(gameStageControllerProvider).current, isNull);
+    expect(find.byType(Card), findsNothing);
+  });
+
+  testWidgets('double tap Close leaves a queued other reveal open',
+      (tester) async {
+    final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
+    final stage = container.read(gameStageControllerProvider.notifier);
+    stage.syncFeed(
+      baseId: 'b1',
+      currentUserId: 'u1',
+      messages: const [],
+    );
+    stage.revealNow(_localDice());
+    stage.syncFeed(
+      baseId: 'b1',
+      currentUserId: 'u1',
+      messages: [_otherServerDice()],
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(container.read(gameStageControllerProvider).current!.id, 'dice-1');
+    expect(
+      container.read(gameStageControllerProvider).queue.map((e) => e.id),
+      ['dice-other'],
+    );
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+
+    final current = container.read(gameStageControllerProvider).current;
+    expect(current, isA<StageReveal>());
+    expect(current!.id, 'dice-other');
+    expect((current as StageReveal).isMine, isFalse);
+    expect(find.byType(Card), findsOneWidget);
+    expect(find.byTooltip('Close'), findsNothing);
   });
 
   testWidgets('tapping my card keeps it open; tapping outside closes it',
@@ -243,7 +316,7 @@ void main() {
 
     expect(find.byType(Card), findsOneWidget);
     expect(find.text('Roll again'), findsNothing);
-    expect(find.text('Done'), findsNothing);
+    expect(find.byTooltip('Close'), findsNothing);
     final current = container.read(gameStageControllerProvider).current;
     expect(current, isA<StageReveal>());
     expect((current! as StageReveal).isMine, isFalse);
@@ -331,14 +404,25 @@ void main() {
     );
     container
         .read(gameStageControllerProvider.notifier)
-        .revealNow(_localDice());
+        .revealNow(_localTenD20());
     await tester.pump();
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('8'), findsOneWidget);
+    expect(find.text(_longPrompt), findsOneWidget);
     expect(find.text('Roll again'), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+
+    final prompt = tester.widget<Text>(find.text(_longPrompt));
+    final detail = tester.widget<Text>(
+      find.text('1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 on 10d20'),
+    );
+    expect(prompt.maxLines, isNull);
+    expect(detail.maxLines, isNull);
+
+    final promptRect = tester.getRect(find.text(_longPrompt));
+    final closeRect = tester.getRect(find.byTooltip('Close'));
+    expect(promptRect.overlaps(closeRect), isFalse);
   });
 
   testWidgets('renders unscaled in a tall viewport', (tester) async {

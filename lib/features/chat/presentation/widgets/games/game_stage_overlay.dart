@@ -15,7 +15,7 @@ import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_
 ///
 /// Other people's reveals dismiss on a tap anywhere and after [readoutHold].
 /// My own rolling stage and reveal stay until I dismiss them: the dimmed
-/// area, Done, or play-again. Card taps on mine do nothing.
+/// area, the close X, or play-again. Card taps on mine do nothing.
 class GameStageOverlay extends ConsumerStatefulWidget {
   const GameStageOverlay({super.key, required this.onPlayAgain});
 
@@ -94,41 +94,63 @@ class _GameStageOverlayState extends ConsumerState<GameStageOverlay> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: mine ? () {} : null,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _StageHeader(entry: entry),
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          height: 260,
-                          child: Center(child: _stageBody(entry, animate)),
-                        ),
-                        if (entry is StageReveal)
-                          IgnorePointer(
-                            ignoring: !settled,
-                            child: AnimatedOpacity(
-                              opacity: settled ? 1 : 0,
-                              duration: const Duration(milliseconds: 250),
-                              child: _Readout(
-                                reveal: entry,
-                                onPlayAgain: () {
-                                  if (!_stillCurrent(entry.id)) return;
-                                  _dismiss();
-                                  widget.onPlayAgain(
-                                    requestFromGame(entry.game),
-                                  );
-                                },
-                                onDone: () {
-                                  if (!_stillCurrent(entry.id)) return;
-                                  _dismiss();
-                                },
+                  child: Stack(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: mine ? 48 : 0,
                               ),
+                              child: _StageHeader(entry: entry),
+                            ),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              height: 260,
+                              child: Center(child: _stageBody(entry, animate)),
+                            ),
+                            if (entry is StageReveal)
+                              IgnorePointer(
+                                ignoring: !settled,
+                                child: AnimatedOpacity(
+                                  opacity: settled ? 1 : 0,
+                                  duration: const Duration(milliseconds: 250),
+                                  child: _Readout(
+                                    reveal: entry,
+                                    onPlayAgain: () {
+                                      if (!_stillCurrent(entry.id)) return;
+                                      _dismiss();
+                                      widget.onPlayAgain(
+                                        requestFromGame(entry.game),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (mine)
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: IconButton(
+                            tooltip: 'Close',
+                            onPressed: () {
+                              if (!_stillCurrent(entry.id)) return;
+                              _dismiss();
+                            },
+                            icon: Icon(
+                              Icons.close,
+                              size: 20,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -204,8 +226,6 @@ class _StageHeader extends ConsumerWidget {
             prompt,
             style: theme.textTheme.titleMedium,
             textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
           ),
         Text(
           '$who played',
@@ -222,15 +242,10 @@ class _StageHeader extends ConsumerWidget {
 }
 
 class _Readout extends StatelessWidget {
-  const _Readout({
-    required this.reveal,
-    required this.onPlayAgain,
-    required this.onDone,
-  });
+  const _Readout({required this.reveal, required this.onPlayAgain});
 
   final StageReveal reveal;
   final VoidCallback onPlayAgain;
-  final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -252,8 +267,6 @@ class _Readout extends StatelessWidget {
           readout.detail,
           style: theme.textTheme.bodyMedium,
           textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
         ),
         if (game.isOffline)
           const Padding(
@@ -267,28 +280,9 @@ class _Readout extends StatelessWidget {
         if (reveal.isMine)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonal(
-                  onPressed: onPlayAgain,
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  child: Text(playAgainLabel(kindOfGame(game))),
-                ),
-                TextButton(
-                  onPressed: onDone,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  child: const Text('Done'),
-                ),
-              ],
+            child: FilledButton.tonal(
+              onPressed: onPlayAgain,
+              child: Text(playAgainLabel(kindOfGame(game))),
             ),
           ),
       ],
