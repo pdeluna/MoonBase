@@ -62,6 +62,8 @@ class GameStageState {
 /// - At most [maxWaiting] entries wait behind the current one. Extra games
 ///   from others are skipped (they stay as cards). The requester's own
 ///   entries are never dropped and go to the front of the queue.
+/// - If the current entry is the requester's own [StageReveal], a new own
+///   entry replaces it and the queue is kept.
 ///
 /// Played ids live in memory only. A restart doesn't replay anything,
 /// because of the first-feed rule.
@@ -183,6 +185,11 @@ class GameStageController extends StateNotifier<GameStageState> {
 
   void _putOwn(StageEntry entry) {
     if (state.current == null) {
+      state = GameStageState(current: entry, queue: state.queue);
+      return;
+    }
+    final current = state.current;
+    if (current is StageReveal && current.isMine) {
       state = GameStageState(current: entry, queue: state.queue);
       return;
     }
