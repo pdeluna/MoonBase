@@ -1,5 +1,7 @@
 # Chat games — device acceptance checklist
 
+Two-phone and iPhone checks are deferred until after 13 January 2027. Merged on one Android phone.
+
 Prove the dice stage on two physical phones, Android and iPhone. Mark each row when observed. The emulator is not the check.
 
 ## Look
@@ -28,3 +30,10 @@ Prove the dice stage on two physical phones, Android and iPhone. Mark each row w
 | 10 | Keyboard open on a small screen: the Toybox dice panel scrolls to Dice colour and Roll, and the stage card fits | | |
 | 11 | Roll again starts a new throw | | |
 | 12 | A failed roll closes the stage and shows "Game didn't start"; retry plays the dice | | |
+
+## Older Android phone
+
+| # | Check | Android |
+|---|--------|---------|
+| 13 | 2d6, 5d6 and 10d20 roll smoothly in Night sky and Lagoon resin | |
+| 14 | The dice have no jagged edges | |
