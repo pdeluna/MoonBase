@@ -322,4 +322,38 @@ void main() {
     );
     expect(c.state.current, isNull);
   });
+
+  test('11. startRolling replaces my open reveal and keeps the queue', () {
+    c.syncFeed(baseId: 'b1', currentUserId: 'alice', messages: const []);
+    c.revealNow(
+      _msg(
+        id: 'local-1',
+        userId: 'alice',
+        createdAt: now,
+        game: _localCoin(playedAt: now),
+        syncStatus: SyncStatus.uploading,
+      ),
+    );
+    c.syncFeed(
+      baseId: 'b1',
+      currentUserId: 'alice',
+      messages: [
+        _msg(
+          id: 'other',
+          userId: 'bob',
+          createdAt: now.subtract(const Duration(seconds: 5)),
+          game: _serverCoin(),
+        ),
+      ],
+    );
+
+    expect(c.state.current!.id, 'local-1');
+    expect(c.state.queue.map((e) => e.id), ['other']);
+
+    c.startRolling(const MessageId('mine-2'), const CoinFlipRequest());
+
+    expect(c.state.current, isA<StageRolling>());
+    expect(c.state.current!.id, 'mine-2');
+    expect(c.state.queue.map((e) => e.id), ['other']);
+  });
 }

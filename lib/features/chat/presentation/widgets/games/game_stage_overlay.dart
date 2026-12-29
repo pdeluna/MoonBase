@@ -11,8 +11,11 @@ import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_readout.dart';
 
 /// The base-wide reveal. Sits over the message list (not the composer) and
-/// shows `gameStageControllerProvider`'s current entry. Tap anywhere to
-/// dismiss; a revealed result also dismisses itself after [readoutHold].
+/// shows `gameStageControllerProvider`'s current entry.
+///
+/// Other people's reveals dismiss on a tap anywhere and after [readoutHold].
+/// My own rolling stage and reveal stay until I dismiss them: the dimmed
+/// area, Done, or play-again. Card taps on mine do nothing.
 class GameStageOverlay extends ConsumerStatefulWidget {
   const GameStageOverlay({super.key, required this.onPlayAgain});
 
@@ -40,14 +43,21 @@ class _GameStageOverlayState extends ConsumerState<GameStageOverlay> {
     ref.read(gameStageControllerProvider.notifier).dismiss();
   }
 
+  bool _stillCurrent(String id) =>
+      ref.read(gameStageControllerProvider).current?.id == id;
+
   void _onSettled(String id) {
     if (!mounted) return;
     setState(() => _settledId = id);
     _autoDismiss?.cancel();
+    final current = ref.read(gameStageControllerProvider).current;
+    if (current is! StageReveal || current.id != id || current.isMine) {
+      return;
+    }
     _autoDismiss = Timer(GameStageOverlay.readoutHold, () {
       if (!mounted) return;
-      final current = ref.read(gameStageControllerProvider).current;
-      if (current is StageReveal && current.id == id) _dismiss();
+      final now = ref.read(gameStageControllerProvider).current;
+      if (now is StageReveal && now.id == id) _dismiss();
     });
   }
 
@@ -60,6 +70,10 @@ class _GameStageOverlayState extends ConsumerState<GameStageOverlay> {
     final theme = Theme.of(context);
     final animate = !MediaQuery.of(context).disableAnimations;
     final settled = entry is StageReveal && _settledId == entry.id;
+    final mine = switch (entry) {
+      StageRolling() => true,
+      StageReveal(:final isMine) => isMine,
+    };
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -77,33 +91,44 @@ class _GameStageOverlayState extends ConsumerState<GameStageOverlay> {
                 margin: EdgeInsets.all(
                   MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 24,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _StageHeader(entry: entry),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        height: 260,
-                        child: Center(child: _stageBody(entry, animate)),
-                      ),
-                      if (entry is StageReveal)
-                        IgnorePointer(
-                          ignoring: !settled,
-                          child: AnimatedOpacity(
-                            opacity: settled ? 1 : 0,
-                            duration: const Duration(milliseconds: 250),
-                            child: _Readout(
-                              reveal: entry,
-                              onPlayAgain: () {
-                                _dismiss();
-                                widget.onPlayAgain(requestFromGame(entry.game));
-                              },
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: mine ? () {} : null,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _StageHeader(entry: entry),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          height: 260,
+                          child: Center(child: _stageBody(entry, animate)),
+                        ),
+                        if (entry is StageReveal)
+                          IgnorePointer(
+                            ignoring: !settled,
+                            child: AnimatedOpacity(
+                              opacity: settled ? 1 : 0,
+                              duration: const Duration(milliseconds: 250),
+                              child: _Readout(
+                                reveal: entry,
+                                onPlayAgain: () {
+                                  if (!_stillCurrent(entry.id)) return;
+                                  _dismiss();
+                                  widget.onPlayAgain(
+                                    requestFromGame(entry.game),
+                                  );
+                                },
+                                onDone: () {
+                                  if (!_stillCurrent(entry.id)) return;
+                                  _dismiss();
+                                },
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -179,12 +204,17 @@ class _StageHeader extends ConsumerWidget {
             prompt,
             style: theme.textTheme.titleMedium,
             textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
         Text(
           '$who played',
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );
@@ -192,10 +222,15 @@ class _StageHeader extends ConsumerWidget {
 }
 
 class _Readout extends StatelessWidget {
-  const _Readout({required this.reveal, required this.onPlayAgain});
+  const _Readout({
+    required this.reveal,
+    required this.onPlayAgain,
+    required this.onDone,
+  });
 
   final StageReveal reveal;
   final VoidCallback onPlayAgain;
+  final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -213,7 +248,13 @@ class _Readout extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        Text(readout.detail, style: theme.textTheme.bodyMedium),
+        Text(
+          readout.detail,
+          style: theme.textTheme.bodyMedium,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
         if (game.isOffline)
           const Padding(
             padding: EdgeInsets.only(top: 6),
@@ -226,9 +267,28 @@ class _Readout extends StatelessWidget {
         if (reveal.isMine)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: FilledButton.tonal(
-              onPressed: onPlayAgain,
-              child: Text(playAgainLabel(kindOfGame(game))),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonal(
+                  onPressed: onPlayAgain,
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(playAgainLabel(kindOfGame(game))),
+                ),
+                TextButton(
+                  onPressed: onDone,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: const Text('Done'),
+                ),
+              ],
             ),
           ),
       ],

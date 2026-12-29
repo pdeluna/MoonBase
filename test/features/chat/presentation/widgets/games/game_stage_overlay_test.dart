@@ -9,6 +9,7 @@ import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/controllers/game_stage_controller.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_animations.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_stage_overlay.dart';
 
 Message _localDice() => Message(
@@ -26,9 +27,24 @@ Message _localDice() => Message(
       ),
     );
 
+Message _otherServerDice() => Message(
+      id: const MessageId('dice-other'),
+      baseId: 'b1'.bid,
+      userId: 'u2'.uid,
+      content: 'IGNORED',
+      createdAt: DateTime.now().toUtc(),
+      syncStatus: SyncStatus.synced,
+      game: const DiceRollGame(
+        source: GameSource.server,
+        sides: 6,
+        rolls: [3, 5],
+      ),
+    );
+
 Future<ProviderContainer> _pumpOverlay(
   WidgetTester tester, {
   required void Function(GameRequest request) onPlayAgain,
+  bool disableAnimations = true,
 }) async {
   final container = ProviderContainer(
     overrides: [
@@ -46,7 +62,7 @@ Future<ProviderContainer> _pumpOverlay(
     UncontrolledProviderScope(
       container: container,
       child: MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
+        data: MediaQueryData(disableAnimations: disableAnimations),
         child: MaterialApp(
           home: Scaffold(
             body: GameStageOverlay(onPlayAgain: onPlayAgain),
@@ -57,6 +73,20 @@ Future<ProviderContainer> _pumpOverlay(
   );
   await tester.pump();
   return container;
+}
+
+void _showOtherReveal(ProviderContainer container) {
+  final stage = container.read(gameStageControllerProvider.notifier);
+  stage.syncFeed(
+    baseId: 'b1',
+    currentUserId: 'u1',
+    messages: const [],
+  );
+  stage.syncFeed(
+    baseId: 'b1',
+    currentUserId: 'u1',
+    messages: [_otherServerDice()],
+  );
 }
 
 void main() {
@@ -76,6 +106,7 @@ void main() {
 
     expect(find.text('8'), findsOneWidget);
     expect(find.text('Roll again'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
   });
 
   testWidgets('Roll again calls onPlayAgain and empties the stage',
@@ -102,6 +133,25 @@ void main() {
     expect(find.byType(Card), findsNothing);
   });
 
+  testWidgets('double tap Roll again calls onPlayAgain once', (tester) async {
+    var calls = 0;
+    final container = await _pumpOverlay(
+      tester,
+      onPlayAgain: (_) => calls++,
+    );
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localDice());
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.text('Roll again'));
+    await tester.tap(find.text('Roll again'));
+    await tester.pump();
+
+    expect(calls, 1);
+  });
+
   testWidgets('startRolling shows Rolling…; tap outside empties stage',
       (tester) async {
     final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
@@ -121,7 +171,23 @@ void main() {
     expect(find.byType(Card), findsNothing);
   });
 
-  testWidgets('auto-dismiss after readoutHold', (tester) async {
+  testWidgets('tapping the card while Rolling… keeps it open', (tester) async {
+    final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
+    container.read(gameStageControllerProvider.notifier).startRolling(
+          const MessageId('roll-1'),
+          const DiceRollRequest(count: 2, sides: 6),
+        );
+    await tester.pump();
+
+    await tester.tap(find.byType(Card));
+    await tester.pump();
+
+    expect(find.text('Rolling…'), findsOneWidget);
+    expect(container.read(gameStageControllerProvider).current, isNotNull);
+  });
+
+  testWidgets('mine stays open past readoutHold; Done closes it',
+      (tester) async {
     final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
     container
         .read(gameStageControllerProvider.notifier)
@@ -132,11 +198,100 @@ void main() {
     expect(find.byType(Card), findsOneWidget);
 
     await tester.pump(
+      GameStageOverlay.readoutHold + const Duration(seconds: 2),
+    );
+
+    expect(container.read(gameStageControllerProvider).current, isNotNull);
+    expect(find.byType(Card), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+
+    expect(container.read(gameStageControllerProvider).current, isNull);
+    expect(find.byType(Card), findsNothing);
+  });
+
+  testWidgets('tapping my card keeps it open; tapping outside closes it',
+      (tester) async {
+    final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localDice());
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byType(Card));
+    await tester.pump();
+
+    expect(container.read(gameStageControllerProvider).current, isNotNull);
+    expect(find.byType(Card), findsOneWidget);
+
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pump();
+
+    expect(container.read(gameStageControllerProvider).current, isNull);
+    expect(find.byType(Card), findsNothing);
+  });
+
+  testWidgets('another member\'s reveal auto-dismisses after readoutHold',
+      (tester) async {
+    final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
+    _showOtherReveal(container);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(Card), findsOneWidget);
+    expect(find.text('Roll again'), findsNothing);
+    expect(find.text('Done'), findsNothing);
+    final current = container.read(gameStageControllerProvider).current;
+    expect(current, isA<StageReveal>());
+    expect((current! as StageReveal).isMine, isFalse);
+
+    await tester.pump(
       GameStageOverlay.readoutHold + const Duration(milliseconds: 10),
     );
 
     expect(container.read(gameStageControllerProvider).current, isNull);
     expect(find.byType(Card), findsNothing);
+  });
+
+  testWidgets(
+      'animations on: DiceRollView State survives settle; mine stays open',
+      (tester) async {
+    final container = await _pumpOverlay(
+      tester,
+      onPlayAgain: (_) {},
+      disableAnimations: false,
+    );
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localDice());
+    await tester.pump();
+
+    final stateBefore = tester.state(find.byType(DiceRollView));
+
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(
+      identical(tester.state(find.byType(DiceRollView)), stateBefore),
+      isTrue,
+    );
+    expect(find.text('8'), findsOneWidget);
+    expect(find.text('Roll again'), findsOneWidget);
+
+    await tester.pump(
+      GameStageOverlay.readoutHold + const Duration(seconds: 2),
+    );
+
+    expect(container.read(gameStageControllerProvider).current, isNotNull);
+    expect(find.byType(Card), findsOneWidget);
+    expect(
+      identical(tester.state(find.byType(DiceRollView)), stateBefore),
+      isTrue,
+    );
   });
 
   testWidgets('scales to fit above a 300px keyboard without throwing',
@@ -182,6 +337,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('8'), findsOneWidget);
+    expect(find.text('Roll again'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
   });
 
   testWidgets('renders unscaled in a tall viewport', (tester) async {
