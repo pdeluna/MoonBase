@@ -9,6 +9,7 @@ import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/controllers/game_stage_controller.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/dice_painter.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_animations.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_stage_overlay.dart';
 
@@ -337,14 +338,21 @@ void main() {
       onPlayAgain: (_) {},
       disableAnimations: false,
     );
-    container
-        .read(gameStageControllerProvider.notifier)
-        .revealNow(_localDice());
+    container.read(gameStageControllerProvider.notifier).revealNow(
+          _localDice().copyWith(
+            game: const DiceRollGame(
+              source: GameSource.local,
+              sides: 6,
+              rolls: [1, 2, 3, 4, 5, 6],
+            ),
+          ),
+        );
     await tester.pump();
 
     final stateBefore = tester.state(find.byType(DiceRollView));
+    expect(_dicePainter(tester).scene!.motion.physics, isFalse);
 
-    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
@@ -352,7 +360,8 @@ void main() {
       identical(tester.state(find.byType(DiceRollView)), stateBefore),
       isTrue,
     );
-    expect(find.text('8'), findsOneWidget);
+    expect(_dicePainter(tester).progress.value, 1);
+    expect(find.text('21'), findsOneWidget);
     expect(find.text('Roll again'), findsOneWidget);
 
     await tester.pump(
@@ -365,6 +374,42 @@ void main() {
       identical(tester.state(find.byType(DiceRollView)), stateBefore),
       isTrue,
     );
+  });
+
+  testWidgets('physics throw waits on an empty tray, then plays and settles',
+      (tester) async {
+    final container = await _pumpOverlay(
+      tester,
+      onPlayAgain: (_) {},
+      disableAnimations: false,
+    );
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localDice());
+    await tester.pump();
+    final stateBefore = tester.state(find.byType(DiceRollView));
+    expect(_dicePainter(tester).scene, isNull);
+
+    for (var i = 0; i < 100 && _dicePainter(tester).scene == null; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(_dicePainter(tester).scene!.motion.physics, isTrue);
+
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      identical(tester.state(find.byType(DiceRollView)), stateBefore),
+      isTrue,
+    );
+    expect(_dicePainter(tester).progress.value, 1);
+    await tester.tap(find.text('Roll again'));
+    await tester.pump();
+    expect(container.read(gameStageControllerProvider).current, isNull);
   });
 
   testWidgets('scales to fit above a 300px keyboard without throwing',
@@ -479,3 +524,10 @@ void main() {
 }
 
 void _noopPlayAgain(GameRequest request) {}
+
+DicePainter _dicePainter(WidgetTester tester) => tester
+    .widget<CustomPaint>(find.descendant(
+      of: find.byType(DiceRollView),
+      matching: find.byType(CustomPaint),
+    ))
+    .painter! as DicePainter;

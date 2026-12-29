@@ -1,8 +1,12 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:moonbase_skeleton/core/error_mapper.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/dice_painter.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/dice_physics.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_motion.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_readout.dart';
 
@@ -138,17 +142,26 @@ class _CoinFace extends StatelessWidget {
 
 // ---------------------------------------------------------------- dice
 
+DiceThrow _isolateThrow((String, int, int) args) =>
+    diceThrow(args.$1, args.$2, args.$3);
+
+/// Plays a dice throw on the felt tray. Up to [kPhysicsMaxDice] dice wait
+/// on an empty tray while physics runs off the UI thread, for at most 1 s.
 class DiceRollView extends StatefulWidget {
   const DiceRollView({
     super.key,
     required this.rolls,
     required this.sides,
+    required this.seed,
     required this.animate,
     this.onSettled,
   });
 
   final List<int> rolls;
   final int sides;
+
+  /// The message id: seeds the throw.
+  final String seed;
   final bool animate;
   final VoidCallback? onSettled;
 
@@ -158,17 +171,36 @@ class DiceRollView extends StatefulWidget {
 
 class _DiceRollViewState extends State<DiceRollView>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  );
-
-  // Cosmetic only: the faces shown mid-tumble. The result is widget.rolls.
-  final Random _tumble = Random();
+  late final AnimationController _controller = AnimationController(vsync: this);
+  DiceScene? _scene;
 
   @override
   void initState() {
     super.initState();
+    final count = widget.rolls.length;
+    if (!widget.animate || count > kPhysicsMaxDice) {
+      _play(lightThrow(widget.seed, count, widget.sides));
+    } else {
+      _simulate();
+    }
+  }
+
+  Future<void> _simulate() async {
+    final count = widget.rolls.length;
+    final result = await guard(
+      () => compute(_isolateThrow, (widget.seed, count, widget.sides))
+          .timeout(const Duration(seconds: 1)),
+    );
+    if (!mounted) return;
+    setState(() => _play(result.match(
+          (_) => lightThrow(widget.seed, count, widget.sides),
+          (t) => t,
+        )));
+  }
+
+  void _play(DiceThrow motion) {
+    _scene = DiceScene(motion, widget.rolls, DiceColour.moonstone);
+    _controller.duration = motion.duration;
     _runToEnd(
       _controller,
       animate: widget.animate,
@@ -180,66 +212,22 @@ class _DiceRollViewState extends State<DiceRollView>
   @override
   void dispose() {
     _controller.dispose();
+    _scene?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final settled = _controller.isCompleted;
-        final t = _controller.value;
-        return Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (var i = 0; i < widget.rolls.length; i++)
-              Transform.rotate(
-                angle: settled ? 0 : (1 - t) * 2 * pi * (i.isEven ? 1 : -1),
-                child: _Die(
-                  value: settled
-                      ? widget.rolls[i]
-                      : _tumble.nextInt(widget.sides) + 1,
-                  sides: widget.sides,
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _Die extends StatelessWidget {
-  const _Die({required this.value, required this.sides});
-
-  final int value;
-  final int sides;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      width: 56,
-      height: 56,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            '$value',
-            style: theme.textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w700),
+    return AspectRatio(
+      aspectRatio: kDiceStageAspect,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: DicePainter(
+            scene: _scene,
+            progress: _controller,
+            dark: Theme.of(context).brightness == Brightness.dark,
           ),
-          Text('d$sides', style: theme.textTheme.labelSmall),
-        ],
+        ),
       ),
     );
   }

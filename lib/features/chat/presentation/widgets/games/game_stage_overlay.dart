@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -74,89 +75,111 @@ class _GameStageOverlayState extends ConsumerState<GameStageOverlay> {
       StageRolling() => true,
       StageReveal(:final isMine) => isMine,
     };
+    final margin = MediaQuery.viewInsetsOf(context).bottom > 0 ? 8.0 : 12.0;
+    final dice = entry is StageReveal && entry.game is DiceRollGame;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _dismiss,
       child: ColoredBox(
         color: theme.colorScheme.scrim.withValues(alpha: 0.45),
-        child: Center(
-          child: FittedBox(
-            key: const Key('game-stage-scale'),
-            fit: BoxFit.scaleDown,
-            child: ConstrainedBox(
-              key: const Key('game-stage-card-constraints'),
-              constraints: const BoxConstraints(maxWidth: 340),
-              child: Card(
-                margin: EdgeInsets.all(
-                  MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 24,
-                ),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: mine ? () {} : null,
-                  child: Stack(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: mine ? 48 : 0,
-                              ),
-                              child: _StageHeader(entry: entry),
-                            ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              height: 260,
-                              child: Center(child: _stageBody(entry, animate)),
-                            ),
-                            if (entry is StageReveal)
-                              IgnorePointer(
-                                ignoring: !settled,
-                                child: AnimatedOpacity(
-                                  opacity: settled ? 1 : 0,
-                                  duration: const Duration(milliseconds: 250),
-                                  child: _Readout(
-                                    reveal: entry,
-                                    onPlayAgain: () {
-                                      if (!_stillCurrent(entry.id)) return;
-                                      _dismiss();
-                                      widget.onPlayAgain(
-                                        requestFromGame(entry.game),
-                                      );
-                                    },
+        child: LayoutBuilder(builder: (context, box) {
+          final width = min(340.0, box.maxWidth - 2 * margin);
+          return Center(
+            child: FittedBox(
+              key: const Key('game-stage-scale'),
+              fit: BoxFit.scaleDown,
+              child: ConstrainedBox(
+                key: const Key('game-stage-card-constraints'),
+                constraints: BoxConstraints(maxWidth: width + 2 * margin),
+                child: Card(
+                  margin: EdgeInsets.all(margin),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: mine ? () {} : null,
+                    child: Stack(
+                      children: [
+                        SizedBox(
+                          width: width,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: mine ? 20 + 28 : 20,
                                   ),
+                                  child: _StageHeader(entry: entry),
                                 ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (mine)
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          child: IconButton(
-                            tooltip: 'Close',
-                            onPressed: () {
-                              if (!_stillCurrent(entry.id)) return;
-                              _dismiss();
-                            },
-                            icon: Icon(
-                              Icons.close,
-                              size: 20,
-                              color: theme.colorScheme.onSurfaceVariant,
+                                const SizedBox(height: 16),
+                                if (dice)
+                                  _stageBody(entry, animate)
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 20),
+                                    child: SizedBox(
+                                      height: 260,
+                                      child: Center(
+                                        child: _stageBody(entry, animate),
+                                      ),
+                                    ),
+                                  ),
+                                if (entry is StageReveal)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 20),
+                                    child: IgnorePointer(
+                                      ignoring: !settled,
+                                      child: AnimatedOpacity(
+                                        opacity: settled ? 1 : 0,
+                                        duration:
+                                            const Duration(milliseconds: 250),
+                                        child: _Readout(
+                                          reveal: entry,
+                                          onPlayAgain: () {
+                                            if (!_stillCurrent(entry.id)) {
+                                              return;
+                                            }
+                                            _dismiss();
+                                            widget.onPlayAgain(
+                                              requestFromGame(entry.game),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),
-                    ],
+                        if (mine)
+                          Positioned(
+                            top: 0,
+                            right: 0,
+                            child: IconButton(
+                              tooltip: 'Close',
+                              onPressed: () {
+                                if (!_stillCurrent(entry.id)) return;
+                                _dismiss();
+                              },
+                              icon: Icon(
+                                Icons.close,
+                                size: 20,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
   }
@@ -184,6 +207,7 @@ class _GameStageOverlayState extends ConsumerState<GameStageOverlay> {
               key: key,
               rolls: rolls,
               sides: sides,
+              seed: entry.message.id.value,
               animate: animate,
               onSettled: settle,
             ),

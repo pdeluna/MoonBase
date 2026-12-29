@@ -244,7 +244,8 @@ DieShape _buildShape(int sides) {
         [0, 0, -h],
       ];
       for (var i = 0; i < 10; i++) {
-        verts.add([cos(i * pi / 5), sin(i * pi / 5), i.isOdd ? c : -c]);
+        final z = i.isOdd ? c : -c;
+        verts.add([cos(i * pi / 5), sin(i * pi / 5), z]);
       }
     case 12:
       for (final x in s) {
