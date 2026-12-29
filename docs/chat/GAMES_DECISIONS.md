@@ -11,3 +11,5 @@ Living log for the chat games (coin, dice, pick). Stored shape: [`../FIRESTORE_S
 | D3 | Felt tray, one throw style and one 27° camera. No settings for these. |
 | D4 | **No blur in per-frame drawing.** Shadows and the tray rim are layered plain fills and strokes, and each die's faces are one `drawVertices` call. Night sky draws no stars above 5 dice. |
 | D5 | **Parked — sound and haptics.** Un-park when the family asks for them. |
+| D6 | **Dice colour is per phone.** Picked in the Toybox dice panel and saved in SharedPreferences (`chat.diceColour`). This phone draws every die in it, including other members' rolls. Moonstone when missing or unknown. |
+| D7 | **Parked — my colour on everyone's phone.** Un-park when the family asks for it. |

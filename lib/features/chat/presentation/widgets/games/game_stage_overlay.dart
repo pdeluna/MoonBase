@@ -8,6 +8,7 @@ import 'package:moonbase_skeleton/features/auth/presentation/providers/member_pr
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/controllers/game_stage_controller.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/dice_colour_providers.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_animations.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_readout.dart';
 
@@ -203,13 +204,16 @@ class _GameStageOverlayState extends ConsumerState<GameStageOverlay> {
               animate: animate,
               onSettled: settle,
             ),
-          DiceRollGame(:final rolls, :final sides) => DiceRollView(
+          DiceRollGame(:final rolls, :final sides) => Consumer(
               key: key,
-              rolls: rolls,
-              sides: sides,
-              seed: entry.message.id.value,
-              animate: animate,
-              onSettled: settle,
+              builder: (context, ref, _) => DiceRollView(
+                rolls: rolls,
+                sides: sides,
+                seed: entry.message.id.value,
+                animate: animate,
+                colour: ref.watch(diceColourProvider),
+                onSettled: settle,
+              ),
             ),
           PickGame(:final options, :final index) => PickWheelView(
               key: key,

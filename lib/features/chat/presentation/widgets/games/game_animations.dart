@@ -154,10 +154,12 @@ class DiceRollView extends StatefulWidget {
     required this.sides,
     required this.seed,
     required this.animate,
+    required this.colour,
     this.onSettled,
   });
 
   final List<int> rolls;
+  final DiceColour colour;
   final int sides;
 
   /// The message id: seeds the throw.
@@ -198,8 +200,18 @@ class _DiceRollViewState extends State<DiceRollView>
         )));
   }
 
+  @override
+  void didUpdateWidget(DiceRollView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final scene = _scene;
+    if (scene != null && scene.colour != widget.colour) {
+      _scene = DiceScene(scene.motion, widget.rolls, widget.colour);
+      scene.dispose();
+    }
+  }
+
   void _play(DiceThrow motion) {
-    _scene = DiceScene(motion, widget.rolls, DiceColour.moonstone);
+    _scene = DiceScene(motion, widget.rolls, widget.colour);
     _controller.duration = motion.duration;
     _runToEnd(
       _controller,

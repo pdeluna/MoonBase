@@ -1,13 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:moonbase_skeleton/core/di/providers.dart';
+import 'package:moonbase_skeleton/features/chat/data/dice_colour_prefs.dart';
 
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/dice_colour_providers.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/dice_painter.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/toybox_sheet.dart';
 
 void main() {
+  late SharedPreferences prefs;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
+
+  Widget app(Widget child) => ProviderScope(
+        overrides: [sharedPrefsProvider.overrideWithValue(prefs)],
+        child: child,
+      );
+
   Future<GameRequest?> openToybox(WidgetTester tester) async {
     GameRequest? result;
-    await tester.pumpWidget(
+    await tester.pumpWidget(app(
       MaterialApp(
         home: Scaffold(
           body: Builder(
@@ -20,7 +39,7 @@ void main() {
           ),
         ),
       ),
-    );
+    ));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     return result;
@@ -29,7 +48,7 @@ void main() {
   testWidgets('dice: more dice twice, d20, Roll → DiceRollRequest(3, 20)',
       (tester) async {
     GameRequest? result;
-    await tester.pumpWidget(
+    await tester.pumpWidget(app(
       MaterialApp(
         home: Scaffold(
           body: Builder(
@@ -42,7 +61,7 @@ void main() {
           ),
         ),
       ),
-    );
+    ));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
@@ -87,7 +106,7 @@ void main() {
 
   testWidgets('pick normalizes options on Spin', (tester) async {
     GameRequest? result;
-    await tester.pumpWidget(
+    await tester.pumpWidget(app(
       MaterialApp(
         home: Scaffold(
           body: Builder(
@@ -100,7 +119,7 @@ void main() {
           ),
         ),
       ),
-    );
+    ));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
@@ -172,6 +191,46 @@ void main() {
           .hasFocus,
       isFalse,
     );
+  });
+
+  testWidgets('tapping a dice colour selects and saves it', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openToybox(tester);
+    await tester.tap(find.text('Dice'));
+    await tester.pumpAndSettle();
+
+    final casino = find.bySemanticsLabel(DiceColour.casino.label);
+    expect(tester.getSize(casino), const Size(48, 48));
+    await tester.tap(casino);
+    await tester.pump();
+
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(ToyboxSheet)));
+    expect(container.read(diceColourProvider), DiceColour.casino);
+    expect(prefs.getString(diceColourKey), DiceColour.casino.name);
+    expect(tester.getSemantics(casino), containsSemantics(isSelected: true));
+    semantics.dispose();
+  });
+
+  testWidgets('dice panel fits a small screen with the keyboard open',
+      (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+    await openToybox(tester);
+    await tester.tap(find.text('Dice'));
+    await tester.pumpAndSettle();
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dice colour'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Roll'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(find.text('Roll')).bottom, lessThan(640 - 260));
   });
 
   testWidgets('Back returns to the menu', (tester) async {

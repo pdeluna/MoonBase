@@ -222,9 +222,9 @@ class DiceScene {
 
 class _Camera {
   _Camera(Size size)
-      : scale = size.width / 3.4,
-        cx = size.width / 2,
-        cy = size.height * .525;
+      : this.at(size.width / 3.4, size.width / 2, size.height * .525);
+
+  _Camera.at(this.scale, this.cx, this.cy);
 
   final double scale, cx, cy;
 
@@ -282,7 +282,6 @@ class DicePainter extends CustomPainter {
   final Animation<double> progress;
   final bool dark;
 
-  final Paint _fill = Paint();
   final Paint _shadow = Paint();
 
   static (Size, bool, ui.Picture)? _tray;
@@ -438,208 +437,252 @@ class DicePainter extends CustomPainter {
     }
   }
 
-  void _paintDie(
-    Canvas canvas,
-    _Camera cam,
-    DiceScene s,
-    Vec d,
-    Mat m,
-    DieNumbering num,
-  ) {
-    final shape = s.shape;
-    final fin = s.colour;
-    final r = s.motion.radius;
-    final px = r * cam.scale;
-    final glass = fin.glass;
-
-    Vec place(Vec v) => vAdd(d, vMul(mApply(m, v), r));
-
-    final bevels = <(_Poly, Vec, Vec)>[];
-    final flats = <(_Poly, Vec, Vec)>[];
-    final positions = s._positions;
-    final colours = s._colours;
-    var count = 0;
-
-    void vertex(Offset p, int argb) {
-      positions[count * 2] = p.dx;
-      positions[count * 2 + 1] = p.dy;
-      colours[count++] = argb;
-    }
-
-    void face(_Poly q, Vec n, Vec o, {bool back = false}) {
-      final view = vUnit(vSub(_eye, o));
-      final half = vUnit(vAdd(_light, view));
-      final diffuse = max(0.0, vDot(n, _light));
-      final bounce = .16 * max(0.0, -n[2] * .5 + .5);
-      final l = .2 + .72 * diffuse + bounce;
-      final soft = q.face < 0;
-      var col = l < .62
-          ? _mix(fin.lo, fin.base, l / .62)
-          : _mix(fin.base, fin.hi, (l - .62) * 1.15);
-      final sp = pow(max(0.0, vDot(n, half)), soft ? 22 : 60) * fin.spec;
-      col = _mix(col, Colors.white, min(.85, sp * (soft ? .75 : .5)));
-      final pts = [for (final p in q.points) cam.project(place(p))];
-      if (back || soft) {
-        final argb = (back ? _mix(col, fin.hi, .25) : col).toARGB32();
-        for (var i = 1; i < pts.length - 1; i++) {
-          vertex(pts[0], argb);
-          vertex(pts[i], argb);
-          vertex(pts[i + 1], argb);
-        }
-        return;
-      }
-      final along = vSub(_light, vMul(n, vDot(_light, n)));
-      final from = cam.project(vAdd(o, vMul(along, r * .8)));
-      final c = cam.project(o);
-      final axis = c - from;
-      final len2 = axis.distanceSquared;
-      final a = glass ?? 1;
-      final end = glass != null ? fin.hi : fin.lo;
-      final mid = col.withValues(alpha: a).toARGB32();
-      int shade(Offset p) {
-        final t = len2 == 0
-            ? 0.0
-            : (((p.dx - c.dx) * axis.dx + (p.dy - c.dy) * axis.dy) / len2)
-                .clamp(-1.0, 1.0);
-        final shaded =
-            t < 0 ? _mix(col, fin.hi, -.24 * t) : _mix(col, end, .2 * t);
-        return shaded.withValues(alpha: a).toARGB32();
-      }
-
-      final shades = [for (final p in pts) shade(p)];
-      for (var i = 0; i < pts.length; i++) {
-        final j = (i + 1) % pts.length;
-        vertex(c, mid);
-        vertex(pts[i], shades[i]);
-        vertex(pts[j], shades[j]);
-      }
-    }
-
-    for (final q in s._polys) {
-      final n = mApply(m, q.normal);
-      final o = place(q.centre);
-      final vis = vDot(n, vSub(_eye, o));
-      if (vis > 0) {
-        (q.face < 0 ? bevels : flats).add((q, n, o));
-      } else if (vis < 0 && glass != null) {
-        face(q, n, o, back: true);
-      }
-    }
-    for (final (q, n, o) in bevels) {
-      face(q, n, o);
-    }
-    for (final (q, n, o) in flats) {
-      face(q, n, o);
-    }
-    final vertices = ui.Vertices.raw(
-      ui.VertexMode.triangles,
-      Float32List.sublistView(positions, 0, count * 2),
-      colors: Int32List.sublistView(colours, 0, count),
-    );
-    canvas.drawVertices(vertices, BlendMode.dst, _fill..color = Colors.white);
-    vertices.dispose();
-
-    void text(int value, double z) {
-      final size = z * px;
-      final k = size / DiceScene._glyphSize;
-      void put(TextPainter g, Color color, double dy) {
-        final baseline =
-            g.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-        canvas
-          ..save()
-          ..translate(-g.width * k / 2, size * .36 + dy - baseline * k)
-          ..scale(k);
-        g.paint(canvas, Offset.zero);
-        canvas.restore();
-        if (value == 6 || value == 9) {
-          canvas.drawRect(
-            Rect.fromLTWH(-size * .24, size * .45 + dy, size * .48, size * .07),
-            _fill..color = color,
-          );
-        }
-      }
-
-      put(s._glint[value]!, fin.glint, px * .018);
-      put(s._ink[value]!, fin.ink, 0);
-    }
-
-    for (final (q, _, _) in flats) {
-      final i = q.face;
-      final sf = shape.faces[i];
-      void on(Vec at, Vec up, VoidCallback draw) {
-        const e = .02;
-        final right = vCross(up, sf.normal);
-        final o = cam.project(place(at));
-        final x = cam.project(place(vAdd(at, vMul(right, e))));
-        final y = cam.project(place(vSub(at, vMul(up, e))));
-        final k = 1 / (e * px);
-        canvas
-          ..save()
-          ..transform(Matrix4(
-            (x.dx - o.dx) * k,
-            (x.dy - o.dy) * k,
-            0,
-            0,
-            (y.dx - o.dx) * k,
-            (y.dy - o.dy) * k,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            o.dx,
-            o.dy,
-            0,
-            1,
-          ).storage);
-        draw();
-        canvas.restore();
-      }
-
-      if (s._stars.isNotEmpty) {
-        on(sf.centre, shape.tops[i], () {
-          for (final (alpha, at, rad) in s._stars[i]) {
-            canvas.drawCircle(
-              at * px,
-              rad * px,
-              _fill..color = Colors.white.withValues(alpha: alpha),
-            );
-          }
-        });
-      }
-      if (shape.sides == 6) {
-        on(sf.centre, num.tops[i], () {
-          for (final (x, y) in _pips[num.labels[i]]!) {
-            final at = Offset(x * .29 * px, y * .29 * px);
-            canvas
-              ..drawCircle(
-                at.translate(0, px * .016),
-                .098 * px,
-                _fill..color = fin.glint,
-              )
-              ..drawCircle(at, .098 * px, _fill..color = fin.ink);
-          }
-        });
-      } else if (shape.sides == 4) {
-        for (final v in sf.vertices) {
-          final up = vUnit(vSub(shape.vertices[v], sf.centre));
-          on(
-            vAdd(sf.centre, vMul(up, .44)),
-            up,
-            () => text(num.labels[v], _textSize[4]!),
-          );
-        }
-      } else {
-        final value = num.labels[i];
-        final z = _textSize[shape.sides]! *
-            (value > 9 && shape.sides == 10 ? .85 : 1);
-        on(sf.centre, num.tops[i], () => text(value, z));
-      }
-    }
-  }
-
   @override
   bool shouldRepaint(DicePainter old) =>
       old.scene != scene || old.dark != dark || old.progress != progress;
+}
+
+final Paint _fill = Paint();
+
+void _paintDie(
+  Canvas canvas,
+  _Camera cam,
+  DiceScene s,
+  Vec d,
+  Mat m,
+  DieNumbering num,
+) {
+  final shape = s.shape;
+  final fin = s.colour;
+  final r = s.motion.radius;
+  final px = r * cam.scale;
+  final glass = fin.glass;
+
+  Vec place(Vec v) => vAdd(d, vMul(mApply(m, v), r));
+
+  final bevels = <(_Poly, Vec, Vec)>[];
+  final flats = <(_Poly, Vec, Vec)>[];
+  final positions = s._positions;
+  final colours = s._colours;
+  var count = 0;
+
+  void vertex(Offset p, int argb) {
+    positions[count * 2] = p.dx;
+    positions[count * 2 + 1] = p.dy;
+    colours[count++] = argb;
+  }
+
+  void face(_Poly q, Vec n, Vec o, {bool back = false}) {
+    final view = vUnit(vSub(_eye, o));
+    final half = vUnit(vAdd(_light, view));
+    final diffuse = max(0.0, vDot(n, _light));
+    final bounce = .16 * max(0.0, -n[2] * .5 + .5);
+    final l = .2 + .72 * diffuse + bounce;
+    final soft = q.face < 0;
+    var col = l < .62
+        ? _mix(fin.lo, fin.base, l / .62)
+        : _mix(fin.base, fin.hi, (l - .62) * 1.15);
+    final sp = pow(max(0.0, vDot(n, half)), soft ? 22 : 60) * fin.spec;
+    col = _mix(col, Colors.white, min(.85, sp * (soft ? .75 : .5)));
+    final pts = [for (final p in q.points) cam.project(place(p))];
+    if (back || soft) {
+      final argb = (back ? _mix(col, fin.hi, .25) : col).toARGB32();
+      for (var i = 1; i < pts.length - 1; i++) {
+        vertex(pts[0], argb);
+        vertex(pts[i], argb);
+        vertex(pts[i + 1], argb);
+      }
+      return;
+    }
+    final along = vSub(_light, vMul(n, vDot(_light, n)));
+    final from = cam.project(vAdd(o, vMul(along, r * .8)));
+    final c = cam.project(o);
+    final axis = c - from;
+    final len2 = axis.distanceSquared;
+    final a = glass ?? 1;
+    final end = glass != null ? fin.hi : fin.lo;
+    final mid = col.withValues(alpha: a).toARGB32();
+    int shade(Offset p) {
+      final t = len2 == 0
+          ? 0.0
+          : (((p.dx - c.dx) * axis.dx + (p.dy - c.dy) * axis.dy) / len2)
+              .clamp(-1.0, 1.0);
+      final shaded =
+          t < 0 ? _mix(col, fin.hi, -.24 * t) : _mix(col, end, .2 * t);
+      return shaded.withValues(alpha: a).toARGB32();
+    }
+
+    final shades = [for (final p in pts) shade(p)];
+    for (var i = 0; i < pts.length; i++) {
+      final j = (i + 1) % pts.length;
+      vertex(c, mid);
+      vertex(pts[i], shades[i]);
+      vertex(pts[j], shades[j]);
+    }
+  }
+
+  for (final q in s._polys) {
+    final n = mApply(m, q.normal);
+    final o = place(q.centre);
+    final vis = vDot(n, vSub(_eye, o));
+    if (vis > 0) {
+      (q.face < 0 ? bevels : flats).add((q, n, o));
+    } else if (vis < 0 && glass != null) {
+      face(q, n, o, back: true);
+    }
+  }
+  for (final (q, n, o) in bevels) {
+    face(q, n, o);
+  }
+  for (final (q, n, o) in flats) {
+    face(q, n, o);
+  }
+  final vertices = ui.Vertices.raw(
+    ui.VertexMode.triangles,
+    Float32List.sublistView(positions, 0, count * 2),
+    colors: Int32List.sublistView(colours, 0, count),
+  );
+  canvas.drawVertices(vertices, BlendMode.dst, _fill..color = Colors.white);
+  vertices.dispose();
+
+  void text(int value, double z) {
+    final size = z * px;
+    final k = size / DiceScene._glyphSize;
+    void put(TextPainter g, Color color, double dy) {
+      final baseline =
+          g.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+      canvas
+        ..save()
+        ..translate(-g.width * k / 2, size * .36 + dy - baseline * k)
+        ..scale(k);
+      g.paint(canvas, Offset.zero);
+      canvas.restore();
+      if (value == 6 || value == 9) {
+        canvas.drawRect(
+          Rect.fromLTWH(-size * .24, size * .45 + dy, size * .48, size * .07),
+          _fill..color = color,
+        );
+      }
+    }
+
+    put(s._glint[value]!, fin.glint, px * .018);
+    put(s._ink[value]!, fin.ink, 0);
+  }
+
+  for (final (q, _, _) in flats) {
+    final i = q.face;
+    final sf = shape.faces[i];
+    void on(Vec at, Vec up, VoidCallback draw) {
+      const e = .02;
+      final right = vCross(up, sf.normal);
+      final o = cam.project(place(at));
+      final x = cam.project(place(vAdd(at, vMul(right, e))));
+      final y = cam.project(place(vSub(at, vMul(up, e))));
+      final k = 1 / (e * px);
+      canvas
+        ..save()
+        ..transform(Matrix4(
+          (x.dx - o.dx) * k,
+          (x.dy - o.dy) * k,
+          0,
+          0,
+          (y.dx - o.dx) * k,
+          (y.dy - o.dy) * k,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          o.dx,
+          o.dy,
+          0,
+          1,
+        ).storage);
+      draw();
+      canvas.restore();
+    }
+
+    if (s._stars.isNotEmpty) {
+      on(sf.centre, shape.tops[i], () {
+        for (final (alpha, at, rad) in s._stars[i]) {
+          canvas.drawCircle(
+            at * px,
+            rad * px,
+            _fill..color = Colors.white.withValues(alpha: alpha),
+          );
+        }
+      });
+    }
+    if (shape.sides == 6) {
+      on(sf.centre, num.tops[i], () {
+        for (final (x, y) in _pips[num.labels[i]]!) {
+          final at = Offset(x * .29 * px, y * .29 * px);
+          canvas
+            ..drawCircle(
+              at.translate(0, px * .016),
+              .098 * px,
+              _fill..color = fin.glint,
+            )
+            ..drawCircle(at, .098 * px, _fill..color = fin.ink);
+        }
+      });
+    } else if (shape.sides == 4) {
+      for (final v in sf.vertices) {
+        final up = vUnit(vSub(shape.vertices[v], sf.centre));
+        on(
+          vAdd(sf.centre, vMul(up, .44)),
+          up,
+          () => text(num.labels[v], _textSize[4]!),
+        );
+      }
+    } else {
+      final value = num.labels[i];
+      final z =
+          _textSize[shape.sides]! * (value > 9 && shape.sides == 10 ? .85 : 1);
+      on(sf.centre, num.tops[i], () => text(value, z));
+    }
+  }
+}
+
+/// Paints one d6 in [colour] with no tray, filling the given size.
+class DieSwatchPainter extends CustomPainter {
+  DieSwatchPainter(this.colour);
+
+  final DiceColour colour;
+
+  static final DiceThrow _pose = () {
+    final shape = DieShape.of(6);
+    final up = shape.up.indexWhere((u) => u[2] > .9);
+    const turn = .5;
+    return DiceThrow(
+      sides: 6,
+      radius: 1,
+      frames: [
+        [
+          [0, 0, 0, cos(turn / 2), 0, 0, sin(turn / 2)],
+        ],
+      ],
+      up: [up],
+      physics: false,
+      tries: 0,
+    );
+  }();
+
+  static final Map<DiceColour, DiceScene> _scenes = {};
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scene = _scenes[colour] ??= DiceScene(_pose, const [5], colour);
+    final cam = _Camera.at(
+      size.shortestSide / 2.1,
+      size.width / 2,
+      size.height / 2,
+    );
+    final pose = _pose.frames.first.first;
+    _paintDie(canvas, cam, scene, pose, poseMatrix(pose), scene.numbering[0]);
+  }
+
+  @override
+  bool shouldRepaint(DieSwatchPainter old) => old.colour != colour;
 }

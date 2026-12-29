@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/game_limits.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/dice_colour_providers.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/dice_painter.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_readout.dart';
 
 /// Toybox: pick a game, set it up, and get back a **normalized**
@@ -192,6 +195,8 @@ class _ToyboxSheetState extends State<ToyboxSheet> {
               ),
           ],
         ),
+        const SizedBox(height: 12),
+        const _DiceColourPicker(),
       ],
     );
   }
@@ -230,6 +235,58 @@ class _ToyboxSheetState extends State<ToyboxSheet> {
               label: const Text('Add option'),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _DiceColourPicker extends ConsumerWidget {
+  const _DiceColourPicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(diceColourProvider);
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Dice colour'),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            for (final colour in DiceColour.values)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Semantics(
+                  button: true,
+                  selected: colour == selected,
+                  label: colour.label,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () =>
+                        ref.read(diceColourProvider.notifier).set(colour),
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color:
+                            colour == selected ? scheme.primaryContainer : null,
+                        border: Border.all(
+                          color: colour == selected
+                              ? scheme.primary
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                      child: CustomPaint(painter: DieSwatchPainter(colour)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
