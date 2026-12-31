@@ -82,6 +82,54 @@ void main() {
         reason: 'closed on success');
   });
 
+  testWidgets('turning All day off starts at the next full hour after today',
+      (tester) async {
+    EventInput? submitted;
+    final allDay = CalendarEvent(
+      id: 'e3'.eid,
+      baseId: kBase.id,
+      title: 'Picnic',
+      startAt: DateTime.utc(2026, 9, 27, 12),
+      allDay: true,
+      createdBy: kMember,
+      createdAt: kToday.toUtc(),
+      updatedAt: kToday.toUtc(),
+    );
+    await openEditor(tester, existing: allDay, onSubmit: (i) async {
+      submitted = i;
+      return null;
+    });
+    await tester.tap(find.byKey(EventEditorSheet.allDayKey));
+    await tester.pump();
+    await tester.tap(find.byKey(EventEditorSheet.saveKey));
+    await tester.pumpAndSettle();
+    expect(submitted!.startAt, DateTime(2026, 9, 27, 13).toUtc());
+    expect(submitted!.allDay, isFalse);
+  });
+
+  testWidgets('timed submit keeps the picked local start', (tester) async {
+    EventInput? submitted;
+    final start = DateTime(2026, 9, 27, 13).toUtc();
+    final timed = CalendarEvent(
+      id: 'e2'.eid,
+      baseId: kBase.id,
+      title: 'Dinner',
+      startAt: start,
+      allDay: false,
+      createdBy: kMember,
+      createdAt: start,
+      updatedAt: start,
+    );
+    await openEditor(tester, existing: timed, onSubmit: (i) async {
+      submitted = i;
+      return null;
+    });
+    await tester.tap(find.byKey(EventEditorSheet.saveKey));
+    await tester.pumpAndSettle();
+    expect(submitted!.startAt, start);
+    expect(submitted!.allDay, isFalse);
+  });
+
   testWidgets('end before start is rejected client-side', (tester) async {
     var calls = 0;
     final start = DateTime(2026, 9, 27, 13).toUtc();
@@ -116,13 +164,13 @@ void main() {
   });
 
   testWidgets(
-      'all-day submit builds a local-midnight UTC start with null end; failure keeps sheet open',
+      'all-day submit builds a 12:00 UTC start with null end; failure keeps sheet open',
       (tester) async {
     var calls = 0;
     await openEditor(tester, onSubmit: (i) async {
       calls++;
       expect(i.allDay, isTrue);
-      expect(i.startAt, DateTime(2026, 9, 27).toUtc());
+      expect(i.startAt, DateTime.utc(2026, 9, 27, 12));
       expect(i.endAt, isNull);
       expect(i.title, 'Picnic');
       return const NetworkFailure('Offline');
