@@ -199,5 +199,19 @@ void main() {
       expect(sections[1].events.map((e) => e.title), ['early', 'late']);
       expect(sections[2].isEmpty, isTrue);
     });
+
+    test('all-day events come before timed ones on the same day', () {
+      final early = eventBy(kMember,
+          id: 'a', start: DateTime(2026, 9, 27, 1), title: 'early');
+      final allDay = eventBy(kMember,
+          id: 'b', start: DateTime.utc(2026, 9, 27, 12), title: 'all day');
+      final feed = CalendarFeed(
+        events: [early, allDay.copyWith(allDay: true)],
+        freshness: CalendarFreshness.live,
+      );
+      final sections = groupByDay(
+          feed, const CalendarWindow(pastDays: 0, futureDays: 0), kToday);
+      expect(sections.single.events.map((e) => e.title), ['all day', 'early']);
+    });
   });
 }

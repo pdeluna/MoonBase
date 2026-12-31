@@ -4,6 +4,9 @@ import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
 import 'package:moonbase_skeleton/features/calendar/data/repositories/calendar_repository_impl.dart';
+import 'package:moonbase_skeleton/features/calendar/domain/all_day.dart';
+import 'package:moonbase_skeleton/features/calendar/domain/entities/event_input.dart';
+import 'package:moonbase_skeleton/features/calendar/domain/usecases/event_input_validation.dart';
 import 'package:moonbase_skeleton/features/calendar/domain/entities/calendar_event.dart';
 import 'package:moonbase_skeleton/features/calendar/domain/entities/calendar_permissions.dart';
 import 'package:moonbase_skeleton/features/calendar/domain/entities/calendar_settings.dart';
@@ -17,6 +20,33 @@ import 'package:moonbase_skeleton/features/calendar/domain/usecases/update_event
 import '../../../../test_utils/fakes_calendar.dart';
 
 void main() {
+  test('allDayStartAt is 12:00 UTC on the date, whatever the input time', () {
+    expect(
+      allDayStartAt(DateTime(2026, 9, 27, 23, 59)),
+      DateTime.utc(2026, 9, 27, 12),
+    );
+    expect(
+      allDayStartAt(DateTime.utc(2026, 9, 27)),
+      DateTime.utc(2026, 9, 27, 12),
+    );
+  });
+
+  test('all-day events on the first and last window day pass validation', () {
+    const window = CalendarWindow.defaults;
+    for (final day in [DateTime(2026, 9, 20), DateTime(2026, 10, 27)]) {
+      final allDay = EventInput(
+        title: 'Picnic',
+        startAt: allDayStartAt(day),
+        allDay: true,
+      );
+      expect(
+        validateEventInput(allDay, window: window, today: kToday),
+        isNull,
+        reason: '$day',
+      );
+    }
+  });
+
   late InMemoryCalendarDataSource ds;
   late CalendarRepositoryImpl repo;
 

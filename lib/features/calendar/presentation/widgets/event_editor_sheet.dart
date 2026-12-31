@@ -3,6 +3,7 @@ import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/core/presentation/failure_snackbar.dart';
 import 'package:moonbase_skeleton/core/presentation/unfocus_on_tap_outside.dart';
 import 'package:moonbase_skeleton/core/validators.dart';
+import 'package:moonbase_skeleton/features/calendar/domain/all_day.dart';
 import 'package:moonbase_skeleton/features/calendar/domain/entities/calendar_event.dart';
 import 'package:moonbase_skeleton/features/calendar/domain/entities/calendar_window.dart';
 import 'package:moonbase_skeleton/features/calendar/domain/entities/event_input.dart';
@@ -93,12 +94,13 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
   int _minutes(TimeOfDay t) => t.hour * 60 + t.minute;
 
   EventInput _buildInput() {
-    final startAt = _allDay ? _date : _combine(_date, _start);
+    final startAt =
+        _allDay ? allDayStartAt(_date) : _combine(_date, _start).toUtc();
     final end = _end;
     final endAt = (_allDay || end == null) ? null : _combine(_date, end);
     return EventInput(
       title: _title.text,
-      startAt: startAt.toUtc(),
+      startAt: startAt,
       endAt: endAt?.toUtc(),
       allDay: _allDay,
       notes: _notes.text,

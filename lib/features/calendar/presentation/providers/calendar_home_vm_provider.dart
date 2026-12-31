@@ -69,6 +69,7 @@ final calendarHomeVmProvider = Provider<CalendarHomeVM>((ref) {
 
 /// One [DaySection] per local day of [window] around [today], ascending.
 /// Events fall into the section of their **device-local** start date.
+/// Within a day, all-day events come first, then `startAt`, then `createdAt`.
 List<DaySection> groupByDay(
   CalendarFeed feed,
   CalendarWindow window,
@@ -78,6 +79,13 @@ List<DaySection> groupByDay(
   final byDay = <DayKey, List<CalendarEvent>>{};
   for (final e in feed.events) {
     (byDay[DayKey.fromLocal(e.startAt)] ??= []).add(e);
+  }
+  for (final events in byDay.values) {
+    events.sort((a, b) {
+      if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
+      final byStart = a.startAt.compareTo(b.startAt);
+      return byStart != 0 ? byStart : a.createdAt.compareTo(b.createdAt);
+    });
   }
   final first = todayKey.addDays(-window.pastDays);
   return List<DaySection>.generate(window.totalDays, (i) {

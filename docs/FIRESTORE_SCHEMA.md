@@ -254,7 +254,7 @@ The message id is the client's per-tap `requestId` (UUID v4), so a retry can nev
 | Field | Type | Notes |
 |-------|------|--------|
 | `title` | string | **1–80** chars (rules + Dart `kEventTitleMaxLen`) |
-| `startAt` | timestamp | **UTC** instant. All-day events store local midnight of the chosen day converted to UTC. |
+| `startAt` | timestamp | **UTC** instant. All-day events store **12:00 UTC** on the chosen date, the same calendar date from UTC-12 to UTC+11. Older all-day events store local midnight of the creating phone. |
 | `endAt` | timestamp \| null | Optional; when present must be `>= startAt`. Single-day events only (MVP). |
 | `allDay` | bool | Required |
 | `notes` | string \| null | Optional; **≤ 500** chars (rules + Dart `kEventNotesMaxLen`) |
@@ -703,7 +703,7 @@ No ownership transfer; no last-owner-leave. Owner cannot use the self-remove bra
 
 ### Calendar — Home grid, window, creation policy (2026-09-27)
 
-**ADR:** The Home tab of a base draws a **week/month grid** (custom widgets over the same feed — no third-party calendar package, no `intl` — `MaterialLocalizations` formats dates) of events inside a **rolling window** the owner configures: `pastDays`/`futureDays`, defaults **7 / 30**, each clamped **0–365**. The week/month control only changes drawing; it does not change the saved window. Events are single-day with optional end time; caps **title 80 / notes 500**. Times are stored **UTC** and displayed **device-local**; there is no per-base time zone (all-day events store local midnight → UTC, so a member in a different zone may see the day shift — accepted for a family app on one home network).
+**ADR:** The Home tab of a base draws a **week/month grid** (custom widgets over the same feed — no third-party calendar package, no `intl` — `MaterialLocalizations` formats dates) of events inside a **rolling window** the owner configures: `pastDays`/`futureDays`, defaults **7 / 30**, each clamped **0–365**. The week/month control only changes drawing; it does not change the saved window. Events are single-day with optional end time; caps **title 80 / notes 500**. Times are stored **UTC** and displayed **device-local**; there is no per-base time zone. All-day events store 12:00 UTC on the chosen date, so the date holds across the family's time zones. All-day events saved before that change store the creating phone's local midnight and can show a day off in another zone until someone saves them again.
 
 **Who may create:** `settings/calendar.eventCreation` — `members` (default) or `owner`. The policy gates **creation only**; a member may still edit/delete their **own** earlier events under `owner` (author rule unchanged). UI derives FAB visibility from `CalendarSettings.canCreate(user, base)`; the `CreateEvent` use case re-checks the same object; rules enforce it independently via `mayCreateEvent()` (+1 `get()` on the settings doc per create — create-only, accepted).
 
