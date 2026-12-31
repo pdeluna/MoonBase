@@ -71,8 +71,8 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
         ? DateTime(startLocal.year, startLocal.month, startLocal.day)
         : DateTime(seeded.year, seeded.month, seeded.day);
     _allDay = e?.allDay ?? false;
-    _start = e == null
-        ? _roundToNextHour(TimeOfDay.fromDateTime(startLocal))
+    _start = e == null || e.allDay
+        ? _roundToNextHour(TimeOfDay.fromDateTime(widget.today.toLocal()))
         : TimeOfDay.fromDateTime(startLocal);
     final endLocal = e?.endAt?.toLocal();
     _end = endLocal == null ? null : TimeOfDay.fromDateTime(endLocal);

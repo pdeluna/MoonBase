@@ -82,6 +82,31 @@ void main() {
         reason: 'closed on success');
   });
 
+  testWidgets('turning All day off starts at the next full hour after today',
+      (tester) async {
+    EventInput? submitted;
+    final allDay = CalendarEvent(
+      id: 'e3'.eid,
+      baseId: kBase.id,
+      title: 'Picnic',
+      startAt: DateTime.utc(2026, 9, 27, 12),
+      allDay: true,
+      createdBy: kMember,
+      createdAt: kToday.toUtc(),
+      updatedAt: kToday.toUtc(),
+    );
+    await openEditor(tester, existing: allDay, onSubmit: (i) async {
+      submitted = i;
+      return null;
+    });
+    await tester.tap(find.byKey(EventEditorSheet.allDayKey));
+    await tester.pump();
+    await tester.tap(find.byKey(EventEditorSheet.saveKey));
+    await tester.pumpAndSettle();
+    expect(submitted!.startAt, DateTime(2026, 9, 27, 13).toUtc());
+    expect(submitted!.allDay, isFalse);
+  });
+
   testWidgets('timed submit keeps the picked local start', (tester) async {
     EventInput? submitted;
     final start = DateTime(2026, 9, 27, 13).toUtc();

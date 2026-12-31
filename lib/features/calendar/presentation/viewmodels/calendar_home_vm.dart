@@ -67,7 +67,7 @@ class DaySection {
 
   final DayKey day;
 
-  /// Sorted by `startAt` then `createdAt`.
+  /// All-day first, then `startAt`, then `createdAt`.
   final List<CalendarEvent> events;
   final bool isToday;
 

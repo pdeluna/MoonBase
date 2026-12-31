@@ -4,7 +4,7 @@ import 'package:moonbase_skeleton/features/calendar/domain/entities/event_attach
 /// A single-day calendar event in a base.
 ///
 /// All instants are **UTC**; presentation converts to device-local. All-day
-/// events store local midnight of the chosen day (converted to UTC) in
+/// events store 12:00 UTC on the chosen date in
 /// [startAt] and `null` [endAt]. See FIRESTORE_SCHEMA.md §Calendar for the
 /// wire shape (`bases/{baseId}/events/{eventId}`).
 class CalendarEvent {
