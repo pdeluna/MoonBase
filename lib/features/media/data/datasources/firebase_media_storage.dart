@@ -128,7 +128,6 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
     StorageGetDownloadUrlFn? getDownloadUrl,
     VideoTranscodeFn? transcodeVideo,
     VideoPosterCaptureFn? captureVideoPoster,
-    Stream<double> Function(String path)? uploadFractions,
     this.maxBytes = MediaConstraints.imageMaxBytesDefault,
     this.maxEdge = 1920,
     this.initialQuality = 80,
@@ -144,10 +143,7 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
             ((path, {control}) =>
                 const VideoTranscoder().compressToMp4(path, control: control)),
         _captureVideoPoster =
-            captureVideoPoster ?? _defaultCaptureVideoPoster,
-        _uploadFractions = uploadFractions,
-        _usesDefaultPuts = putObject == null && putFileObject == null,
-        _storage = storage;
+            captureVideoPoster ?? _defaultCaptureVideoPoster;
 
   final JpegCompressFn _compressJpeg;
   final StoragePutFn _putObject;
@@ -155,9 +151,6 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
   final StorageGetDownloadUrlFn _getDownloadUrl;
   final VideoTranscodeFn _transcodeVideo;
   final VideoPosterCaptureFn _captureVideoPoster;
-  final Stream<double> Function(String path)? _uploadFractions;
-  final bool _usesDefaultPuts;
-  final FirebaseStorage? _storage;
 
   /// Session memo of path → in-flight/completed download URL future.
   final Map<String, Future<String>> _downloadUrlByPath = {};
@@ -198,12 +191,11 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
     final source = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
 
     final jpeg = await _compressToJpegUnderCap(source);
-    await _uploadBytes(
+    await _putObject(
       path: cloudPath,
       bytes: jpeg,
       contentType: 'image/jpeg',
       control: control,
-      reportProgress: true,
     );
     return cloudPath;
   }
@@ -259,12 +251,11 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
                   kVideoPrepareProgressShare +
                   p * (1 - kVideoPrepareProgressShare),
             );
-      await _uploadFile(
+      await _putFileObject(
         path: cloudPath,
         filePath: compressedPath,
         contentType: 'video/mp4',
         control: uploadControl,
-        reportProgress: true,
       ).timeout(
         videoUploadTimeout,
         onTimeout: () => throw const NetworkFailure(
@@ -276,114 +267,6 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
       await _deleteTempQuietly(compressedPath);
       await _deleteTempQuietly(posterTempPath);
     }
-  }
-
-  Future<void> _uploadBytes({
-    required String path,
-    required Uint8List bytes,
-    required String contentType,
-    MediaUploadControl? control,
-    required bool reportProgress,
-  }) {
-    return _awaitPut(
-      path: path,
-      control: reportProgress ? control : null,
-      startDefault: () => _defaultPutTask(
-        path: path,
-        bytes: bytes,
-        contentType: contentType,
-        storage: _storage,
-      ),
-      runInjected: () => _putObject(
-        path: path,
-        bytes: bytes,
-        contentType: contentType,
-        control: control,
-      ),
-    );
-  }
-
-  Future<void> _uploadFile({
-    required String path,
-    required String filePath,
-    required String contentType,
-    MediaUploadControl? control,
-    required bool reportProgress,
-  }) {
-    return _awaitPut(
-      path: path,
-      control: reportProgress ? control : null,
-      startDefault: () => _defaultPutFileTask(
-        path: path,
-        filePath: filePath,
-        contentType: contentType,
-        storage: _storage,
-      ),
-      runInjected: () => _putFileObject(
-        path: path,
-        filePath: filePath,
-        contentType: contentType,
-        control: control,
-      ),
-    );
-  }
-
-  Future<void> _awaitPut({
-    required String path,
-    required MediaUploadControl? control,
-    required UploadTask Function() startDefault,
-    required Future<void> Function() runInjected,
-  }) async {
-    StreamSubscription<dynamic>? sub;
-    try {
-      if (_usesDefaultPuts) {
-        final task = startDefault();
-        sub = _listenUploadFractions(
-          control: control,
-          snapshots: task.snapshotEvents,
-        );
-        await task;
-        return;
-      }
-      sub = _listenFractionStream(
-        control: control,
-        fractions: control == null ? null : _uploadFractions?.call(path),
-      );
-      await runInjected();
-    } finally {
-      await sub?.cancel();
-    }
-  }
-
-  StreamSubscription<TaskSnapshot>? _listenUploadFractions({
-    required MediaUploadControl? control,
-    required Stream<TaskSnapshot> snapshots,
-  }) {
-    if (control == null) return null;
-    return snapshots.listen(
-      (snap) {
-        final total = snap.totalBytes;
-        if (total <= 0) return;
-        control.report(
-          snap.bytesTransferred / total,
-          MediaUploadPhase.uploading,
-        );
-      },
-      onError: (_) {},
-    );
-  }
-
-  StreamSubscription<double>? _listenFractionStream({
-    required MediaUploadControl? control,
-    required Stream<double>? fractions,
-  }) {
-    if (control == null || fractions == null) return null;
-    return fractions.listen(
-      (fraction) {
-        control.report(fraction, MediaUploadPhase.uploading);
-      },
-      onError: (_) {},
-    );
   }
 
   /// Best-effort poster: capture → JPEG ≤ 1 MB → upload **before** the video.
@@ -426,11 +309,10 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
       posterTempPath =
           '${Directory.systemTemp.path}/mb_poster_${DateTime.now().microsecondsSinceEpoch}.jpg';
       await File(posterTempPath).writeAsBytes(jpeg, flush: true);
-      await _uploadBytes(
+      await _putObject(
         path: posterCloudPath,
         bytes: jpeg,
         contentType: 'image/jpeg',
-        reportProgress: false,
       );
       return posterTempPath;
     } catch (e, st) {
@@ -571,6 +453,36 @@ Future<Uint8List?> _defaultCaptureVideoPoster(String videoPath) async {
   }
 }
 
+/// Awaits [done] while reporting [fractions] on [control].
+///
+/// Stream errors are ignored: awaiting [done] already surfaces the failure.
+/// The subscription is cancelled in `finally`. [stop] cancels the running
+/// upload.
+Future<void> awaitUploadWithProgress({
+  required Future<void> done,
+  required Stream<double> fractions,
+  required Future<void> Function() stop,
+  MediaUploadControl? control,
+}) async {
+  final sub = fractions.listen(
+    (fraction) {
+      control?.report(fraction, MediaUploadPhase.uploading);
+    },
+    onError: (_) {},
+  );
+  try {
+    await done;
+  } finally {
+    await sub.cancel();
+  }
+}
+
+Stream<double> _fractionsFromSnapshots(Stream<TaskSnapshot> snapshots) {
+  return snapshots
+      .where((snap) => snap.totalBytes > 0)
+      .map((snap) => snap.bytesTransferred / snap.totalBytes);
+}
+
 StoragePutFn _defaultPutObject(FirebaseStorage? storage) {
   return ({
     required String path,
@@ -578,10 +490,18 @@ StoragePutFn _defaultPutObject(FirebaseStorage? storage) {
     required String contentType,
     MediaUploadControl? control,
   }) async {
-    await (storage ?? FirebaseStorage.instance).ref(path).putData(
+    final task = (storage ?? FirebaseStorage.instance).ref(path).putData(
           bytes,
           SettableMetadata(contentType: contentType),
         );
+    await awaitUploadWithProgress(
+      done: task.then((_) {}),
+      fractions: _fractionsFromSnapshots(task.snapshotEvents),
+      stop: () async {
+        await task.cancel();
+      },
+      control: control,
+    );
   };
 }
 
@@ -592,35 +512,19 @@ StoragePutFileFn _defaultPutFileObject(FirebaseStorage? storage) {
     required String contentType,
     MediaUploadControl? control,
   }) async {
-    await (storage ?? FirebaseStorage.instance).ref(path).putFile(
+    final task = (storage ?? FirebaseStorage.instance).ref(path).putFile(
           File(filePath),
           SettableMetadata(contentType: contentType),
         );
+    await awaitUploadWithProgress(
+      done: task.then((_) {}),
+      fractions: _fractionsFromSnapshots(task.snapshotEvents),
+      stop: () async {
+        await task.cancel();
+      },
+      control: control,
+    );
   };
-}
-
-UploadTask _defaultPutTask({
-  required String path,
-  required Uint8List bytes,
-  required String contentType,
-  FirebaseStorage? storage,
-}) {
-  return (storage ?? FirebaseStorage.instance).ref(path).putData(
-        bytes,
-        SettableMetadata(contentType: contentType),
-      );
-}
-
-UploadTask _defaultPutFileTask({
-  required String path,
-  required String filePath,
-  required String contentType,
-  FirebaseStorage? storage,
-}) {
-  return (storage ?? FirebaseStorage.instance).ref(path).putFile(
-        File(filePath),
-        SettableMetadata(contentType: contentType),
-      );
 }
 
 StorageGetDownloadUrlFn _defaultGetDownloadUrl(FirebaseStorage? storage) {

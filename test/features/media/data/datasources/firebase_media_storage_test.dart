@@ -720,29 +720,22 @@ void main() {
   });
 
   group('upload progress', () {
-    test('photo reports snapshot fractions in order and never backwards',
+    test('photo reports fractions from the put closure, never backwards',
         () async {
       final seen = <MediaUploadProgress>[];
       final control = MediaUploadControl(onProgress: seen.add);
-      var cancelled = 0;
-      final fractions = StreamController<double>(
-        sync: true,
-        onCancel: () => cancelled++,
-      );
-
       final storage = FirebaseMediaStorage(
         compressJpeg: (bytes, {required quality, required maxEdge}) async =>
             _tinyJpeg(),
-        uploadFractions: (_) => fractions.stream,
         putObject: ({
           required path,
           required bytes,
           required contentType,
           MediaUploadControl? control,
         }) async {
-          fractions.add(0.25);
-          fractions.add(0.80);
-          fractions.add(0.40);
+          control?.report(0.25, MediaUploadPhase.uploading);
+          control?.report(0.80, MediaUploadPhase.uploading);
+          control?.report(0.40, MediaUploadPhase.uploading);
         },
       );
 
@@ -752,47 +745,9 @@ void main() {
         mimeType: 'image/png',
         control: control,
       );
-      await fractions.close();
 
-      expect(
-        seen.map((p) => p.fraction).toList(),
-        [0.25, 0.80],
-      );
+      expect(seen.map((p) => p.fraction).toList(), [0.25, 0.80]);
       expect(seen.every((p) => p.phase == MediaUploadPhase.uploading), isTrue);
-      expect(cancelled, 1);
-    });
-
-    test('photo progress subscription is cancelled on failure', () async {
-      var cancelled = 0;
-      final fractions = StreamController<double>(
-        sync: true,
-        onCancel: () => cancelled++,
-      );
-      final storage = FirebaseMediaStorage(
-        compressJpeg: (bytes, {required quality, required maxEdge}) async =>
-            _tinyJpeg(),
-        uploadFractions: (_) => fractions.stream,
-        putObject: ({
-          required path,
-          required bytes,
-          required contentType,
-          MediaUploadControl? control,
-        }) async {
-          throw const NetworkFailure('upload failed');
-        },
-      );
-
-      await expectLater(
-        () => storage.putBytes(
-          key: localKey,
-          bytes: _tinyJpeg(),
-          mimeType: 'image/jpeg',
-          control: MediaUploadControl(),
-        ),
-        throwsA(isA<NetworkFailure>()),
-      );
-      expect(cancelled, 1);
-      await fractions.close();
     });
 
     test('video uses 0.4 prepare share and reports a phase change at 40%',
@@ -807,11 +762,6 @@ void main() {
 
       final seen = <MediaUploadProgress>[];
       final control = MediaUploadControl(onProgress: seen.add);
-      var cancelled = 0;
-      final fractions = StreamController<double>(
-        sync: true,
-        onCancel: () => cancelled++,
-      );
 
       final storage = FirebaseMediaStorage(
         transcodeVideo: (_, {MediaUploadControl? control}) async {
@@ -821,26 +771,22 @@ void main() {
         captureVideoPoster: (_) async => Uint8List.fromList([1, 2, 3, 4]),
         compressJpeg: (bytes, {required quality, required maxEdge}) async =>
             _tinyJpeg(),
-        uploadFractions: (path) {
-          if (path.endsWith('.poster.jpg')) {
-            fail('poster must not subscribe to upload progress');
-          }
-          return fractions.stream;
-        },
         putObject: ({
           required path,
           required bytes,
           required contentType,
           MediaUploadControl? control,
-        }) async {},
+        }) async {
+          expect(control, isNull);
+        },
         putFileObject: ({
           required path,
           required filePath,
           required contentType,
           MediaUploadControl? control,
         }) async {
-          fractions.add(0);
-          fractions.add(0.5);
+          control?.report(0, MediaUploadPhase.uploading);
+          control?.report(0.5, MediaUploadPhase.uploading);
         },
       );
 
@@ -850,14 +796,63 @@ void main() {
         mimeType: 'video/mp4',
         control: control,
       );
-      await fractions.close();
 
       expect(seen.map((p) => (p.phase, (p.fraction * 100).floor())).toList(), [
         (MediaUploadPhase.preparing, 40),
         (MediaUploadPhase.uploading, 40),
         (MediaUploadPhase.uploading, 70),
       ]);
+    });
+  });
+
+  group('awaitUploadWithProgress', () {
+    test('reports fractions in order and cancels on success', () async {
+      final seen = <double>[];
+      final control = MediaUploadControl(
+        onProgress: (p) => seen.add(p.fraction),
+      );
+      var cancelled = 0;
+      final fractions = StreamController<double>(
+        sync: true,
+        onCancel: () => cancelled++,
+      );
+      final done = Completer<void>();
+
+      final pending = awaitUploadWithProgress(
+        done: done.future,
+        fractions: fractions.stream,
+        stop: () async {},
+        control: control,
+      );
+      fractions
+        ..add(0.2)
+        ..add(0.9)
+        ..addError(StateError('snapshot'));
+      done.complete();
+      await pending;
+      await fractions.close();
+
+      expect(seen, [0.2, 0.9]);
       expect(cancelled, 1);
+    });
+
+    test('cancels the subscription when done fails', () async {
+      var cancelled = 0;
+      final fractions = StreamController<double>(
+        sync: true,
+        onCancel: () => cancelled++,
+      );
+      await expectLater(
+        awaitUploadWithProgress(
+          done: Future<void>.error(const NetworkFailure('upload failed')),
+          fractions: fractions.stream,
+          stop: () async {},
+          control: MediaUploadControl(),
+        ),
+        throwsA(isA<NetworkFailure>()),
+      );
+      expect(cancelled, 1);
+      await fractions.close();
     });
   });
 }

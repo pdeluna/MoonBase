@@ -45,9 +45,12 @@ class VideoTranscoder {
         options: kChatVideoCompressOptions,
       );
       if (control != null) {
-        progressSub = task.progress.listen((fraction) {
-          control.report(fraction, MediaUploadPhase.preparing);
-        });
+        progressSub = task.progress.listen(
+          (fraction) {
+            control.report(fraction, MediaUploadPhase.preparing);
+          },
+          onError: (_) {},
+        );
       }
       info = await task.result;
     } on VideoCompressException catch (e) {

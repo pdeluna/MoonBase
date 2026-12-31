@@ -312,23 +312,16 @@ class MessageBubble extends StatelessWidget {
             if (!isMine) _Avatar(initial: initial, color: nameColor),
             if (!isMine) const SizedBox(width: 12),
             Flexible(
-              child: isFailed
-                  ? Semantics(
-                      button: true,
-                      label: 'Message not sent. Tap to resend.',
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onRetry,
-                        child: body,
-                      ),
-                    )
-                  : canOpenSheet
-                      ? GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onLongPress: openSheet,
-                          child: body,
-                        )
-                      : body,
+              child: Semantics(
+                button: isFailed,
+                label: isFailed ? 'Message not sent. Tap to resend.' : null,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: isFailed ? onRetry : null,
+                  onLongPress: canOpenSheet ? openSheet : null,
+                  child: body,
+                ),
+              ),
             ),
             if (!isMine) const SizedBox(width: 48),
             if (isMine) const SizedBox(width: 12),
@@ -406,13 +399,14 @@ Widget _sendingMedia({
   required List<MediaRef> media,
   required List<MediaRef> gallery,
 }) {
-  final stack = _MessageMediaStack(media: media, gallery: gallery);
-  if (!isSending) return stack;
   return Stack(
     alignment: Alignment.center,
     children: [
-      Opacity(opacity: 0.6, child: stack),
-      _MediaUploadRing(messageId: messageId),
+      Opacity(
+        opacity: isSending ? 0.6 : 1,
+        child: _MessageMediaStack(media: media, gallery: gallery),
+      ),
+      if (isSending) _MediaUploadRing(messageId: messageId),
     ],
   );
 }
@@ -428,10 +422,7 @@ class _MediaUploadRing extends ConsumerWidget {
       uploadProgressProvider.select((entries) => entries[messageId]),
     );
     if (progress == null) return const SizedBox.shrink();
-    final percent = (progress.fraction * 100).floor();
-    return Semantics(
-      label: 'Upload progress',
-      value: '$percent%',
+    return ExcludeSemantics(
       child: SizedBox(
         key: MessageBubble.uploadRingKey(messageId),
         width: 44,

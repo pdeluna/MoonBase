@@ -11,6 +11,7 @@ import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart'
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
+import 'package:moonbase_skeleton/features/media/presentation/widgets/media_tile.dart';
 
 Message _msg(
   SyncStatus status, {
@@ -31,6 +32,8 @@ Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));
 
 /// Minimal stub so MediaTile can resolve during bubble tests with media.
 class _StubMediaStorage implements MediaStorage {
+  int resolveCalls = 0;
+
   @override
   Future<String> putBytes({
     required String key,
@@ -50,7 +53,10 @@ class _StubMediaStorage implements MediaStorage {
       key;
 
   @override
-  Future<String> resolveUri(String key) async => 'file:///tmp/$key';
+  Future<String> resolveUri(String key) async {
+    resolveCalls++;
+    return 'file:///tmp/$key';
+  }
 
   @override
   String? posterKeyFor(String videoKey) => null;
@@ -190,6 +196,55 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Sending video… 65%'), findsOneWidget);
+  });
+
+  testWidgets('failed media keeps the same MediaTile and resolves once',
+      (tester) async {
+    const media = [
+      MediaRef(
+        id: MediaId('p1'),
+        type: MediaType.image,
+        storageKey: 'b1/p1.jpg',
+      ),
+    ];
+    final storage = _StubMediaStorage();
+    final progress = UploadProgressNotifier()
+      ..set(
+        'm1',
+        const MediaUploadProgress(
+          fraction: 0,
+          phase: MediaUploadPhase.uploading,
+          canCancel: true,
+        ),
+      );
+    late StateSetter setStatus;
+    var status = SyncStatus.uploading;
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        mediaStorageProvider.overrideWithValue(storage),
+        uploadProgressProvider.overrideWith((ref) => progress),
+      ],
+      child: _host(StatefulBuilder(
+        builder: (context, setState) {
+          setStatus = setState;
+          return MessageBubble(
+            message: _msg(status, media: media),
+            currentUserId: 'u1',
+          );
+        },
+      )),
+    ));
+    await tester.pump();
+
+    final before = tester.state(find.byType(MediaTile));
+    expect(storage.resolveCalls, 1);
+
+    setStatus(() => status = SyncStatus.failed);
+    await tester.pump();
+
+    expect(identical(tester.state(find.byType(MediaTile)), before), isTrue);
+    expect(storage.resolveCalls, 1);
   });
 
   testWidgets('text sending bubble has no upload ring', (tester) async {
