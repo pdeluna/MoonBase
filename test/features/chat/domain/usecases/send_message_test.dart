@@ -121,6 +121,7 @@ void main() {
       ChatGame? game,
       MessageId? replyToId,
       ChatLocation? location,
+      MediaUploadControl? control,
     }) =>
         SendMessageParams(
           baseId: const BaseId('b1'),
@@ -130,6 +131,7 @@ void main() {
           game: game,
           replyToId: replyToId,
           location: location,
+          control: control,
         );
 
     test('forwards a shared location and rejects one outside the range',
@@ -351,6 +353,34 @@ void main() {
         sent.map((m) => m.storageKey).toList(),
         ['bases/b1/media/media_0.jpg', 'bases/b1/media/media_1.jpg'],
       );
+    });
+
+    test('three photos combine progress as (finished + current) / 3', () async {
+      final media = [_mediaRef(0), _mediaRef(1), _mediaRef(2)];
+      when(() => staging.resolveUri(any())).thenAnswer(
+          (inv) async => 'file:///staged/${inv.positionalArguments[0]}');
+      when(() => cloud.putBytes(
+            key: any(named: 'key'),
+            bytes: any(named: 'bytes'),
+            mimeType: any(named: 'mimeType'),
+            control: any(named: 'control'),
+          )).thenAnswer((inv) async {
+        final item = inv.namedArguments[#control] as MediaUploadControl?;
+        item?.report(0.5, MediaUploadPhase.uploading);
+        return _cloudPathFor(inv.namedArguments[#key] as String);
+      });
+      stubRepoSuccess('hi', media);
+
+      final seen = <double>[];
+      final control = MediaUploadControl(
+        onProgress: (p) => seen.add(p.fraction),
+      );
+      final result = await useCase(
+        params(content: 'hi', media: media, control: control),
+      );
+
+      expect(result, isA<Right<Failure, Message>>());
+      expect(seen, [0.5 / 3, 1 / 3, (1 + 0.5) / 3, 2 / 3, (2 + 0.5) / 3, 1.0]);
     });
 
     test(

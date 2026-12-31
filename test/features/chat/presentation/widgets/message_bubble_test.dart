@@ -5,6 +5,7 @@ import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
@@ -35,6 +36,7 @@ class _StubMediaStorage implements MediaStorage {
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) async =>
       key;
 
@@ -43,6 +45,7 @@ class _StubMediaStorage implements MediaStorage {
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) async =>
       key;
 
@@ -106,6 +109,97 @@ void main() {
 
     expect(find.text('Sending video…'), findsOneWidget);
     expect(find.text('Sending…'), findsNothing);
+    expect(find.byKey(MessageBubble.uploadRingKey('m1')), findsNothing);
+  });
+
+  testWidgets('sending media with a 0% entry shows the ring at once',
+      (tester) async {
+    final progress = UploadProgressNotifier()
+      ..set(
+        'm1',
+        const MediaUploadProgress(
+          fraction: 0,
+          phase: MediaUploadPhase.uploading,
+          canCancel: true,
+        ),
+      );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        mediaStorageProvider.overrideWithValue(_StubMediaStorage()),
+        uploadProgressProvider.overrideWith((ref) => progress),
+      ],
+      child: _host(MessageBubble(
+        message: _msg(
+          SyncStatus.uploading,
+          media: const [
+            MediaRef(
+              id: MediaId('p1'),
+              type: MediaType.image,
+              storageKey: 'b1/p1.jpg',
+            ),
+          ],
+        ),
+        currentUserId: 'u1',
+      )),
+    ));
+
+    expect(find.byKey(MessageBubble.uploadRingKey('m1')), findsOneWidget);
+    expect(find.text('Sending… 0%'), findsOneWidget);
+    expect(find.text('Sending…'), findsNothing);
+  });
+
+  testWidgets('progress labels follow phase and floor percent', (tester) async {
+    final progress = UploadProgressNotifier()
+      ..set(
+        'm1',
+        const MediaUploadProgress(
+          fraction: 0.209,
+          phase: MediaUploadPhase.preparing,
+          canCancel: true,
+        ),
+      );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        mediaStorageProvider.overrideWithValue(_StubMediaStorage()),
+        uploadProgressProvider.overrideWith((ref) => progress),
+      ],
+      child: _host(MessageBubble(
+        message: _msg(
+          SyncStatus.uploading,
+          media: const [
+            MediaRef(
+              id: MediaId('v1'),
+              type: MediaType.video,
+              storageKey: 'b1/v1.mp4',
+            ),
+          ],
+        ),
+        currentUserId: 'u1',
+      )),
+    ));
+
+    expect(find.text('Preparing video… 20%'), findsOneWidget);
+
+    progress.set(
+      'm1',
+      const MediaUploadProgress(
+        fraction: 0.659,
+        phase: MediaUploadPhase.uploading,
+        canCancel: true,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Sending video… 65%'), findsOneWidget);
+  });
+
+  testWidgets('text sending bubble has no upload ring', (tester) async {
+    await tester.pumpWidget(_host(MessageBubble(
+      message: _msg(SyncStatus.uploading),
+      currentUserId: 'u1',
+    )));
+
+    expect(find.byKey(MessageBubble.uploadRingKey('m1')), findsNothing);
+    expect(find.text('Sending…'), findsOneWidget);
   });
 
   testWidgets(

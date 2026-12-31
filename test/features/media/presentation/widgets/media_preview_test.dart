@@ -25,6 +25,7 @@ class _StubMediaStorage implements MediaStorage {
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) async =>
       key;
 
@@ -33,6 +34,7 @@ class _StubMediaStorage implements MediaStorage {
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) async =>
       key;
 

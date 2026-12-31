@@ -100,6 +100,7 @@ class _UnusedMediaStorage implements MediaStorage {
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) =>
       throw StateError('MediaStorage must not be touched in this test');
 
@@ -108,6 +109,7 @@ class _UnusedMediaStorage implements MediaStorage {
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) =>
       throw StateError('MediaStorage must not be touched in this test');
 

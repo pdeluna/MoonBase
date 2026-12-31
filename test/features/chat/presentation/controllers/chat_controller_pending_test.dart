@@ -17,6 +17,7 @@ import 'package:moonbase_skeleton/features/chat/domain/repositories/chat_reposit
 import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/stream_messages.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/controllers/chat_controller.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
 import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
@@ -103,6 +104,7 @@ class _UnusedMediaStorage implements MediaStorage {
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) =>
       throw StateError('MediaStorage must not be touched in this test');
 
@@ -111,6 +113,7 @@ class _UnusedMediaStorage implements MediaStorage {
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) =>
       throw StateError('MediaStorage must not be touched in this test');
 
@@ -129,14 +132,19 @@ class _UnusedMediaStorage implements MediaStorage {
 /// the canonical cloud path.
 class _FakeMediaStorage implements MediaStorage {
   final List<String> uploads = <String>[];
+  Completer<void>? gate;
+  MediaUploadControl? lastControl;
 
   @override
   Future<String> putBytes({
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) async {
+    lastControl = control;
     uploads.add(key);
+    if (gate != null) await gate!.future;
     return 'bases/b1/media/${key.split('/').last}';
   }
 
@@ -145,6 +153,7 @@ class _FakeMediaStorage implements MediaStorage {
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) async {
     uploads.add(key);
     return 'bases/b1/media/${key.split('/').last}';
@@ -183,23 +192,27 @@ void main() {
   late _ScriptedRepo repo;
   late InMemoryChatOutboxDataSource outboxStore;
   late ChatController c;
+  late UploadProgressNotifier progress;
 
-  ChatController build() => ChatController(
+  ChatController build({MediaStorage? storage}) => ChatController(
         SendMessage(
           repo,
-          stagingStorage: _UnusedMediaStorage(),
-          cloudStorage: _UnusedMediaStorage(),
+          stagingStorage: storage ?? _UnusedMediaStorage(),
+          cloudStorage: storage ?? _UnusedMediaStorage(),
+          readStagedBytes: (_) async => Uint8List(0),
         ),
         StreamMessages(repo),
         outbox: ChatOutboxRepositoryImpl(local: outboxStore),
         uuid: const _SeqUuid(),
         now: () => DateTime.utc(2026, 9, 27, 12, 30),
+        progress: progress,
       );
 
   setUp(() {
     _SeqUuid.reset();
     repo = _ScriptedRepo();
     outboxStore = InMemoryChatOutboxDataSource();
+    progress = UploadProgressNotifier();
     c = build();
   });
 
@@ -499,6 +512,94 @@ void main() {
       expect(repo.calls, isEmpty);
       expect(c.state.pending, isEmpty);
       expect(outboxStore.rows, hasLength(1));
+    });
+  });
+
+  group('upload progress', () {
+    const media = <MediaRef>[
+      MediaRef(
+        id: MediaId('m0'),
+        type: MediaType.image,
+        storageKey: 'b1/m0.jpg',
+        mimeType: 'image/jpeg',
+      ),
+    ];
+
+    test('writes a 0% entry before the first upload step', () async {
+      final storage = _FakeMediaStorage()..gate = Completer<void>();
+      c = build(storage: storage);
+      await c.load('b1');
+      await c.send('b1', 'u1', 'look', media: media);
+      await _settle();
+
+      expect(progress.state['local-1']?.fraction, 0);
+      expect(progress.state['local-1']?.phase, MediaUploadPhase.uploading);
+
+      storage.gate!.complete();
+      await _settle();
+      expect(progress.state.containsKey('local-1'), isFalse);
+    });
+
+    test('clears the entry on failure and discard', () async {
+      final storage = _FakeMediaStorage();
+      repo.script.add(const NetworkFailure('offline'));
+      c = build(storage: storage);
+      await c.load('b1');
+      await c.send('b1', 'u1', 'look', media: media);
+      await _settle();
+      expect(c.state.pending.single.isFailed, isTrue);
+      expect(progress.state.containsKey('local-1'), isFalse);
+
+      await c.discard('local-1');
+      expect(progress.state.containsKey('local-1'), isFalse);
+    });
+
+    test('retry starts at 0 and drops an update from the old control',
+        () async {
+      final storage = _FakeMediaStorage()..gate = Completer<void>();
+      repo.script.add(const NetworkFailure('offline'));
+      c = build(storage: storage);
+      await c.load('b1');
+      await c.send('b1', 'u1', 'look', media: media);
+      await _settle();
+      final oldControl = storage.lastControl!;
+      storage.gate!.complete();
+      await _settle();
+      expect(c.state.pending.single.isFailed, isTrue);
+
+      storage.gate = Completer<void>();
+      unawaited(c.retry('local-1'));
+      await _settle();
+      expect(progress.state['local-1']?.fraction, 0);
+
+      oldControl.report(0.9, MediaUploadPhase.uploading);
+      expect(progress.state['local-1']?.fraction, 0);
+
+      storage.gate!.complete();
+      await _settle();
+      expect(progress.state.containsKey('local-1'), isFalse);
+    });
+
+    test('replayed rows waiting their turn have no progress entry', () async {
+      final store = ChatOutboxRepositoryImpl(local: outboxStore);
+      await store.upsert(
+        _feedMessage('old-1', content: 'a').copyWith(media: media),
+      );
+      await store.upsert(
+        _feedMessage('old-2', content: 'b').copyWith(media: media),
+      );
+      final storage = _FakeMediaStorage()..gate = Completer<void>();
+      repo.gate = Completer<void>();
+      c = build(storage: storage);
+      await c.load('b1', userId: 'u1');
+      await _settle();
+
+      expect(progress.state.containsKey('old-1'), isTrue);
+      expect(progress.state.containsKey('old-2'), isFalse);
+
+      storage.gate!.complete();
+      repo.gate!.complete();
+      await _settle();
     });
   });
 

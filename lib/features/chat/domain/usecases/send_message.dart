@@ -41,6 +41,7 @@ class SendMessageParams {
     this.replyToId,
     this.location,
     this.mentionUids = const [],
+    this.control,
   });
 
   final BaseId baseId;
@@ -71,6 +72,9 @@ class SendMessageParams {
   /// Mentioned member uids, already filtered to tokens still in the text.
   /// Empty omits the field.
   final List<String> mentionUids;
+
+  /// Optional upload progress and cancel. Null keeps a silent send.
+  final MediaUploadControl? control;
 }
 
 /// Validates a chat-message payload then forwards to the repository.
@@ -198,7 +202,7 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
 
     var mediaToSend = media;
     if (media.isNotEmpty) {
-      final uploadResult = await _uploadAll(media);
+      final uploadResult = await _uploadAll(media, p.control);
       final failure = uploadResult.match<Failure?>((f) => f, (uploaded) {
         mediaToSend = uploaded;
         return null;
@@ -225,9 +229,17 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
   /// by [MediaStorage.putBytes] / [MediaStorage.putFile].
   Future<Either<Failure, List<MediaRef>>> _uploadAll(
     List<MediaRef> media,
+    MediaUploadControl? control,
   ) async {
     final uploaded = <MediaRef>[];
     for (final m in media) {
+      final finished = uploaded.length;
+      final itemControl = control == null
+          ? null
+          : MediaUploadControl(
+              parent: control,
+              mapFraction: (f) => (finished + f) / media.length,
+            );
       final result = await guard(() async {
         final uri = await stagingStorage.resolveUri(m.storageKey);
         if (m.type == MediaType.video) {
@@ -236,7 +248,9 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
             key: m.storageKey,
             filePath: filePath,
             mimeType: m.mimeType ?? 'video/mp4',
+            control: itemControl,
           );
+          itemControl?.report(1, MediaUploadPhase.uploading);
           return m.copyWith(storageKey: cloudPath);
         }
         final bytes = await _readStagedBytes(uri);
@@ -244,7 +258,9 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
           key: m.storageKey,
           bytes: bytes,
           mimeType: m.mimeType ?? 'image/jpeg',
+          control: itemControl,
         );
+        itemControl?.report(1, MediaUploadPhase.uploading);
         return m.copyWith(storageKey: cloudPath);
       });
 

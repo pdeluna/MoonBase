@@ -16,6 +16,8 @@ import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dar
 import 'package:moonbase_skeleton/features/chat/domain/usecases/stream_messages.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_ref.dart';
+import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
+import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 
 /// A message the user has sent that the backend has not acknowledged.
 ///
@@ -129,10 +131,12 @@ class ChatController extends StateNotifier<ChatState> {
     Uuid? uuid,
     DateTime Function()? now,
     PlayChatGame Function()? playChatGame,
+    UploadProgressNotifier? progress,
   })  : _outbox = outbox,
         _uuid = uuid ?? const Uuid(),
         _now = now ?? (() => DateTime.now().toUtc()),
         _playChatGame = playChatGame,
+        _progress = progress,
         super(const ChatState());
 
   final SendMessage _sendMessage;
@@ -146,6 +150,9 @@ class ChatController extends StateNotifier<ChatState> {
 
   StreamSubscription<ChatFeed>? _sub;
   final Set<String> _inFlight = <String>{};
+  final Map<String, MediaUploadControl> _controls =
+      <String, MediaUploadControl>{};
+  final UploadProgressNotifier? _progress;
   int _failureSeq = 0;
 
   @override
@@ -299,6 +306,7 @@ class ChatController extends StateNotifier<ChatState> {
   /// Drop a pending entry without sending it.
   Future<void> discard(String messageId) async {
     if (_inFlight.contains(messageId)) return;
+    _clearProgress(messageId);
     await _settle(messageId);
   }
 
@@ -402,8 +410,26 @@ class ChatController extends StateNotifier<ChatState> {
   Future<void> _dispatch(String id) async {
     final entry = _find(id);
     if (entry == null || !_inFlight.add(id)) return;
+    MediaUploadControl? control;
     try {
       final m = entry.message;
+      if (m.media.isNotEmpty) {
+        late final MediaUploadControl created;
+        created = MediaUploadControl(
+          onProgress: (progress) {
+            if (!identical(_controls[id], created)) return;
+            _progress?.set(id, progress);
+          },
+        );
+        control = created;
+        _controls[id] = created;
+        created.report(
+          0,
+          m.media.any((item) => item.type == MediaType.video)
+              ? MediaUploadPhase.preparing
+              : MediaUploadPhase.uploading,
+        );
+      }
       final res = await _sendMessage(SendMessageParams(
         baseId: m.baseId,
         userId: m.userId,
@@ -414,6 +440,7 @@ class ChatController extends StateNotifier<ChatState> {
         replyToId: m.replyToId,
         location: m.location,
         mentionUids: m.mentionUids,
+        control: control,
       ));
       if (!mounted) return;
       await res.match(
@@ -435,8 +462,14 @@ class ChatController extends StateNotifier<ChatState> {
         },
       );
     } finally {
+      _clearProgress(id);
       _inFlight.remove(id);
     }
+  }
+
+  void _clearProgress(String id) {
+    _controls.remove(id);
+    _progress?.clear(id);
   }
 
   Future<void> _markFailed(PendingSend entry, Failure failure) async {
@@ -475,6 +508,7 @@ class ChatController extends StateNotifier<ChatState> {
       ),
       (_) {},
     );
+    _clearProgress(id);
   }
 
   void _reconcileWithFeed(List<Message> feedMessages) {
@@ -493,5 +527,6 @@ final chatControllerProvider =
     ref.read(streamMessagesUseCaseProvider),
     outbox: ref.read(chatOutboxProvider),
     playChatGame: () => ref.read(playChatGameUseCaseProvider),
+    progress: ref.read(uploadProgressProvider.notifier),
   );
 });

@@ -1178,6 +1178,7 @@ class _ThrowingMediaStorage implements MediaStorage {
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) async {
     return key;
   }
@@ -1187,6 +1188,7 @@ class _ThrowingMediaStorage implements MediaStorage {
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) async {
     return key;
   }

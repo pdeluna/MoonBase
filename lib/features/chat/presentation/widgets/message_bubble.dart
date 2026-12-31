@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:moonbase_skeleton/core/sync_status.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/chat_providers.dart';
+import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 import 'package:moonbase_skeleton/core/user_color_utils.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/mentions.dart';
@@ -114,6 +117,7 @@ class MessageBubble extends StatelessWidget {
   static Key pendingKey(String id) => ValueKey('pending-$id');
   static Key failedKey(String id) => ValueKey('failed-$id');
   static Key discardKey(String id) => ValueKey('discard-$id');
+  static Key uploadRingKey(String id) => ValueKey('upload-ring-$id');
   static Key editedKey(String id) => ValueKey('edited-$id');
   static Key replyQuoteKey(String id) => ValueKey('reply-quote-$id');
 
@@ -184,15 +188,15 @@ class MessageBubble extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 2),
-        Opacity(
-          opacity: isSending ? 0.6 : 1,
-          child: Column(
-            crossAxisAlignment:
-                isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showQuote)
-                _ReplyQuote(
+        Column(
+          crossAxisAlignment:
+              isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showQuote)
+              Opacity(
+                opacity: isSending ? 0.6 : 1,
+                child: _ReplyQuote(
                   key: replyQuoteKey(message.id.value),
                   // No author line when the original is gone — only the
                   // deleted-body copy.
@@ -203,16 +207,21 @@ class MessageBubble extends StatelessWidget {
                   scheme: scheme,
                   theme: theme,
                 ),
-              if (showQuote && (hasMedia || hasText)) const SizedBox(height: 4),
-              if (hasMedia) ...[
-                _MessageMediaStack(
-                  media: message.media,
-                  gallery: gallery,
-                ),
-                if (hasText) const SizedBox(height: 6),
-              ],
-              if (message.location != null)
-                _LocationCard(
+              ),
+            if (showQuote && (hasMedia || hasText)) const SizedBox(height: 4),
+            if (hasMedia) ...[
+              _sendingMedia(
+                isSending: isSending,
+                messageId: message.id.value,
+                media: message.media,
+                gallery: gallery,
+              ),
+              if (hasText) const SizedBox(height: 6),
+            ],
+            if (message.location != null)
+              Opacity(
+                opacity: isSending ? 0.6 : 1,
+                child: _LocationCard(
                   location: message.location!,
                   place: locationPlace,
                   onOpen: onOpenLocation,
@@ -220,9 +229,12 @@ class MessageBubble extends StatelessWidget {
                   background: isMine
                       ? scheme.primaryContainer.withValues(alpha: 0.6)
                       : scheme.surfaceContainerLow,
-                )
-              else if (hasText)
-                Container(
+                ),
+              )
+            else if (hasText)
+              Opacity(
+                opacity: isSending ? 0.6 : 1,
+                child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
@@ -254,8 +266,8 @@ class MessageBubble extends StatelessWidget {
                           openLink: openLink ?? _openMessageLink,
                         ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
         if (!message.isPending && !group.isEmpty)
           ReactionChipRow(
@@ -267,9 +279,9 @@ class MessageBubble extends StatelessWidget {
           _SendingStatus(
             key: pendingKey(message.id.value),
             theme: theme,
-            label: message.media.any((m) => m.type == MediaType.video)
-                ? 'Sending video…'
-                : 'Sending…',
+            messageId: message.id.value,
+            isVideo: message.media.any((m) => m.type == MediaType.video),
+            hasMedia: hasMedia,
           ),
         if (message.editedAt != null && !message.isPending)
           _EditedStatus(
@@ -388,15 +400,143 @@ class _ReplyQuote extends StatelessWidget {
   }
 }
 
+Widget _sendingMedia({
+  required bool isSending,
+  required String messageId,
+  required List<MediaRef> media,
+  required List<MediaRef> gallery,
+}) {
+  final stack = _MessageMediaStack(media: media, gallery: gallery);
+  if (!isSending) return stack;
+  return Stack(
+    alignment: Alignment.center,
+    children: [
+      Opacity(opacity: 0.6, child: stack),
+      _MediaUploadRing(messageId: messageId),
+    ],
+  );
+}
+
+class _MediaUploadRing extends ConsumerWidget {
+  const _MediaUploadRing({required this.messageId});
+
+  final String messageId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(
+      uploadProgressProvider.select((entries) => entries[messageId]),
+    );
+    if (progress == null) return const SizedBox.shrink();
+    final percent = (progress.fraction * 100).floor();
+    return Semantics(
+      label: 'Upload progress',
+      value: '$percent%',
+      child: SizedBox(
+        key: MessageBubble.uploadRingKey(messageId),
+        width: 44,
+        height: 44,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: Color(0x99000000),
+            shape: BoxShape.circle,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: CircularProgressIndicator(
+              value: progress.fraction,
+              strokeWidth: 3,
+              color: Colors.white,
+              backgroundColor: Colors.white24,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SendingStatus extends StatelessWidget {
   const _SendingStatus({
     super.key,
     required this.theme,
+    required this.messageId,
+    required this.isVideo,
+    required this.hasMedia,
+  });
+
+  final ThemeData theme;
+  final String messageId;
+  final bool isVideo;
+  final bool hasMedia;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!hasMedia) {
+      return _SendingStatusRow(
+        theme: theme,
+        label: 'Sending…',
+        showSpinner: true,
+      );
+    }
+    return _MediaSendingStatus(
+      theme: theme,
+      messageId: messageId,
+      isVideo: isVideo,
+    );
+  }
+}
+
+class _MediaSendingStatus extends ConsumerWidget {
+  const _MediaSendingStatus({
+    required this.theme,
+    required this.messageId,
+    required this.isVideo,
+  });
+
+  final ThemeData theme;
+  final String messageId;
+  final bool isVideo;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(
+      uploadProgressProvider.select((entries) => entries[messageId]),
+    );
+    if (progress == null) {
+      return _SendingStatusRow(
+        theme: theme,
+        label: isVideo ? 'Sending video…' : 'Sending…',
+        showSpinner: true,
+      );
+    }
+    final percent = (progress.fraction * 100).floor();
+    final label = isVideo
+        ? (progress.phase == MediaUploadPhase.preparing
+            ? 'Preparing video… $percent%'
+            : 'Sending video… $percent%')
+        : 'Sending… $percent%';
+    return Semantics(
+      value: '$percent%',
+      child: _SendingStatusRow(
+        theme: theme,
+        label: label,
+        showSpinner: false,
+      ),
+    );
+  }
+}
+
+class _SendingStatusRow extends StatelessWidget {
+  const _SendingStatusRow({
+    required this.theme,
     required this.label,
+    required this.showSpinner,
   });
 
   final ThemeData theme;
   final String label;
+  final bool showSpinner;
 
   @override
   Widget build(BuildContext context) {
@@ -406,12 +546,14 @@ class _SendingStatus extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: 12,
-            height: 12,
-            child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
-          ),
-          const SizedBox(width: 6),
+          if (showSpinner) ...[
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
+            ),
+            const SizedBox(width: 6),
+          ],
           Text(
             label,
             style: theme.textTheme.labelSmall?.copyWith(color: color),

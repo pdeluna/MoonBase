@@ -8,6 +8,7 @@ import 'package:moonbase_skeleton/features/chat/domain/usecases/play_chat_game.d
 import 'package:moonbase_skeleton/features/chat/domain/usecases/send_message.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/stream_messages.dart';
 import 'package:moonbase_skeleton/features/chat/domain/usecases/list_messages.dart';
+import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 import 'package:moonbase_skeleton/features/media/presentation/providers/media_providers.dart';
 
 /// Override at app root with a concrete repo.
@@ -46,3 +47,27 @@ final editMessageUseCaseProvider =
     Provider((ref) => EditMessage(ref.read(chatRepositoryProvider)));
 final deleteMessageUseCaseProvider =
     Provider((ref) => DeleteMessage(ref.read(chatRepositoryProvider)));
+
+/// In-memory upload progress keyed by message id. Not persisted.
+class UploadProgressNotifier
+    extends StateNotifier<Map<String, MediaUploadProgress>> {
+  UploadProgressNotifier() : super(const {});
+
+  /// Writes [progress] for [id].
+  void set(String id, MediaUploadProgress progress) {
+    state = {...state, id: progress};
+  }
+
+  /// Drops the entry for [id] when present.
+  void clear(String id) {
+    if (!state.containsKey(id)) return;
+    final next = Map<String, MediaUploadProgress>.from(state)..remove(id);
+    state = next;
+  }
+}
+
+/// In-memory upload progress keyed by message id. Not on chat state.
+final uploadProgressProvider = StateNotifierProvider<UploadProgressNotifier,
+    Map<String, MediaUploadProgress>>(
+  (ref) => UploadProgressNotifier(),
+);

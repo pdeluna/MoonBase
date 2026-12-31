@@ -130,6 +130,7 @@ class _UnusedMediaStorage implements MediaStorage {
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) =>
       throw StateError('unused');
 
@@ -138,6 +139,7 @@ class _UnusedMediaStorage implements MediaStorage {
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) =>
       throw StateError('unused');
 

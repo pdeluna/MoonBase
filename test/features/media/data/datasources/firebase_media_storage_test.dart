@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import 'package:moonbase_skeleton/features/media/data/datasources/firebase_media
 import 'package:moonbase_skeleton/features/media/data/firebase_storage_path.dart';
 import 'package:moonbase_skeleton/features/media/data/video_transcoder.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_type.dart';
+import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 
 /// Minimal JPEG (SOI + EOI) — enough for tests that stub compression.
 Uint8List _tinyJpeg() => Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]);
@@ -42,6 +44,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           uploadedPath = path;
           uploadedBytes = bytes;
@@ -70,6 +73,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           uploadedPath = path;
         },
@@ -95,6 +99,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           putCalled = true;
         },
@@ -119,6 +124,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
       );
 
@@ -143,6 +149,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
       );
 
@@ -172,6 +179,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
       );
 
@@ -196,6 +204,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
         getDownloadUrl: (path) async {
           requestedPath = path;
@@ -221,6 +230,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
         getDownloadUrl: (path) async {
           requestedPath = path;
@@ -242,6 +252,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
         getDownloadUrl: (path) async {
           getCalled = true;
@@ -265,6 +276,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
         getDownloadUrl: (path) async {
           getCalls++;
@@ -290,6 +302,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
         getDownloadUrl: (path) async {
           getCalls++;
@@ -317,6 +330,7 @@ void main() {
               required path,
               required bytes,
               required contentType,
+              MediaUploadControl? control,
             }) async {},
             getDownloadUrl: (path) async => throw error,
           );
@@ -382,6 +396,7 @@ void main() {
             required path,
             required bytes,
             required contentType,
+            MediaUploadControl? control,
           }) async {},
           getDownloadUrl: (path) async {
             calls++;
@@ -410,6 +425,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
       );
       expect(
@@ -446,7 +462,7 @@ void main() {
       var transcodeCalls = 0;
 
       final storage = FirebaseMediaStorage(
-        transcodeVideo: (input) async {
+        transcodeVideo: (input, {MediaUploadControl? control}) async {
           transcodeCalls++;
           expect(input, staged.path);
           return compressed.path;
@@ -456,6 +472,7 @@ void main() {
           required path,
           required filePath,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           uploadedPath = path;
           uploadedFile = filePath;
@@ -488,12 +505,13 @@ void main() {
           expect(maxEdge, kVideoPosterMaxEdge);
           return _tinyJpeg();
         },
-        transcodeVideo: (_) async => compressed.path,
+        transcodeVideo: (_, {MediaUploadControl? control}) async => compressed.path,
         captureVideoPoster: (_) async => Uint8List.fromList([1, 2, 3, 4]),
         putObject: ({
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           puts.add((path: path, contentType: contentType, isFile: false));
         },
@@ -501,6 +519,7 @@ void main() {
           required path,
           required filePath,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           // Poster temp should still exist when the video put starts.
           final temps = Directory.systemTemp
@@ -535,7 +554,7 @@ void main() {
     test('poster capture throw still uploads the video', () async {
       var videoPut = false;
       final storage = FirebaseMediaStorage(
-        transcodeVideo: (_) async => compressed.path,
+        transcodeVideo: (_, {MediaUploadControl? control}) async => compressed.path,
         captureVideoPoster: (_) async {
           throw StateError('poster boom');
         },
@@ -543,6 +562,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           fail('poster putObject must not run');
         },
@@ -550,6 +570,7 @@ void main() {
           required path,
           required filePath,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           videoPut = true;
           expect(path, cloudVideoPath);
@@ -571,12 +592,13 @@ void main() {
       final storage = FirebaseMediaStorage(
         compressJpeg: (bytes, {required quality, required maxEdge}) async =>
             _tinyJpeg(),
-        transcodeVideo: (_) async => compressed.path,
+        transcodeVideo: (_, {MediaUploadControl? control}) async => compressed.path,
         captureVideoPoster: (_) async => Uint8List.fromList([9, 9]),
         putObject: ({
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           throw const NetworkFailure('poster upload failed');
         },
@@ -584,6 +606,7 @@ void main() {
           required path,
           required filePath,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           videoPut = true;
           expect(path, cloudVideoPath);
@@ -604,17 +627,19 @@ void main() {
       final storage = FirebaseMediaStorage(
         compressJpeg: (bytes, {required quality, required maxEdge}) async =>
             _tinyJpeg(),
-        transcodeVideo: (_) async => compressed.path,
+        transcodeVideo: (_, {MediaUploadControl? control}) async => compressed.path,
         captureVideoPoster: (_) async => Uint8List.fromList([1]),
         putObject: ({
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
         putFileObject: ({
           required path,
           required filePath,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           throw const NetworkFailure('upload failed');
         },
@@ -640,7 +665,7 @@ void main() {
     test('maps transcoder Failure through without uploading', () async {
       var putCalled = false;
       final storage = FirebaseMediaStorage(
-        transcodeVideo: (_) async {
+        transcodeVideo: (_, {MediaUploadControl? control}) async {
           throw const MediaUnsupportedFailure(kVideoPrepareFailureMessage);
         },
         captureVideoPoster: (_) async => null,
@@ -648,6 +673,7 @@ void main() {
           required path,
           required filePath,
           required contentType,
+          MediaUploadControl? control,
         }) async {
           putCalled = true;
         },
@@ -678,6 +704,7 @@ void main() {
           required path,
           required bytes,
           required contentType,
+          MediaUploadControl? control,
         }) async {},
       );
 
@@ -689,6 +716,148 @@ void main() {
         ),
         throwsA(isA<MediaUnsupportedFailure>()),
       );
+    });
+  });
+
+  group('upload progress', () {
+    test('photo reports snapshot fractions in order and never backwards',
+        () async {
+      final seen = <MediaUploadProgress>[];
+      final control = MediaUploadControl(onProgress: seen.add);
+      var cancelled = 0;
+      final fractions = StreamController<double>(
+        sync: true,
+        onCancel: () => cancelled++,
+      );
+
+      final storage = FirebaseMediaStorage(
+        compressJpeg: (bytes, {required quality, required maxEdge}) async =>
+            _tinyJpeg(),
+        uploadFractions: (_) => fractions.stream,
+        putObject: ({
+          required path,
+          required bytes,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          fractions.add(0.25);
+          fractions.add(0.80);
+          fractions.add(0.40);
+        },
+      );
+
+      await storage.putBytes(
+        key: localKey,
+        bytes: Uint8List.fromList(List.filled(100, 1)),
+        mimeType: 'image/png',
+        control: control,
+      );
+      await fractions.close();
+
+      expect(
+        seen.map((p) => p.fraction).toList(),
+        [0.25, 0.80],
+      );
+      expect(seen.every((p) => p.phase == MediaUploadPhase.uploading), isTrue);
+      expect(cancelled, 1);
+    });
+
+    test('photo progress subscription is cancelled on failure', () async {
+      var cancelled = 0;
+      final fractions = StreamController<double>(
+        sync: true,
+        onCancel: () => cancelled++,
+      );
+      final storage = FirebaseMediaStorage(
+        compressJpeg: (bytes, {required quality, required maxEdge}) async =>
+            _tinyJpeg(),
+        uploadFractions: (_) => fractions.stream,
+        putObject: ({
+          required path,
+          required bytes,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          throw const NetworkFailure('upload failed');
+        },
+      );
+
+      await expectLater(
+        () => storage.putBytes(
+          key: localKey,
+          bytes: _tinyJpeg(),
+          mimeType: 'image/jpeg',
+          control: MediaUploadControl(),
+        ),
+        throwsA(isA<NetworkFailure>()),
+      );
+      expect(cancelled, 1);
+      await fractions.close();
+    });
+
+    test('video uses 0.4 prepare share and reports a phase change at 40%',
+        () async {
+      final dir = await Directory.systemTemp.createTemp('mb_progress_');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final staged = File('${dir.path}/in.mp4')..writeAsBytesSync(const [1]);
+      final compressed = File('${dir.path}/out.mp4')
+        ..writeAsBytesSync(const [2]);
+
+      final seen = <MediaUploadProgress>[];
+      final control = MediaUploadControl(onProgress: seen.add);
+      var cancelled = 0;
+      final fractions = StreamController<double>(
+        sync: true,
+        onCancel: () => cancelled++,
+      );
+
+      final storage = FirebaseMediaStorage(
+        transcodeVideo: (_, {MediaUploadControl? control}) async {
+          control?.report(1, MediaUploadPhase.preparing);
+          return compressed.path;
+        },
+        captureVideoPoster: (_) async => Uint8List.fromList([1, 2, 3, 4]),
+        compressJpeg: (bytes, {required quality, required maxEdge}) async =>
+            _tinyJpeg(),
+        uploadFractions: (path) {
+          if (path.endsWith('.poster.jpg')) {
+            fail('poster must not subscribe to upload progress');
+          }
+          return fractions.stream;
+        },
+        putObject: ({
+          required path,
+          required bytes,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {},
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          fractions.add(0);
+          fractions.add(0.5);
+        },
+      );
+
+      await storage.putFile(
+        key: localVideoKey,
+        filePath: staged.path,
+        mimeType: 'video/mp4',
+        control: control,
+      );
+      await fractions.close();
+
+      expect(seen.map((p) => (p.phase, (p.fraction * 100).floor())).toList(), [
+        (MediaUploadPhase.preparing, 40),
+        (MediaUploadPhase.uploading, 40),
+        (MediaUploadPhase.uploading, 70),
+      ]);
+      expect(cancelled, 1);
     });
   });
 }

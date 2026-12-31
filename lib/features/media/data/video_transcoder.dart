@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:video_compress_next/video_compress_next.dart';
 
 import 'package:moonbase_skeleton/core/failure.dart';
 import 'package:moonbase_skeleton/features/media/domain/entities/media_constraints.dart';
+import 'package:moonbase_skeleton/features/media/domain/repositories/media_storage.dart';
 
 /// Chat-video compress options — single source of truth for Part 1 upload.
 const CompressOptions kChatVideoCompressOptions = CompressOptions(
@@ -27,13 +29,26 @@ class VideoTranscoder {
   const VideoTranscoder();
 
   /// Runs [VideoCompressor.compress] with [kChatVideoCompressOptions].
-  Future<String> compressToMp4(String inputPath) async {
+  ///
+  /// When [control] is set, reports [CompressTask.progress] as
+  /// [MediaUploadPhase.preparing]. The progress subscription is cancelled
+  /// when the task ends.
+  Future<String> compressToMp4(
+    String inputPath, {
+    MediaUploadControl? control,
+  }) async {
     late final VideoInfo info;
+    StreamSubscription<double>? progressSub;
     try {
       final task = VideoCompressor.compress(
         inputPath,
         options: kChatVideoCompressOptions,
       );
+      if (control != null) {
+        progressSub = task.progress.listen((fraction) {
+          control.report(fraction, MediaUploadPhase.preparing);
+        });
+      }
       info = await task.result;
     } on VideoCompressException catch (e) {
       throw MediaUnsupportedFailure(
@@ -45,6 +60,8 @@ class VideoTranscoder {
         kVideoPrepareFailureMessage,
         e.toString(),
       );
+    } finally {
+      await progressSub?.cancel();
     }
 
     final outPath = info.path;
@@ -75,7 +92,10 @@ class VideoTranscoder {
 }
 
 /// Injectable hook for [FirebaseMediaStorage] tests.
-typedef VideoTranscodeFn = Future<String> Function(String inputPath);
+typedef VideoTranscodeFn = Future<String> Function(
+  String inputPath, {
+  MediaUploadControl? control,
+});
 
 /// Duration probe backed by [VideoCompressor.getMediaInfo] (gallery >30s).
 Future<Duration?> probeVideoDurationWithCompressor(String filePath) async {

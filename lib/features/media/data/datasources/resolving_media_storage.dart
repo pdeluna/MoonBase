@@ -45,16 +45,28 @@ class ResolvingMediaStorage implements MediaStorage {
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) =>
-      _local.putBytes(key: key, bytes: bytes, mimeType: mimeType);
+      _local.putBytes(
+        key: key,
+        bytes: bytes,
+        mimeType: mimeType,
+        control: control,
+      );
 
   @override
   Future<String> putFile({
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) =>
-      _local.putFile(key: key, filePath: filePath, mimeType: mimeType);
+      _local.putFile(
+        key: key,
+        filePath: filePath,
+        mimeType: mimeType,
+        control: control,
+      );
 
   @override
   Future<void> delete(String key) => _local.delete(key);

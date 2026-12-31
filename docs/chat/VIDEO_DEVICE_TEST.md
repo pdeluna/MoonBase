@@ -17,6 +17,10 @@ Mark each row when observed. iOS-only rows are labeled **Mac day**.
 |---|--------|---------|---------|
 | 4 | Staged photos + pick a video → photos cleared, snack **"A video is sent on its own."**; reverse (video then photos) also snacks | | |
 | 5 | Send a video: attach / send / Toybox lock while pending; bubble shows **"Sending video…"**, then syncs | | |
+| 5a | Send one photo: ring at **0%** at once, label **"Sending… N%"**, then syncs | | |
+| 5b | Send four photos: one ring, percent climbs across all four and never goes backwards | | |
+| 5c | Send one 30-second video: **"Preparing video… N%"** then **"Sending video… N%"**; ring readable on the poster | | |
+| 5d | Airplane mode partway through a media send, then retry: failed bubble; retry starts at **0%** | | |
 
 ## Playback and resilience
 

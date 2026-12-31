@@ -50,6 +50,7 @@ class LocalFileMediaStorage implements MediaStorage {
     required String key,
     required List<int> bytes,
     required String mimeType,
+    MediaUploadControl? control,
   }) async {
     final file = _fileForKey(key);
     await file.parent.create(recursive: true);
@@ -62,6 +63,7 @@ class LocalFileMediaStorage implements MediaStorage {
     required String key,
     required String filePath,
     required String mimeType,
+    MediaUploadControl? control,
   }) async {
     final dest = _fileForKey(key);
     await dest.parent.create(recursive: true);
