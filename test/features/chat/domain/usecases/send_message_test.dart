@@ -380,7 +380,15 @@ void main() {
       );
 
       expect(result, isA<Right<Failure, Message>>());
-      expect(seen, [0.5 / 3, 1 / 3, (1 + 0.5) / 3, 2 / 3, (2 + 0.5) / 3, 1.0]);
+      expect(seen, [
+        0.5 / 3,
+        1 / 3,
+        (1 + 0.5) / 3,
+        2 / 3,
+        (2 + 0.5) / 3,
+        1.0,
+        1.0,
+      ]);
     });
 
     test(
@@ -652,6 +660,105 @@ void main() {
       expect(failure, isA<ValidationFailure>());
       expect(failure.message, "A game can't be a reply.");
       verifyZeroInteractions(repo);
+    });
+
+    test('cancel on the second of three photos creates no message', () async {
+      final media = [_mediaRef(0), _mediaRef(1), _mediaRef(2)];
+      when(() => staging.resolveUri(any())).thenAnswer(
+          (inv) async => 'file:///staged/${inv.positionalArguments[0]}');
+      final control = MediaUploadControl();
+      when(() => cloud.putBytes(
+            key: any(named: 'key'),
+            bytes: any(named: 'bytes'),
+            mimeType: any(named: 'mimeType'),
+            control: any(named: 'control'),
+          )).thenAnswer((inv) async {
+        final key = inv.namedArguments[#key] as String;
+        if (key == 'b1/media_1.jpg') {
+          control.cancel();
+          throw const NetworkFailure('upload failed');
+        }
+        return _cloudPathFor(key);
+      });
+
+      final result = await useCase(
+        params(content: 'hi', media: media, control: control),
+      );
+
+      expect(result, isA<Left<Failure, Message>>());
+      expect(
+        (result as Left<Failure, Message>).value,
+        isA<UploadCancelledFailure>(),
+      );
+      verifyNever(() => repo.sendMessage(
+            baseId: any(named: 'baseId'),
+            userId: any(named: 'userId'),
+            content: any(named: 'content'),
+            media: any(named: 'media'),
+          ));
+    });
+
+    test('cancel just before create creates no message', () async {
+      final media = [_mediaRef(0)];
+      when(() => staging.resolveUri(any())).thenAnswer(
+          (inv) async => 'file:///staged/${inv.positionalArguments[0]}');
+      final control = MediaUploadControl();
+      when(() => cloud.putBytes(
+            key: any(named: 'key'),
+            bytes: any(named: 'bytes'),
+            mimeType: any(named: 'mimeType'),
+            control: any(named: 'control'),
+          )).thenAnswer((inv) async {
+        control.cancel();
+        return _cloudPathFor(inv.namedArguments[#key] as String);
+      });
+
+      final result = await useCase(
+        params(content: 'hi', media: media, control: control),
+      );
+
+      expect(
+        (result as Left<Failure, Message>).value,
+        isA<UploadCancelledFailure>(),
+      );
+      verifyNever(() => repo.sendMessage(
+            baseId: any(named: 'baseId'),
+            userId: any(named: 'userId'),
+            content: any(named: 'content'),
+            media: any(named: 'media'),
+          ));
+    });
+
+    test('cancel plus a simultaneous upload failure returns cancelled',
+        () async {
+      final media = [_mediaRef(0)];
+      when(() => staging.resolveUri(any())).thenAnswer(
+          (inv) async => 'file:///staged/${inv.positionalArguments[0]}');
+      final control = MediaUploadControl();
+      when(() => cloud.putBytes(
+            key: any(named: 'key'),
+            bytes: any(named: 'bytes'),
+            mimeType: any(named: 'mimeType'),
+            control: any(named: 'control'),
+          )).thenAnswer((inv) async {
+        control.cancel();
+        throw const NetworkFailure('upload failed');
+      });
+
+      final result = await useCase(
+        params(content: 'hi', media: media, control: control),
+      );
+
+      expect(
+        (result as Left<Failure, Message>).value,
+        isA<UploadCancelledFailure>(),
+      );
+      verifyNever(() => repo.sendMessage(
+            baseId: any(named: 'baseId'),
+            userId: any(named: 'userId'),
+            content: any(named: 'content'),
+            media: any(named: 'media'),
+          ));
     });
   });
 }

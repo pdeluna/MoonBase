@@ -1065,6 +1065,9 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
     }
 
     final byId = _byId;
+    final pending = ref.watch(
+      chatControllerProvider.select((s) => s.pending),
+    );
     final gallery = chatGallery(widget.messages);
     final hasLocation = widget.messages.any((m) => m.location != null);
     final hasMentions = widget.messages.any((m) => m.mentionUids.isNotEmpty);
@@ -1086,6 +1089,15 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
           final member =
               ref.watch(memberPresentationProvider(message.userId.value));
           final isFailed = message.syncStatus == SyncStatus.failed;
+          PendingSend? pendingEntry;
+          for (final entry in pending) {
+            if (entry.id == message.id.value) {
+              pendingEntry = entry;
+              break;
+            }
+          }
+          final cancelled =
+              pendingEntry?.failure is UploadCancelledFailure;
           final me = widget.currentUserId;
           final isMine = me != null && me == message.userId.value;
           final canEdit = isMine &&
@@ -1155,6 +1167,10 @@ class _ChatMessageListState extends ConsumerState<_ChatMessageList> {
                           userId: me,
                           kind: kind,
                         ),
+            cancelled: cancelled,
+            onCancel: () => ref
+                .read(chatControllerProvider.notifier)
+                .cancel(message.id.value),
             onRetry: isFailed
                 ? () => ref
                     .read(chatControllerProvider.notifier)

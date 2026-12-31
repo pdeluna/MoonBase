@@ -45,6 +45,9 @@ class VideoTranscoder {
         options: kChatVideoCompressOptions,
       );
       if (control != null) {
+        control.attachStop(() async {
+          await task.cancel();
+        });
         progressSub = task.progress.listen(
           (fraction) {
             control.report(fraction, MediaUploadPhase.preparing);
@@ -65,6 +68,7 @@ class VideoTranscoder {
       );
     } finally {
       await progressSub?.cancel();
+      control?.clearStop();
     }
 
     final outPath = info.path;

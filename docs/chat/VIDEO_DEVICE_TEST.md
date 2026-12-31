@@ -21,6 +21,11 @@ Mark each row when observed. iOS-only rows are labeled **Mac day**.
 | 5b | Send four photos: one ring, percent climbs across all four and never goes backwards | | |
 | 5c | Send one 30-second video: **"Preparing video… N%"** then **"Sending video… N%"**; ring readable on the poster | | |
 | 5d | Airplane mode partway through a media send, then retry: failed bubble; retry starts at **0%** | | |
+| 5e | Cancel a video while preparing; cancel a video while sending | | |
+| 5f | Cancel four photos halfway; orphaned uploads stay (no delete attempt) | | |
+| 5g | Resend one cancelled message; discard one | | |
+| 5h | Video cancel unlocks the composer | | |
+| 5i | Cancel a photo, close the app fully, reopen that chat. The photo must not send | | |
 
 ## Playback and resilience
 

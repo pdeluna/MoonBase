@@ -113,3 +113,8 @@ class UnauthenticatedFailure extends Failure {
   const UnauthenticatedFailure(
       [super.message = 'You need to be signed in to do that.']);
 }
+
+/// The user cancelled a photo or video upload. The message was not created.
+class UploadCancelledFailure extends Failure {
+  const UploadCancelledFailure([super.message = 'Upload cancelled.']);
+}

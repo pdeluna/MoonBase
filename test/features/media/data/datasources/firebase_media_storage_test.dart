@@ -777,7 +777,7 @@ void main() {
           required contentType,
           MediaUploadControl? control,
         }) async {
-          expect(control, isNull);
+          control?.report(1, MediaUploadPhase.uploading);
         },
         putFileObject: ({
           required path,
@@ -836,6 +836,31 @@ void main() {
       expect(cancelled, 1);
     });
 
+    test('attaches stop, runs it on cancel, and clears it after', () async {
+      var stopped = 0;
+      final control = MediaUploadControl();
+      final done = Completer<void>();
+      final fractions = StreamController<double>();
+      final pending = awaitUploadWithProgress(
+        done: done.future,
+        fractions: fractions.stream,
+        stop: () async {
+          stopped++;
+          if (!done.isCompleted) {
+            done.completeError(const NetworkFailure('canceled'));
+          }
+        },
+        control: control,
+      );
+      await Future<void>.delayed(Duration.zero);
+      control.cancel();
+      await expectLater(pending, throwsA(isA<NetworkFailure>()));
+      expect(stopped, 1);
+      await control.stopRunningStep();
+      expect(stopped, 1);
+      await fractions.close();
+    });
+
     test('cancels the subscription when done fails', () async {
       var cancelled = 0;
       final fractions = StreamController<double>(
@@ -853,6 +878,302 @@ void main() {
       );
       expect(cancelled, 1);
       await fractions.close();
+    });
+  });
+
+  group('cancel and timeout', () {
+    late Directory tempDir;
+    late File staged;
+    late File compressed;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('mb_video_cancel_');
+      staged = File('${tempDir.path}/staged.mp4')
+        ..writeAsBytesSync(const [1, 2, 3]);
+      compressed = File('${tempDir.path}/compressed.mp4')
+        ..writeAsBytesSync(const [9, 9, 9]);
+    });
+
+    tearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    Future<void> hangUntilStopped(MediaUploadControl? control) async {
+      final hang = Completer<void>();
+      control!.attachStop(() async {
+        if (!hang.isCompleted) {
+          hang.completeError(const NetworkFailure('canceled'));
+        }
+      });
+      try {
+        await hang.future;
+      } finally {
+        control.clearStop();
+      }
+    }
+
+    test('cancel during compression deletes temps and skips upload', () async {
+      var uploaded = false;
+      final started = Completer<void>();
+      final hang = Completer<String>();
+      final control = MediaUploadControl();
+      final storage = FirebaseMediaStorage(
+        transcodeVideo: (_, {MediaUploadControl? control}) async {
+          control!.attachStop(() async {
+            if (!hang.isCompleted) {
+              hang.completeError(
+                const MediaUnsupportedFailure(kVideoPrepareFailureMessage),
+              );
+            }
+          });
+          started.complete();
+          try {
+            return await hang.future;
+          } finally {
+            control.clearStop();
+          }
+        },
+        captureVideoPoster: (_) async => null,
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          uploaded = true;
+        },
+      );
+
+      final pending = storage.putFile(
+        key: localVideoKey,
+        filePath: staged.path,
+        mimeType: 'video/mp4',
+        control: control,
+      );
+      await started.future;
+      control.cancel();
+      await expectLater(pending, throwsA(isA<Failure>()));
+      expect(uploaded, isFalse);
+    });
+
+    test('cancel during upload deletes temps', () async {
+      final started = Completer<void>();
+      final control = MediaUploadControl();
+      final storage = FirebaseMediaStorage(
+        transcodeVideo: (_, {MediaUploadControl? control}) async =>
+            compressed.path,
+        captureVideoPoster: (_) async => null,
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          started.complete();
+          await hangUntilStopped(control);
+        },
+      );
+
+      final pending = storage.putFile(
+        key: localVideoKey,
+        filePath: staged.path,
+        mimeType: 'video/mp4',
+        control: control,
+      );
+      await started.future;
+      control.cancel();
+      await expectLater(pending, throwsA(isA<NetworkFailure>()));
+      expect(compressed.existsSync(), isFalse);
+    });
+
+    test('cancel between compression and upload skips the video put',
+        () async {
+      var uploaded = false;
+      final control = MediaUploadControl();
+      final storage = FirebaseMediaStorage(
+        transcodeVideo: (_, {MediaUploadControl? control}) async {
+          control!.cancel();
+          return compressed.path;
+        },
+        captureVideoPoster: (_) async => null,
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          uploaded = true;
+        },
+      );
+
+      await expectLater(
+        () => storage.putFile(
+          key: localVideoKey,
+          filePath: staged.path,
+          mimeType: 'video/mp4',
+          control: control,
+        ),
+        throwsA(isA<NetworkFailure>()),
+      );
+      expect(uploaded, isFalse);
+      expect(compressed.existsSync(), isFalse);
+    });
+
+    test('cancel after the upload finished leaves the put successful',
+        () async {
+      final control = MediaUploadControl();
+      final storage = FirebaseMediaStorage(
+        transcodeVideo: (_, {MediaUploadControl? control}) async =>
+            compressed.path,
+        captureVideoPoster: (_) async => null,
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {},
+      );
+
+      final returned = await storage.putFile(
+        key: localVideoKey,
+        filePath: staged.path,
+        mimeType: 'video/mp4',
+        control: control,
+      );
+      control.cancel();
+      expect(returned, cloudVideoPath);
+    });
+
+    test('cancel during the poster upload never starts the video put',
+        () async {
+      var videoPut = false;
+      final started = Completer<void>();
+      final control = MediaUploadControl();
+      final storage = FirebaseMediaStorage(
+        compressJpeg: (bytes, {required quality, required maxEdge}) async =>
+            _tinyJpeg(),
+        transcodeVideo: (_, {MediaUploadControl? control}) async =>
+            compressed.path,
+        captureVideoPoster: (_) async => Uint8List.fromList([1, 2, 3, 4]),
+        putObject: ({
+          required path,
+          required bytes,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          started.complete();
+          await hangUntilStopped(control);
+        },
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          videoPut = true;
+        },
+      );
+
+      final pending = storage.putFile(
+        key: localVideoKey,
+        filePath: staged.path,
+        mimeType: 'video/mp4',
+        control: control,
+      );
+      await started.future;
+      control.cancel();
+      await expectLater(pending, throwsA(isA<NetworkFailure>()));
+      expect(videoPut, isFalse);
+      expect(compressed.existsSync(), isFalse);
+    });
+
+    test('timeout stops the task and surfaces NetworkFailure', () async {
+      var stopped = 0;
+      final hang = Completer<void>();
+      final storage = FirebaseMediaStorage(
+        videoUploadTimeout: const Duration(milliseconds: 20),
+        transcodeVideo: (_, {MediaUploadControl? control}) async =>
+            compressed.path,
+        captureVideoPoster: (_) async => null,
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          control!.attachStop(() async {
+            stopped++;
+            if (!hang.isCompleted) hang.complete();
+          });
+          try {
+            await hang.future;
+          } finally {
+            control.clearStop();
+          }
+        },
+      );
+
+      await expectLater(
+        () => storage.putFile(
+          key: localVideoKey,
+          filePath: staged.path,
+          mimeType: 'video/mp4',
+          control: MediaUploadControl(),
+        ),
+        throwsA(
+          isA<NetworkFailure>().having(
+            (f) => f.message,
+            'message',
+            'Timed out uploading video.',
+          ),
+        ),
+      );
+      expect(stopped, 1);
+    });
+
+    test('timeout stops the task when control is null', () async {
+      var stopped = 0;
+      final hang = Completer<void>();
+      final storage = FirebaseMediaStorage(
+        videoUploadTimeout: const Duration(milliseconds: 20),
+        transcodeVideo: (_, {MediaUploadControl? control}) async =>
+            compressed.path,
+        captureVideoPoster: (_) async => null,
+        putFileObject: ({
+          required path,
+          required filePath,
+          required contentType,
+          MediaUploadControl? control,
+        }) async {
+          control!.attachStop(() async {
+            stopped++;
+            if (!hang.isCompleted) hang.complete();
+          });
+          try {
+            await hang.future;
+          } finally {
+            control.clearStop();
+          }
+        },
+      );
+
+      await expectLater(
+        () => storage.putFile(
+          key: localVideoKey,
+          filePath: staged.path,
+          mimeType: 'video/mp4',
+        ),
+        throwsA(
+          isA<NetworkFailure>().having(
+            (f) => f.message,
+            'message',
+            'Timed out uploading video.',
+          ),
+        ),
+      );
+      expect(stopped, 1);
     });
   });
 }

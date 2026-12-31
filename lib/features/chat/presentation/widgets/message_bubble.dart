@@ -48,6 +48,8 @@ class MessageBubble extends StatelessWidget {
     this.senderColor,
     this.onRetry,
     this.onDiscard,
+    this.onCancel,
+    this.cancelled = false,
     this.reactions,
     this.onReact,
     this.onReply,
@@ -74,6 +76,12 @@ class MessageBubble extends StatelessWidget {
 
   /// Invoked when the dismiss affordance on a `failed` bubble is tapped.
   final VoidCallback? onDiscard;
+
+  /// Invoked when the upload-cancel cross is tapped.
+  final VoidCallback? onCancel;
+
+  /// True when this failed send was cancelled by the user.
+  final bool cancelled;
 
   /// Chip-row model for this message (null/empty ⇒ no row).
   final ReactionGroup? reactions;
@@ -118,6 +126,7 @@ class MessageBubble extends StatelessWidget {
   static Key failedKey(String id) => ValueKey('failed-$id');
   static Key discardKey(String id) => ValueKey('discard-$id');
   static Key uploadRingKey(String id) => ValueKey('upload-ring-$id');
+  static Key cancelUploadKey(String id) => ValueKey('cancel-upload-$id');
   static Key editedKey(String id) => ValueKey('edited-$id');
   static Key replyQuoteKey(String id) => ValueKey('reply-quote-$id');
 
@@ -215,6 +224,7 @@ class MessageBubble extends StatelessWidget {
                 messageId: message.id.value,
                 media: message.media,
                 gallery: gallery,
+                onCancel: onCancel,
               ),
               if (hasText) const SizedBox(height: 6),
             ],
@@ -293,6 +303,7 @@ class MessageBubble extends StatelessWidget {
             key: failedKey(message.id.value),
             discardKey: discardKey(message.id.value),
             onDiscard: onDiscard,
+            cancelled: cancelled,
             theme: theme,
           ),
       ],
@@ -398,6 +409,7 @@ Widget _sendingMedia({
   required String messageId,
   required List<MediaRef> media,
   required List<MediaRef> gallery,
+  VoidCallback? onCancel,
 }) {
   return Stack(
     alignment: Alignment.center,
@@ -406,15 +418,17 @@ Widget _sendingMedia({
         opacity: isSending ? 0.6 : 1,
         child: _MessageMediaStack(media: media, gallery: gallery),
       ),
-      if (isSending) _MediaUploadRing(messageId: messageId),
+      if (isSending)
+        _MediaUploadRing(messageId: messageId, onCancel: onCancel),
     ],
   );
 }
 
 class _MediaUploadRing extends ConsumerWidget {
-  const _MediaUploadRing({required this.messageId});
+  const _MediaUploadRing({required this.messageId, this.onCancel});
 
   final String messageId;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -422,26 +436,51 @@ class _MediaUploadRing extends ConsumerWidget {
       uploadProgressProvider.select((entries) => entries[messageId]),
     );
     if (progress == null) return const SizedBox.shrink();
-    return ExcludeSemantics(
-      child: SizedBox(
-        key: MessageBubble.uploadRingKey(messageId),
-        width: 44,
-        height: 44,
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            color: Color(0x99000000),
-            shape: BoxShape.circle,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: CircularProgressIndicator(
-              value: progress.fraction,
-              strokeWidth: 3,
-              color: Colors.white,
-              backgroundColor: Colors.white24,
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          ExcludeSemantics(
+            child: SizedBox(
+              key: MessageBubble.uploadRingKey(messageId),
+              width: 44,
+              height: 44,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: Color(0x99000000),
+                  shape: BoxShape.circle,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: CircularProgressIndicator(
+                    value: progress.fraction,
+                    strokeWidth: 3,
+                    color: Colors.white,
+                    backgroundColor: Colors.white24,
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+          if (progress.canCancel)
+            Semantics(
+              button: true,
+              label: 'Cancel upload',
+              child: IconButton(
+                key: MessageBubble.cancelUploadKey(messageId),
+                tooltip: 'Cancel upload',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
+                onPressed: onCancel,
+                icon: const Icon(Icons.close, size: 18, color: Colors.white),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -578,16 +617,20 @@ class _FailedStatus extends StatelessWidget {
     super.key,
     required this.discardKey,
     required this.onDiscard,
+    required this.cancelled,
     required this.theme,
   });
 
   final Key discardKey;
   final VoidCallback? onDiscard;
+  final bool cancelled;
   final ThemeData theme;
 
   @override
   Widget build(BuildContext context) {
-    final color = theme.colorScheme.error;
+    final color = cancelled
+        ? theme.colorScheme.onSurfaceVariant
+        : theme.colorScheme.error;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(
@@ -596,7 +639,9 @@ class _FailedStatus extends StatelessWidget {
           Icon(Icons.error_outline, size: 14, color: color),
           const SizedBox(width: 4),
           Text(
-            'Not sent · Tap to resend',
+            cancelled
+                ? 'Cancelled · Tap to resend'
+                : 'Not sent · Tap to resend',
             style: theme.textTheme.labelSmall?.copyWith(
               color: color,
               fontWeight: FontWeight.w600,

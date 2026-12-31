@@ -150,8 +150,39 @@ void main() {
     ));
 
     expect(find.byKey(MessageBubble.uploadRingKey('m1')), findsOneWidget);
+    expect(find.byKey(MessageBubble.cancelUploadKey('m1')), findsOneWidget);
     expect(find.text('Sending… 0%'), findsOneWidget);
     expect(find.text('Sending…'), findsNothing);
+  });
+
+  testWidgets('cancelled media shows the cancelled label in neutral colour',
+      (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        mediaStorageProvider.overrideWithValue(_StubMediaStorage()),
+      ],
+      child: _host(MessageBubble(
+        message: _msg(
+          SyncStatus.failed,
+          media: const [
+            MediaRef(
+              id: MediaId('p1'),
+              type: MediaType.image,
+              storageKey: 'b1/p1.jpg',
+            ),
+          ],
+        ),
+        currentUserId: 'u1',
+        cancelled: true,
+        onRetry: () {},
+      )),
+    ));
+
+    expect(find.text('Cancelled · Tap to resend'), findsOneWidget);
+    expect(find.text('Not sent · Tap to resend'), findsNothing);
+    final label = tester.widget<Text>(find.text('Cancelled · Tap to resend'));
+    final theme = Theme.of(tester.element(find.byType(MessageBubble)));
+    expect(label.style?.color, theme.colorScheme.onSurfaceVariant);
   });
 
   testWidgets('progress labels follow phase and floor percent', (tester) async {
@@ -254,6 +285,7 @@ void main() {
     )));
 
     expect(find.byKey(MessageBubble.uploadRingKey('m1')), findsNothing);
+    expect(find.byKey(MessageBubble.cancelUploadKey('m1')), findsNothing);
     expect(find.text('Sending…'), findsOneWidget);
   });
 

@@ -203,6 +203,9 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
     var mediaToSend = media;
     if (media.isNotEmpty) {
       final uploadResult = await _uploadAll(media, p.control);
+      if (p.control?.isCancelled ?? false) {
+        return const Left(UploadCancelledFailure());
+      }
       final failure = uploadResult.match<Failure?>((f) => f, (uploaded) {
         mediaToSend = uploaded;
         return null;
@@ -210,6 +213,7 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
       if (failure != null) return Left(failure);
     }
 
+    p.control?.markCreateStarted();
     return repo.sendMessage(
       baseId: p.baseId,
       userId: p.userId,
@@ -233,6 +237,9 @@ class SendMessage implements UseCase<Message, SendMessageParams> {
   ) async {
     final uploaded = <MediaRef>[];
     for (final m in media) {
+      if (control?.isCancelled ?? false) {
+        return const Left(UploadCancelledFailure());
+      }
       final finished = uploaded.length;
       final itemControl = control == null
           ? null

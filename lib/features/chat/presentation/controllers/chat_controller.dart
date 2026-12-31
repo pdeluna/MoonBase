@@ -310,6 +310,23 @@ class ChatController extends StateNotifier<ChatState> {
     await _settle(messageId);
   }
 
+  /// Stops the running upload for [messageId] and drops the outbox row so a
+  /// restart cannot replay it. The pending entry stays until the send
+  /// returns [UploadCancelledFailure].
+  Future<void> cancel(String messageId) async {
+    final control = _controls[messageId];
+    if (control == null || !control.canCancel) return;
+    control.cancel();
+    final res = await _outbox.remove(MessageId(messageId));
+    res.match(
+      (failure) => developer.log(
+        'ChatController: outbox remove failed for $messageId - '
+        '${failure.message}',
+      ),
+      (_) {},
+    );
+  }
+
   /// A fresh id for one Toybox tap. The caller keeps it and passes the same
   /// id to every retry of that tap, so a game can never post twice.
   MessageId newGameRequestId() => MessageId(_uuid.v4());
@@ -482,6 +499,7 @@ class ChatController extends StateNotifier<ChatState> {
       // resurface it so the user can act on it.
       state = state.copyWith(pending: [...state.pending, next]);
     }
+    if (failure is UploadCancelledFailure) return;
     if (mounted) {
       state = state.copyWith(
         lastSendFailure: SendFailureEvent(

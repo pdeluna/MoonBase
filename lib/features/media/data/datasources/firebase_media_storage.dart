@@ -239,18 +239,23 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
         filePath,
         control: prepareControl,
       );
+      if (control?.isCancelled ?? false) {
+        throw const NetworkFailure('Upload cancelled.');
+      }
       posterTempPath = await _tryUploadPoster(
         videoCloudPath: cloudPath,
         compressedVideoPath: compressedPath,
+        control: control,
       );
-      final uploadControl = control == null
-          ? null
-          : MediaUploadControl(
-              parent: control,
-              mapFraction: (p) =>
-                  kVideoPrepareProgressShare +
-                  p * (1 - kVideoPrepareProgressShare),
-            );
+      if (control?.isCancelled ?? false) {
+        throw const NetworkFailure('Upload cancelled.');
+      }
+      final stepControl = control ?? MediaUploadControl();
+      final uploadControl = MediaUploadControl(
+        parent: stepControl,
+        mapFraction: (p) =>
+            kVideoPrepareProgressShare + p * (1 - kVideoPrepareProgressShare),
+      );
       await _putFileObject(
         path: cloudPath,
         filePath: compressedPath,
@@ -258,9 +263,12 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
         control: uploadControl,
       ).timeout(
         videoUploadTimeout,
-        onTimeout: () => throw const NetworkFailure(
-          'Timed out uploading video.',
-        ),
+        onTimeout: () async {
+          await stepControl.stopRunningStep();
+          throw const NetworkFailure(
+            'Timed out uploading video.',
+          );
+        },
       );
       return cloudPath;
     } finally {
@@ -274,6 +282,7 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
   Future<String?> _tryUploadPoster({
     required String videoCloudPath,
     required String compressedVideoPath,
+    MediaUploadControl? control,
   }) async {
     String? posterTempPath;
     try {
@@ -291,6 +300,7 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
         quality: kVideoPosterJpegQuality,
         maxEdge: kVideoPosterMaxEdge,
       );
+      if (control?.isCancelled ?? false) return posterTempPath;
       if (jpeg == null || jpeg.isEmpty) {
         developer.log(
           'FirebaseMediaStorage: video poster JPEG encode failed',
@@ -309,10 +319,17 @@ class FirebaseMediaStorage extends RemoteMediaStorage {
       posterTempPath =
           '${Directory.systemTemp.path}/mb_poster_${DateTime.now().microsecondsSinceEpoch}.jpg';
       await File(posterTempPath).writeAsBytes(jpeg, flush: true);
+      final posterControl = control == null
+          ? null
+          : MediaUploadControl(
+              parent: control,
+              reportProgress: false,
+            );
       await _putObject(
         path: posterCloudPath,
         bytes: jpeg,
         contentType: 'image/jpeg',
+        control: posterControl,
       );
       return posterTempPath;
     } catch (e, st) {
@@ -470,10 +487,12 @@ Future<void> awaitUploadWithProgress({
     },
     onError: (_) {},
   );
+  control?.attachStop(stop);
   try {
     await done;
   } finally {
     await sub.cancel();
+    control?.clearStop();
   }
 }
 

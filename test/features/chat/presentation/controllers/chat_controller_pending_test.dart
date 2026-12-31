@@ -144,7 +144,22 @@ class _FakeMediaStorage implements MediaStorage {
   }) async {
     lastControl = control;
     uploads.add(key);
-    if (gate != null) await gate!.future;
+    final hang = gate;
+    if (hang != null) {
+      control?.attachStop(() async {
+        if (!hang.isCompleted) {
+          hang.completeError(const NetworkFailure('canceled'));
+        }
+      });
+      try {
+        await hang.future;
+      } finally {
+        control?.clearStop();
+      }
+    }
+    if (control?.isCancelled ?? false) {
+      throw const NetworkFailure('canceled');
+    }
     return 'bases/b1/media/${key.split('/').last}';
   }
 
@@ -600,6 +615,77 @@ void main() {
       storage.gate!.complete();
       repo.gate!.complete();
       await _settle();
+    });
+  });
+
+  group('cancel', () {
+    const media = <MediaRef>[
+      MediaRef(
+        id: MediaId('m0'),
+        type: MediaType.image,
+        storageKey: 'b1/m0.jpg',
+        mimeType: 'image/jpeg',
+      ),
+    ];
+
+    test('clears progress, skips lastSendFailure, and does not persist',
+        () async {
+      final storage = _FakeMediaStorage()..gate = Completer<void>();
+      c = build(storage: storage);
+      await c.load('b1');
+      await c.send('b1', 'u1', 'look', media: media);
+      await _settle();
+      expect(outboxStore.rows, hasLength(1));
+
+      await c.cancel('local-1');
+      await _settle();
+
+      expect(progress.state.containsKey('local-1'), isFalse);
+      expect(c.state.lastSendFailure, isNull);
+      expect(c.state.pending.single.isFailed, isTrue);
+      expect(c.state.pending.single.failure, isA<UploadCancelledFailure>());
+      expect(outboxStore.rows, isEmpty);
+      expect(repo.calls, isEmpty);
+    });
+
+    test('retry after cancel sends the same id and media', () async {
+      final storage = _FakeMediaStorage()..gate = Completer<void>();
+      c = build(storage: storage);
+      await c.load('b1');
+      await c.send('b1', 'u1', 'look', media: media);
+      await _settle();
+      await c.cancel('local-1');
+      await _settle();
+
+      storage.gate = null;
+      await c.retry('local-1');
+      await _settle();
+
+      expect(repo.calls.single.messageId, 'local-1'.mid);
+      expect(repo.calls.single.media.single.storageKey, 'bases/b1/media/m0.jpg');
+      expect(c.state.pending, isEmpty);
+    });
+
+    test('cancel then a fresh controller loads the same outbox and sends nothing',
+        () async {
+      final storage = _FakeMediaStorage()..gate = Completer<void>();
+      c = build(storage: storage);
+      await c.load('b1');
+      await c.send('b1', 'u1', 'look', media: media);
+      await _settle();
+      await c.cancel('local-1');
+      await _settle();
+      expect(outboxStore.rows, isEmpty);
+
+      repo.calls.clear();
+      c.dispose();
+      c = build(storage: storage);
+      await c.load('b1', userId: 'u1');
+      await _settle();
+
+      expect(repo.calls, isEmpty);
+      expect(c.state.pending, isEmpty);
+      expect(storage.uploads, ['b1/m0.jpg']);
     });
   });
 

@@ -41,14 +41,17 @@ class MediaUploadControl {
     this.onProgress,
     MediaUploadControl? parent,
     double Function(double fraction)? mapFraction,
+    bool reportProgress = true,
   })  : _parent = parent,
-        _mapFraction = mapFraction;
+        _mapFraction = mapFraction,
+        _reportProgress = reportProgress;
 
   /// Called when the whole percentage, the phase, or [canCancel] changes.
   final void Function(MediaUploadProgress progress)? onProgress;
 
   final MediaUploadControl? _parent;
   final double Function(double fraction)? _mapFraction;
+  final bool _reportProgress;
 
   bool _cancelled = false;
   bool _createStarted = false;
@@ -66,7 +69,10 @@ class MediaUploadControl {
 
   /// Reports [fraction] in 0..1 for [phase]. Never goes backwards on the
   /// root control. Emits only when the floored percent or [phase] changes.
+  /// A control built with `reportProgress: false` ignores reports and still
+  /// passes cancel and stop to [parent].
   void report(double fraction, MediaUploadPhase phase) {
+    if (!_reportProgress) return;
     if (_parent != null) {
       final mapped = _mapFraction?.call(fraction) ?? fraction;
       _parent.report(mapped, phase);
