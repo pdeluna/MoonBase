@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:moonbase_skeleton/core/di/providers.dart';
 import 'package:moonbase_skeleton/core/ids.dart';
 import 'package:moonbase_skeleton/core/sync_status.dart';
 import 'package:moonbase_skeleton/features/auth/presentation/providers/member_presentation_provider.dart';
+import 'package:moonbase_skeleton/features/chat/data/dice_colour_prefs.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/chat_game.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/game_request.dart';
 import 'package:moonbase_skeleton/features/chat/domain/entities/message.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/controllers/game_stage_controller.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/providers/dice_colour_providers.dart';
+import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/dice_painter.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_animations.dart';
 import 'package:moonbase_skeleton/features/chat/presentation/widgets/games/game_stage_overlay.dart';
 
@@ -60,6 +65,8 @@ Message _localTenD20() => Message(
       ),
     );
 
+late SharedPreferences _prefs;
+
 Future<ProviderContainer> _pumpOverlay(
   WidgetTester tester, {
   required void Function(GameRequest request) onPlayAgain,
@@ -67,6 +74,7 @@ Future<ProviderContainer> _pumpOverlay(
 }) async {
   final container = ProviderContainer(
     overrides: [
+      sharedPrefsProvider.overrideWithValue(_prefs),
       memberPresentationProvider.overrideWith(
         (ref, id) => const MemberPresentation(
           nickname: 'alice',
@@ -109,6 +117,11 @@ void _showOtherReveal(ProviderContainer container) {
 }
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    _prefs = await SharedPreferences.getInstance();
+  });
+
   testWidgets('empty stage shows no Card', (tester) async {
     await _pumpOverlay(tester, onPlayAgain: (_) {});
     expect(find.byType(Card), findsNothing);
@@ -337,14 +350,21 @@ void main() {
       onPlayAgain: (_) {},
       disableAnimations: false,
     );
-    container
-        .read(gameStageControllerProvider.notifier)
-        .revealNow(_localDice());
+    container.read(gameStageControllerProvider.notifier).revealNow(
+          _localDice().copyWith(
+            game: const DiceRollGame(
+              source: GameSource.local,
+              sides: 6,
+              rolls: [1, 2, 3, 4, 5, 6],
+            ),
+          ),
+        );
     await tester.pump();
 
     final stateBefore = tester.state(find.byType(DiceRollView));
+    expect(_dicePainter(tester).scene!.motion.physics, isFalse);
 
-    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
@@ -352,7 +372,8 @@ void main() {
       identical(tester.state(find.byType(DiceRollView)), stateBefore),
       isTrue,
     );
-    expect(find.text('8'), findsOneWidget);
+    expect(_dicePainter(tester).progress.value, 1);
+    expect(find.text('21'), findsOneWidget);
     expect(find.text('Roll again'), findsOneWidget);
 
     await tester.pump(
@@ -367,10 +388,117 @@ void main() {
     );
   });
 
+  testWidgets('physics throw waits on an empty tray, then plays and settles',
+      (tester) async {
+    final container = await _pumpOverlay(
+      tester,
+      onPlayAgain: (_) {},
+      disableAnimations: false,
+    );
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localDice());
+    await tester.pump();
+    final stateBefore = tester.state(find.byType(DiceRollView));
+    expect(_dicePainter(tester).scene, isNull);
+
+    for (var i = 0; i < 100 && _dicePainter(tester).scene == null; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(_dicePainter(tester).scene!.motion.physics, isTrue);
+
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      identical(tester.state(find.byType(DiceRollView)), stateBefore),
+      isTrue,
+    );
+    expect(_dicePainter(tester).progress.value, 1);
+    await tester.tap(find.text('Roll again'));
+    await tester.pump();
+    expect(container.read(gameStageControllerProvider).current, isNull);
+  });
+
+  testWidgets('closing the card while physics computes leaves the stage empty',
+      (tester) async {
+    final container = await _pumpOverlay(
+      tester,
+      onPlayAgain: (_) {},
+      disableAnimations: false,
+    );
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localDice());
+    await tester.pump();
+    expect(_dicePainter(tester).scene, isNull);
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    expect(find.byType(DiceRollView), findsNothing);
+
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+    expect(container.read(gameStageControllerProvider).current, isNull);
+    expect(find.byType(Card), findsNothing);
+  });
+
+  testWidgets('dice are Moonstone by default and for an unknown saved colour',
+      (tester) async {
+    final container = await _pumpOverlay(tester, onPlayAgain: (_) {});
+    _showOtherReveal(container);
+    await tester.pump();
+    await tester.pump();
+    expect(_dicePainter(tester).scene!.colour, DiceColour.moonstone);
+
+    await _prefs.setString(diceColourKey, 'plaid');
+    container.invalidate(diceColourProvider);
+    await tester.pump();
+    expect(_dicePainter(tester).scene!.colour, DiceColour.moonstone);
+  });
+
+  testWidgets('a colour change keeps the same throw and survives a restart',
+      (tester) async {
+    final container = await _pumpOverlay(
+      tester,
+      onPlayAgain: (_) {},
+      disableAnimations: false,
+    );
+    container
+        .read(gameStageControllerProvider.notifier)
+        .revealNow(_localTenD20());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final before = _dicePainter(tester);
+    final motion = before.scene!.motion;
+    final progress = before.progress.value;
+
+    await container.read(diceColourProvider.notifier).set(DiceColour.night);
+    await tester.pump();
+    final after = _dicePainter(tester);
+    expect(after.scene!.colour, DiceColour.night);
+    expect(identical(after.scene!.motion, motion), isTrue);
+    expect(after.progress.value, progress);
+
+    final restarted = ProviderContainer(
+      overrides: [sharedPrefsProvider.overrideWithValue(_prefs)],
+    );
+    addTearDown(restarted.dispose);
+    expect(restarted.read(diceColourProvider), DiceColour.night);
+  });
+
   testWidgets('scales to fit above a 300px keyboard without throwing',
       (tester) async {
     final container = ProviderContainer(
       overrides: [
+        sharedPrefsProvider.overrideWithValue(_prefs),
         memberPresentationProvider.overrideWith(
           (ref, id) => const MemberPresentation(
             nickname: 'alice',
@@ -428,6 +556,7 @@ void main() {
   testWidgets('renders unscaled in a tall viewport', (tester) async {
     final container = ProviderContainer(
       overrides: [
+        sharedPrefsProvider.overrideWithValue(_prefs),
         memberPresentationProvider.overrideWith(
           (ref, id) => const MemberPresentation(
             nickname: 'alice',
@@ -479,3 +608,10 @@ void main() {
 }
 
 void _noopPlayAgain(GameRequest request) {}
+
+DicePainter _dicePainter(WidgetTester tester) => tester
+    .widget<CustomPaint>(find.descendant(
+      of: find.byType(DiceRollView),
+      matching: find.byType(CustomPaint),
+    ))
+    .painter! as DicePainter;
